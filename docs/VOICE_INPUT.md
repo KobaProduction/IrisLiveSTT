@@ -34,9 +34,10 @@
 
 - Both registered input methods are **voice-only**. The non-auxiliary keyboard
   can be chosen as the default; neither method renders physical letter keys.
-- Three horizontally aligned controls: **Stop**, **Clear Field**, **Cancel**.
-  The active Stop button also shows the selected recognition languages (e.g.
-  EN/RU). A status message only appears for errors, not for normal Live mode.
+- The main row has **Clear Field**, **Stop**, Close (×), Settings (sliders),
+  plus a Backspace action only while the host editor has selected text.
+  Stop never shows language abbreviations; a status message only appears for
+  errors, not for normal Live mode.
 - Live interim text is written into the application's field. Finalized phrases
   are committed only once, and the next short hypothesis replaces just its
   composing span. Already committed words are never copied over again.
@@ -56,16 +57,25 @@
   voice keyboard selected, or returns to the previous IME in auxiliary mode.
 - Russian and English application strings follow Android system language.
 - The voice panel places the level meter **above** all controls; Clear is on
-  the left, Stop/languages in the middle, and Close (×) and Settings (sliders)
+  the left, Stop in the middle, and Close (×) and Settings (sliders)
   on the right. Every control uses the same fixed 48dp footprint, including
   vector icons rather than system-font symbols. The action row is last in the
   IME layout to avoid clipping below the meter or settings content. The default
   voice keyboard's Close hides the IME; the auxiliary input returns to the
-  previous keyboard. Settings expands inside the IME to edit language selection
-  for the next recording and enable/disable the time-domain microphone meter.
-- The app offers a manual GitHub Releases updater. Downloads are opt-in and
-  verified by SHA-256, package ID, signer identity and version code before the
-  standard Android installer requests user confirmation. Networking is allowed
+  previous keyboard. Settings expands inside a rounded IME card. The meter
+  toggle takes effect immediately, no OK button required. Auto hides all
+  manual language checkboxes; switching to Manual restores the previous
+  explicit language selection (or chooses the model's first language). Manual
+  checkboxes save immediately but affect the next native speech session.
+  Selecting text in a host editor reveals a dedicated delete-selection action
+  which cannot erase an unselected word or the whole field.
+- The app offers a manual GitHub Releases updater with a dedicated modal for
+  checking, failures, retries, downloads and Android installer confirmation.
+  The transcription status area never displays updater errors. When the API
+  hostname cannot resolve, the updater tries the `github.com` public Atom
+  release feed and the same release's published SHA-256 checksums. Downloads
+  are opt-in and verified by SHA-256, package ID, signer identity and version
+  code before the standard Android installer requests user confirmation. Networking is allowed
   for this action only; no background update checks or telemetry are sent.
   Because `REQUEST_INSTALL_PACKAGES` is subject to Google Play policy, the
   current updater targets sideloaded GitHub APK distribution. A future Play
@@ -74,11 +84,11 @@
 ## Host regression checks
 
 Run `scripts/check-language-policy.sh` (30 checks),
-`scripts/check-dictation-draft.sh` (11 draft scenarios and 4 clear checks),
+`scripts/check-dictation-draft.sh` (11 draft scenarios and 7 clear/selection checks),
 `scripts/check-incremental-dictation.sh` (long-text and rollover scenarios),
 `scripts/check-live-timing.sh` (duration and session rollover boundaries),
 `scripts/check-update-rules.sh` (GitHub release metadata policy),
-`scripts/check-voice-panel-ui.sh` (layout order and vector button sizing),
+`scripts/check-voice-panel-ui.sh` (control order, explicit language UI and selection deletion),
 and `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
 This verifies Java/API and resource linkage, not device runtime behavior.

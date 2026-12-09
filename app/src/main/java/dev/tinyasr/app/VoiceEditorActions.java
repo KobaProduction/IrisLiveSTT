@@ -9,4 +9,9 @@ final class VoiceEditorActions {
     static boolean clear(Operation selectAll, Operation eraseSelection) {
         return selectAll.run() && eraseSelection.run();
     }
+
+    /** Only delete the actual selection. No synthetic backspace or select-all. */
+    static boolean deleteSelection(Operation hasSelection, Operation eraseSelection) {
+        return hasSelection.run() && eraseSelection.run();
+    }
 }

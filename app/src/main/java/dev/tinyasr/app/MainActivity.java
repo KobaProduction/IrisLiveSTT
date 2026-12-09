@@ -20,6 +20,7 @@ import android.util.Log;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -36,6 +37,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.net.UnknownHostException;
 
 public class MainActivity extends Activity {
 
@@ -70,6 +73,10 @@ public class MainActivity extends Activity {
     private Button updateView;
     private File downloadedUpdate;
     private boolean updateBusy;
+    private AlertDialog updateDialog;
+    private TextView updateDialogMessage;
+    private ProgressBar updateDialogProgress;
+    private final AtomicBoolean updateCancelled = new AtomicBoolean();
     private ProgressBar progress;
     private TextView statusView;
     private TextView outView;
@@ -278,18 +285,39 @@ public class MainActivity extends Activity {
                 modes.addView(manual);
                 panel.addView(modes);
                 List<android.widget.CheckBox> boxes = new ArrayList<>();
+                List<String> lastManual = new ArrayList<>(enabled);
+                android.widget.LinearLayout manualChoices = new android.widget.LinearLayout(this);
+                manualChoices.setOrientation(android.widget.LinearLayout.VERTICAL);
+                panel.addView(manualChoices);
                 for (String code : choices) {
                     android.widget.CheckBox box = new android.widget.CheckBox(this);
                     box.setText(languageName(code) + " (" + code + ")");
                     box.setChecked(enabled.contains(code));
                     boxes.add(box);
-                    panel.addView(box);
+                    manualChoices.addView(box);
                 }
                 Runnable updateMode = () -> {
                     boolean automatic = modes.getCheckedRadioButtonId() == auto.getId();
-                    for (android.widget.CheckBox box : boxes) {
-                        if (automatic) box.setChecked(false);
-                        box.setEnabled(!automatic);
+                    manualChoices.setVisibility(automatic ? View.GONE : View.VISIBLE);
+                    if (automatic) {
+                        lastManual.clear();
+                        for (int i = 0; i < boxes.size(); i++) {
+                            if (boxes.get(i).isChecked()) lastManual.add(choices.get(i));
+                            boxes.get(i).setChecked(false);
+                        }
+                    } else {
+                        boolean any = false;
+                        for (android.widget.CheckBox box : boxes) any |= box.isChecked();
+                        if (!any) {
+                            List<String> previous = new ArrayList<>(lastManual);
+                            if (previous.isEmpty()) previous.addAll(
+                                    LanguagePolicy.codes(prefs.lastManualSelection(pack)));
+                            previous.retainAll(choices);
+                            if (previous.isEmpty()) previous.add(choices.get(0));
+                            for (int i = 0; i < boxes.size(); i++) {
+                                boxes.get(i).setChecked(previous.contains(choices.get(i)));
+                            }
+                        }
                     }
                 };
                 modes.setOnCheckedChangeListener((group, id) -> updateMode.run());
@@ -764,96 +792,174 @@ public class MainActivity extends Activity {
 
     // --- explicitly requested release updates -------------------------------
 
-    /** Checking and downloading releases never runs automatically at launch. */
+    /** Dedicated modal: update messages must never appear in the transcription
+     * status TextView, even when a network error occurs. */
+    private void showUpdateDialog() {
+        if (updateDialog != null && updateDialog.isShowing()) return;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        content.setPadding(pad, pad / 2, pad, pad / 2);
+        updateDialogMessage = new TextView(this);
+        updateDialogMessage.setTextSize(16);
+        content.addView(updateDialogMessage);
+        updateDialogProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        LinearLayout.LayoutParams barLayout = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, pad / 2);
+        barLayout.topMargin = pad / 2;
+        content.addView(updateDialogProgress, barLayout);
+        updateDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.update_title)
+                .setView(content)
+                .setNegativeButton(R.string.update_close, (dialog, button) -> {})
+                .setPositiveButton(R.string.update_retry, (dialog, button) -> {})
+                .create();
+        updateDialog.setOnDismissListener(dialog -> {
+            updateCancelled.set(true);
+            updateDialog = null;
+            updateDialogMessage = null;
+            updateDialogProgress = null;
+        });
+        updateDialog.show();
+    }
+
+    private void updateDialogState(String message, boolean running, int actionLabel,
+                                   Runnable onAction) {
+        if (updateDialog == null || !updateDialog.isShowing()) return;
+        updateDialogMessage.setText(message);
+        updateDialogProgress.setVisibility(running ? View.VISIBLE : View.GONE);
+        if (running) updateDialogProgress.setIndeterminate(true);
+        Button action = updateDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        action.setText(actionLabel);
+        action.setEnabled(!running && onAction != null);
+        action.setOnClickListener(v -> { if (onAction != null) onAction.run(); });
+    }
+
+    private boolean updateDialogVisible() {
+        return updateDialog != null && updateDialog.isShowing()
+                && !isFinishing() && !isDestroyed();
+    }
+
+    private void completeUpdateOperation() {
+        updateBusy = false;
+        updateView.setEnabled(true);
+    }
+
+    /** No network call occurs unless the user taps Check for updates. */
     private void checkForUpdates() {
-        if (downloadedUpdate != null && downloadedUpdate.isFile()) {
-            installDownloadedUpdate();
-            return;
-        }
         if (updateBusy || live || recorder.isRecording()
                 || progress.getVisibility() == View.VISIBLE) {
             toast(R.string.finish_current);
             return;
         }
+        showUpdateDialog();
+        if (downloadedUpdate != null && downloadedUpdate.isFile()) {
+            updateDialogState(getString(R.string.update_ready), false,
+                    R.string.update_install, this::installDownloadedUpdate);
+        } else {
+            runUpdateCheck();
+        }
+    }
+
+    private void runUpdateCheck() {
+        if (updateBusy || !updateDialogVisible()) return;
+        updateCancelled.set(false);
         updateBusy = true;
-        setBusy(true, getString(R.string.update_checking));
+        updateView.setEnabled(false);
+        updateDialogState(getString(R.string.update_checking), true,
+                R.string.update_retry, null);
         io.execute(() -> {
             try {
                 ReleaseUpdater.Release release = ReleaseUpdater.findLatest(getPackageName());
                 ui.post(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    updateBusy = false;
-                    setBusy(false, getString(R.string.update_available, release.tag));
+                    completeUpdateOperation();
+                    if (!updateDialogVisible()) return;
                     if (release.tag.equals(getString(R.string.built_release_tag))) {
-                        toast(R.string.update_current);
-                        return;
+                        updateDialogState(getString(R.string.update_current), false,
+                                R.string.update_close, () -> updateDialog.dismiss());
+                    } else {
+                        updateDialogState(getString(R.string.update_prompt, release.tag), false,
+                                R.string.update_download, () -> downloadUpdate(release));
                     }
-                    new AlertDialog.Builder(this)
-                            .setTitle(R.string.update_title)
-                            .setMessage(getString(R.string.update_prompt, release.tag))
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(R.string.update_download, (dialog, button) -> downloadUpdate(release))
-                            .show();
                 });
             } catch (Exception e) {
                 Log.w(TAG, "release check failed", e);
                 ui.post(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    updateBusy = false;
-                    setBusy(false, getString(R.string.update_failed, messageOf(e)));
+                    completeUpdateOperation();
+                    if (!updateDialogVisible()) return;
+                    updateDialogState(updateErrorMessage(e), false,
+                            R.string.update_retry, this::runUpdateCheck);
                 });
             }
         });
     }
 
+    /** A DNS failure gets actionable copy, not a raw exception in Live status. */
+    private String updateErrorMessage(Exception error) {
+        Throwable cursor = error;
+        while (cursor != null) {
+            if (cursor instanceof UnknownHostException) {
+                return getString(R.string.update_network_unavailable);
+            }
+            cursor = cursor.getCause();
+        }
+        return getString(R.string.update_failed, messageOf(error));
+    }
+
     private void downloadUpdate(ReleaseUpdater.Release release) {
-        if (updateBusy) return;
+        if (updateBusy || !updateDialogVisible()) return;
+        updateCancelled.set(false);
         updateBusy = true;
-        setBusy(true, getString(R.string.update_downloading));
-        progress.setIndeterminate(false);
-        progress.setMax(100);
-        progress.setProgress(0);
+        updateView.setEnabled(false);
+        updateDialogState(getString(R.string.update_downloading), true,
+                R.string.update_download, null);
+        updateDialogProgress.setIndeterminate(release.size <= 0);
+        updateDialogProgress.setMax(100);
+        updateDialogProgress.setProgress(0);
         io.execute(() -> {
             try {
                 File apk = ReleaseUpdater.download(this, release, (bytes, total) -> {
-                    int percent = (int) (bytes * 100 / total);
                     ui.post(() -> {
-                        if (!isFinishing() && !isDestroyed() && updateBusy)
-                            progress.setProgress(percent);
+                        if (!updateDialogVisible() || total <= 0) return;
+                        updateDialogProgress.setIndeterminate(false);
+                        updateDialogProgress.setProgress((int) Math.min(100, bytes * 100 / total));
                     });
-                });
+                }, updateCancelled);
                 ui.post(() -> {
-                    if (isFinishing() || isDestroyed()) return;
+                    completeUpdateOperation();
                     downloadedUpdate = apk;
-                    updateBusy = false;
-                    progress.setIndeterminate(true);
-                    setBusy(false, getString(R.string.update_verified, release.tag));
-                    updateView.setText(R.string.update_install);
-                    installDownloadedUpdate();
+                    if (!updateDialogVisible()) return;
+                    updateDialogState(getString(R.string.update_verified, release.tag), false,
+                            R.string.update_install, this::installDownloadedUpdate);
                 });
             } catch (Exception e) {
                 Log.w(TAG, "APK update failed", e);
                 ui.post(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    updateBusy = false;
-                    progress.setIndeterminate(true);
-                    setBusy(false, getString(R.string.update_failed, messageOf(e)));
+                    completeUpdateOperation();
+                    if (!updateDialogVisible()) return;
+                    updateDialogState(updateErrorMessage(e), false,
+                            R.string.update_retry, () -> downloadUpdate(release));
                 });
             }
         });
     }
 
     private void installDownloadedUpdate() {
-        if (downloadedUpdate == null || !downloadedUpdate.isFile()) return;
+        if (downloadedUpdate == null || !downloadedUpdate.isFile() || !updateDialogVisible()) return;
         try {
+            // Validate again because another process or a stale cache can
+            // change APK contents between download and user confirmation.
+            ReleaseUpdater.verifyApk(this, downloadedUpdate);
             if (!ReleaseUpdater.requestInstallAccess(this)) {
-                toast(R.string.update_allow_install);
+                updateDialogState(getString(R.string.update_allow_install), false,
+                        R.string.update_install, this::installDownloadedUpdate);
                 return;
             }
-            // Android presents its standard installer confirmation to the user.
             ReleaseUpdater.launchInstaller(this, downloadedUpdate);
         } catch (Exception e) {
-            fail(messageOf(e));
+            Log.w(TAG, "APK install handoff failed", e);
+            updateDialogState(updateErrorMessage(e), false,
+                    R.string.update_install, this::installDownloadedUpdate);
         }
     }
 
@@ -983,6 +1089,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        updateCancelled.set(true);
+        if (updateDialog != null) updateDialog.dismiss();
         super.onDestroy();
         if (recorder.isRecording()) {
             recorder.stop();

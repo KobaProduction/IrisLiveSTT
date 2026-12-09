@@ -16,9 +16,23 @@ public final class UpdateRulesTest {
             try { UpdateRules.sha256(invalid); throw new AssertionError(invalid); }
             catch (IllegalArgumentException expected) { }
         }
+        String hashes = "b".repeat(64) + "  tinyasr-core-debug.apk\n"
+                + "c".repeat(64) + "  tinyasr-full-debug.apk\n";
+        ok(UpdateRules.checksumFor(hashes, "tinyasr-core-debug.apk")
+                .equals("b".repeat(64)));
+        ok(UpdateRules.checksumFor(hashes, "tinyasr-full-debug.apk")
+                .equals("c".repeat(64)));
+        try {
+            UpdateRules.checksumFor(hashes, "unrelated.apk");
+            throw new AssertionError("Should reject an absent APK");
+        } catch (IllegalArgumentException expected) { }
+        try {
+            UpdateRules.checksumFor("xxx  tinyasr-full-debug.apk", "tinyasr-full-debug.apk");
+            throw new AssertionError("Should reject malformed hash");
+        } catch (IllegalArgumentException expected) { }
         ok(UpdateRules.newer(18,19));
         ok(!UpdateRules.newer(19,19));
         ok(!UpdateRules.newer(20,19));
-        System.out.println("UpdateRules: 14 checks passed");
+        System.out.println("UpdateRules: 18 checks passed");
     }
 }

@@ -118,7 +118,16 @@ public final class DictationDraftTest {
         expect(VoiceEditorActions.clear(() -> { selected[0] = true; return true; },
                 () -> selected[0]), "clear after select-all");
         expect(recording[0], "clear must not stop microphone");
+        expect(!VoiceEditorActions.deleteSelection(() -> false, () -> {
+            throw new AssertionError("Never erase without a selection");
+        }), "no selection, no deletion");
+        final boolean[] erased = {false};
+        expect(VoiceEditorActions.deleteSelection(() -> true, () -> {
+            erased[0] = true;
+            return true;
+        }), "erase selected text");
+        expect(erased[0], "selected text erased");
 
-        System.out.println("DictationDraft: 11 scenarios; VoiceEditorActions: 4 checks passed");
+        System.out.println("DictationDraft: 11 scenarios; VoiceEditorActions: 7 checks passed");
     }
 }

@@ -9,6 +9,10 @@ import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.util.Xml;
+import org.xmlpull.v1.XmlPullParser;
+import java.io.StringReader;
+import java.io.IOException;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -21,12 +25,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Explicit, user-initiated updater for signed Koba Speech GitHub previews.
  * Nothing is fetched in the background without tapping Check updates. */
 final class ReleaseUpdater {
     private static final String RELEASES =
             "https://api.github.com/repos/KobaProduction/tinyasr/releases?per_page=20";
+    private static final String ATOM = "https://github.com/KobaProduction/tinyasr/releases.atom";
+    private static final String DOWNLOADS = "https://github.com/KobaProduction/tinyasr/releases/download/";
     private static final long MAX_APK_BYTES = 250L * 1024 * 1024;
     private static final int TIMEOUT_MS = 25_000;
 
@@ -46,6 +53,22 @@ final class ReleaseUpdater {
     private ReleaseUpdater() {}
 
     static Release findLatest(String applicationId) throws Exception {
+        try {
+            return findLatestFromApi(applicationId);
+        } catch (IOException apiError) {
+            // Some mobile DNS configurations resolve github.com but not
+            // api.github.com. The public Atom feed needs no API hostname.
+            try {
+                return findLatestFromAtom(applicationId);
+            } catch (Exception atomError) {
+                apiError.addSuppressed(atomError);
+                throw new IOException("GitHub API and release feed could not be reached. Check internet and DNS.",
+                        apiError);
+            }
+        }
+    }
+
+    private static Release findLatestFromApi(String applicationId) throws Exception {
         String assetName = UpdateRules.assetName(applicationId);
         JSONObject latest = null;
         String date = "";
@@ -79,8 +102,61 @@ final class ReleaseUpdater {
                 UpdateRules.sha256(latest.getString("digest")), latest.getLong("size"));
     }
 
+    /** Backup release lookup on github.com when the API host cannot resolve.
+     * The checksum file is read from the same exact release. The downloaded
+     * APK must still match both its digest and the installed signing identity. */
+    private static Release findLatestFromAtom(String applicationId) throws Exception {
+        String asset = UpdateRules.assetName(applicationId);
+        XmlPullParser parser = Xml.newPullParser();
+        parser.setInput(new StringReader(readText(ATOM)));
+        String newestTag = null;
+        String newestDate = "";
+        String candidateTag = null;
+        String candidateDate = "";
+        boolean entry = false;
+        for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT;
+                event = parser.next()) {
+            if (event == XmlPullParser.START_TAG) {
+                String tag = parser.getName();
+                if ("entry".equals(tag)) {
+                    entry = true;
+                    candidateTag = null;
+                    candidateDate = "";
+                } else if (entry && "link".equals(tag)
+                        && "alternate".equals(parser.getAttributeValue(null, "rel"))) {
+                    String href = parser.getAttributeValue(null, "href");
+                    String prefix = "https://github.com/KobaProduction/tinyasr/releases/tag/";
+                    if (href != null && href.startsWith(prefix)) {
+                        String value = href.substring(prefix.length());
+                        if (UpdateRules.releaseTag(value)) candidateTag = value;
+                    }
+                } else if (entry && "updated".equals(tag)) {
+                    candidateDate = parser.nextText();
+                }
+            } else if (event == XmlPullParser.END_TAG && "entry".equals(parser.getName())) {
+                if (candidateTag != null && candidateDate.compareTo(newestDate) > 0) {
+                    newestTag = candidateTag;
+                    newestDate = candidateDate;
+                }
+                entry = false;
+            }
+        }
+        if (newestTag == null) throw new IOException("No Koba Speech preview in release feed");
+        String checksumText = readText(DOWNLOADS + newestTag + "/checksums.txt");
+        String digest = UpdateRules.checksumFor(checksumText, asset);
+        String url = DOWNLOADS + newestTag + "/" + asset;
+        checkUrl(url, false);
+        // Atom has no asset length; enforce our 250 MiB bound and SHA-256
+        // during download even when Content-Length is absent.
+        return new Release(newestTag, url, digest, -1L);
+    }
+
     private static String readJson(String url) throws Exception {
-        HttpURLConnection conn = open(url, true);
+        return readText(url);
+    }
+
+    private static String readText(String url) throws Exception {
+        HttpURLConnection conn = open(url, url.startsWith("https://api.github.com/"));
         try (InputStream input = conn.getInputStream();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buf = new byte[8192];
@@ -131,7 +207,8 @@ final class ReleaseUpdater {
             throw new SecurityException("GitHub API host mismatch");
     }
 
-    static File download(Context context, Release release, Progress progress) throws Exception {
+    static File download(Context context, Release release, Progress progress,
+                         AtomicBoolean cancelled) throws Exception {
         File output = new File(context.getCacheDir(), "koba-speech-update.apk");
         File temporary = new File(context.getCacheDir(), "koba-speech-update.download.apk");
         if (temporary.exists() && !temporary.delete())
@@ -145,8 +222,10 @@ final class ReleaseUpdater {
                 byte[] buf = new byte[64 * 1024];
                 int n;
                 while ((n = input.read(buf)) != -1) {
+                    if (cancelled != null && cancelled.get())
+                        throw new IOException("Download cancelled");
                     received += n;
-                    if (received > MAX_APK_BYTES || received > release.size)
+                    if (received > MAX_APK_BYTES || (release.size > 0 && received > release.size))
                         throw new SecurityException("Release APK exceeds expected size");
                     out.write(buf, 0, n);
                     digest.update(buf, 0, n);
@@ -154,7 +233,9 @@ final class ReleaseUpdater {
                 }
                 out.getFD().sync();
             } finally { conn.disconnect(); }
-            if (received != release.size) throw new SecurityException("Incomplete APK download");
+            if (release.size > 0 && received != release.size)
+                throw new SecurityException("Incomplete APK download");
+            if (received == 0) throw new SecurityException("Empty APK download");
             StringBuilder hex = new StringBuilder(64);
             for (byte b : digest.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 0xff));
             if (!release.sha256.equals(hex.toString()))

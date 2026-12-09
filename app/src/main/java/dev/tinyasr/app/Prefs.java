@@ -23,6 +23,7 @@ public final class Prefs {
     private static final String KEY_LANG_PREFIX = "lang:";
     private static final String KEY_ALLOWED_PREFIX = "allowed:"; // legacy migration
     private static final String KEY_SELECTION_PREFIX = "selection:";
+    private static final String KEY_MANUAL_PREFIX = "manual_selection:";
     private static final String KEY_SYSTEM_PACK = "system_pack";
     private static final String KEY_AVAILABLE_PREFIX = "languages:";
     private static final String KEY_SHOW_METER = "voice_meter";
@@ -109,10 +110,21 @@ public final class Prefs {
 
     public void setLanguageSelection(File pack, String selection) {
         String name = pack.getName();
-        prefs.edit().putString(KEY_SELECTION_PREFIX + name,
-                LanguagePolicy.normalizeSelection(selection))
+        String normalized = LanguagePolicy.normalizeSelection(selection);
+        SharedPreferences.Editor change = prefs.edit()
+                .putString(KEY_SELECTION_PREFIX + name, normalized)
                 .remove(KEY_LANG_PREFIX + name)
-                .remove(KEY_ALLOWED_PREFIX + name).apply();
+                .remove(KEY_ALLOWED_PREFIX + name);
+        if (!LanguagePolicy.AUTO.equals(normalized)) {
+            change.putString(KEY_MANUAL_PREFIX + name, normalized);
+        }
+        change.apply();
+    }
+
+    /** Remembers the last manual choice while Auto remains authoritative. */
+    public String lastManualSelection(File pack) {
+        if (pack == null) return null;
+        return prefs.getString(KEY_MANUAL_PREFIX + pack.getName(), null);
     }
 
     public boolean voiceMeterEnabled() { return prefs.getBoolean(KEY_SHOW_METER, true); }

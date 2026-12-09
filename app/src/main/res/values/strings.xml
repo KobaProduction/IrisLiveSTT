@@ -15,9 +15,10 @@
     <string name="voice_input">Koba Speech voice</string>
     <string name="voice_start">Speak</string>
     <string name="voice_stop">Stop</string>
-    <string name="voice_stop_languages">Stop · %1$s</string>
     <string name="voice_finishing">Finishing…</string>
     <string name="voice_cancel">Cancel</string>
+    <string name="voice_delete_selected">Delete selection</string>
+    <string name="voice_delete_failed">Could not delete the selected text.</string>
     <string name="voice_close">Close keyboard</string>
     <string name="voice_settings">Voice settings</string>
     <string name="update_check">Check for updates</string>
@@ -26,6 +27,10 @@
     <string name="update_available">Latest release: %1$s</string>
     <string name="update_prompt">Release %1$s is available on GitHub. Download the signed APK and verify it before installing?</string>
     <string name="update_current">This release is already installed.</string>
+    <string name="update_close">Close</string>
+    <string name="update_ready">Signed update is downloaded. Install it when ready.</string>
+    <string name="update_network_unavailable">Cannot reach GitHub. Check internet access or DNS, then tap Retry.</string>
+    <string name="update_retry">Retry</string>
     <string name="update_download">Download</string>
     <string name="update_downloading">Downloading signed APK…</string>
     <string name="update_verified">APK %1$s downloaded and verified</string>

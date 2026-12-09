@@ -15,11 +15,26 @@ assert source.count('row.addView(button, actionLayout(weight))')==2, 'Text and i
 assert 'dp(25)' in source and 'dp(48)' in source
 assert 'settings.setText("⚙")' not in source, 'Do not use platform-dependent emoji for settings'
 assert 'ic_voice_tune' in source and 'ic_voice_close' in source
-for name in ('ic_voice_tune', 'ic_voice_close'):
+assert 'ic_voice_delete_selection' in source
+assert 'selectionDelete.setVisibility(View.GONE)' in source
+assert 'void deleteSelectedText()' in source
+assert 'VoiceEditorActions.deleteSelection' in source
+assert 'updateSelectionAction();' in source
+assert 'view.setChecked(true)' in source and 'selected.isEmpty()' in source
+assert 'manualChoices.setVisibility(automatic ? View.GONE : View.VISIBLE)' in source
+assert 'prefs.setVoiceMeterEnabled(on);' in source and 'showMeterState();' in source
+assert 'prefs.setLanguageSelection(pack, LanguagePolicy.AUTO)' in source
+assert 'prefs.lastManualSelection(pack)' in source
+assert 'record.setText(getString(R.string.voice_stop_languages' not in source
+assert 'R.string.voice_stop_languages' not in source
+assert 'setPositiveButton' not in source and 'setNegativeButton' not in source
+assert 'settingsSurface.setCornerRadius' in source
+
+for name in ('ic_voice_tune', 'ic_voice_close', 'ic_voice_delete_selection'):
     tree=ET.parse(root/f'app/src/main/res/drawable/{name}.xml')
     node=tree.getroot()
     ns='{http://schemas.android.com/apk/res/android}'
     assert node.get(ns+'width')=='24dp' and node.get(ns+'height')=='24dp'
     assert node.find('path').get(ns+'pathData')
-print('Voice panel: order, shared button geometry, and vector icons verified')
+print('Voice panel: order, dynamic selection delete, immediate preferences, and vector icons verified')
 PY

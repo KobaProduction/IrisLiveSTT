@@ -17,6 +17,20 @@ final class UpdateRules {
         }
         return digest.substring("sha256:".length());
     }
+    /** Accept only an exact asset name from GitHub's published checksums.txt. */
+    static String checksumFor(String listing, String filename) {
+        if (listing != null) {
+            for (String line : listing.split("\\r?\\n")) {
+                String[] parts = line.trim().split("\\s+", 2);
+                if (parts.length == 2 && parts[0].matches("[a-f0-9]{64}")
+                        && parts[1].trim().replaceFirst("^\\*", "").equals(filename)) {
+                    return parts[0];
+                }
+            }
+        }
+        throw new IllegalArgumentException("Release checksum is missing or invalid");
+    }
+
     static boolean newer(int installed, long candidate) {
         return candidate > installed;
     }

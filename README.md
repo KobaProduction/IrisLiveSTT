@@ -48,7 +48,9 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 ## Optional GitHub updates
 
 Tap **Check for updates** in Koba Speech to query public KobaProduction GitHub
-Releases. The app does not check automatically. Confirm a download to obtain
+Releases in a dedicated dialog. If `api.github.com` cannot be resolved, the
+app also tries the public Atom feed at `github.com`; network failures are shown
+inside the dialog with a Retry action. The app does not check automatically. Confirm a download to obtain
 an APK for the current flavor (`full` or `core`). It verifies GitHub's SHA-256
 digest, package identity, signing certificate and increasing Android version
 code before opening the Android installer. Installation requires separate user

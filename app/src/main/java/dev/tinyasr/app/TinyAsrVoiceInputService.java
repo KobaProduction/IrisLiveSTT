@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.content.res.ColorStateList;
 import android.widget.CheckBox;
 import android.widget.RadioGroup;
 import android.widget.RadioButton;
@@ -22,7 +23,6 @@ import android.view.Gravity;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -37,9 +37,11 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     private TextView clear;
     private ImageButton cancel;
     private ImageButton settings;
+    private ImageButton selectionDelete;
     private VoiceLevelView levelView;
     private LinearLayout settingsPanel;
     private ScrollView settingsScroll;
+    private LinearLayout manualChoices;
     private LiveRecognition active;
     private boolean eligible;
     private boolean visible;
@@ -55,8 +57,8 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     @Override public View onCreateInputView() {
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        int background = dark ? 0xff1d2330 : 0xffedf2fa;
-        int foreground = dark ? 0xfff3f6fe : 0xff172335;
+        int background = dark ? 0xff1b2029 : 0xffeef2f8;
+        int foreground = dark ? 0xfff2f5fc : 0xff1c293c;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         // Compact input view: keep the entire action row above Android's IME
@@ -79,6 +81,10 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         row.setOrientation(LinearLayout.HORIZONTAL);
         clear = textAction(row, R.string.voice_clear, 1.24f,
                 dark ? 0xff334a69 : 0xffd7e5f7, foreground, this::clearField);
+        selectionDelete = iconAction(row, R.drawable.ic_voice_delete_selection,
+                R.string.voice_delete_selected, 0.62f,
+                dark ? 0xff47394a : 0xffe6dce9, foreground, this::deleteSelectedText);
+        selectionDelete.setVisibility(View.GONE);
         record = textAction(row, R.string.voice_stop, 1.85f,
                 dark ? 0xff9a354e : 0xffb33b55, Color.WHITE,
                 () -> { if (active == null) startDictation(); else stopDictation(); });
@@ -91,14 +97,21 @@ public class TinyAsrVoiceInputService extends InputMethodService {
 
         settingsPanel = new LinearLayout(this);
         settingsPanel.setOrientation(LinearLayout.VERTICAL);
-        settingsPanel.setPadding(dp(12), dp(12), dp(12), dp(10));
-        settingsPanel.setBackgroundColor(dark ? 0xff29374a : 0xffe2eaf5);
+        settingsPanel.setPadding(dp(16), dp(11), dp(16), dp(12));
+        GradientDrawable settingsSurface = new GradientDrawable();
+        settingsSurface.setColor(dark ? 0xff293140 : Color.WHITE);
+        settingsSurface.setCornerRadius(dp(15));
+        settingsSurface.setStroke(dp(1), dark ? 0xff46556b : 0xffd5deeb);
+        settingsPanel.setBackground(settingsSurface);
         settingsScroll = new ScrollView(this);
         settingsScroll.setFillViewport(false);
+        settingsScroll.setClipToPadding(false);
         settingsScroll.addView(settingsPanel);
         settingsScroll.setVisibility(View.GONE);
-        panel.addView(settingsScroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(228)));
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(144));
+        settingsParams.setMargins(dp(5), dp(4), dp(5), dp(7));
+        panel.addView(settingsScroll, settingsParams);
 
         errorView = new TextView(this);
         errorView.setTextSize(12);
@@ -171,13 +184,6 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         if (errorView != null) errorView.setVisibility(View.GONE);
     }
 
-    private static String displayLanguages(String langs) {
-        if (langs == null || langs.isEmpty()) return "";
-        String[] parts = langs.split(",");
-        if (parts.length > 3) return "AUTO";
-        return langs.toUpperCase(Locale.ROOT).replace(',', '/');
-    }
-
     private void showMeterState() {
         if (levelView == null) return;
         levelView.setVisibility(new Prefs(this).voiceMeterEnabled() && eligible && active != null
@@ -191,7 +197,8 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         else requestHideSelf(0);
     }
 
-    /** Inline settings; avoids floating dialogs without an activity window token. */
+    /** Preferences change immediately. Auto hides manual choices completely;
+     * changing a language affects the next speech session, not the current mic. */
     private void openVoiceSettings() {
         if (settingsPanel == null) return;
         if (settingsScroll.getVisibility() == View.VISIBLE) {
@@ -202,20 +209,50 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         File pack = prefs.systemPack(ModelStore.packs(this));
         List<String> available = prefs.availableLanguages(pack);
         settingsPanel.removeAllViews();
+        final boolean dark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        final int textColor = dark ? 0xffedf2fc : 0xff1d2b42;
+        final int tintColor = dark ? 0xff9ec2fb : 0xff4268a7;
+        final ColorStateList tint = ColorStateList.valueOf(tintColor);
+
         CheckBox meter = new CheckBox(this);
         meter.setText(R.string.voice_meter);
+        meter.setTextColor(textColor);
+        meter.setButtonTintList(tint);
         meter.setChecked(prefs.voiceMeterEnabled());
+        // No extra OK button: the checkbox affects the meter immediately.
+        meter.setOnCheckedChangeListener((box, on) -> {
+            prefs.setVoiceMeterEnabled(on);
+            showMeterState();
+        });
         settingsPanel.addView(meter);
+
+        TextView languageTitle = new TextView(this);
+        languageTitle.setText(R.string.label_language);
+        languageTitle.setTextSize(12);
+        languageTitle.setTextColor(dark ? 0xffbfcbdf : 0xff65738a);
+        languageTitle.setPadding(dp(3), dp(6), 0, dp(1));
+        settingsPanel.addView(languageTitle);
+
         RadioGroup modes = new RadioGroup(this);
         RadioButton auto = new RadioButton(this);
         auto.setId(View.generateViewId());
         auto.setText(R.string.language_auto);
+        auto.setTextColor(textColor);
+        auto.setButtonTintList(tint);
         modes.addView(auto);
         RadioButton manual = new RadioButton(this);
         manual.setId(View.generateViewId());
         manual.setText(R.string.language_manual);
+        manual.setTextColor(textColor);
+        manual.setButtonTintList(tint);
         modes.addView(manual);
         settingsPanel.addView(modes);
+
+        manualChoices = new LinearLayout(this);
+        manualChoices.setOrientation(LinearLayout.VERTICAL);
+        manualChoices.setPadding(dp(12), 0, 0, 0);
+        settingsPanel.addView(manualChoices);
         List<CheckBox> boxes = new ArrayList<>();
         String saved;
         try {
@@ -223,69 +260,105 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         } catch (IllegalArgumentException ex) {
             saved = LanguagePolicy.AUTO;
         }
-        List<String> enabled = LanguagePolicy.codes(saved);
+        final boolean[] populating = {true};
         for (String code : available) {
             CheckBox box = new CheckBox(this);
             Locale locale = Locale.forLanguageTag(code);
             String language = locale.getDisplayLanguage(Locale.getDefault());
             box.setText(language + " (" + code.toUpperCase(Locale.ROOT) + ")");
-            box.setChecked(enabled.contains(code));
-            settingsPanel.addView(box);
+            box.setTextColor(textColor);
+            box.setButtonTintList(tint);
+            box.setChecked(LanguagePolicy.codes(saved).contains(code));
+            manualChoices.addView(box);
             boxes.add(box);
-        }
-        if (available.isEmpty()) {
-            TextView help = new TextView(this);
-            help.setText(R.string.voice_languages_loading);
-            settingsPanel.addView(help);
-        }
-        Runnable update = () -> {
-            boolean automatic = modes.getCheckedRadioButtonId() == auto.getId();
-            for (CheckBox box : boxes) {
-                box.setEnabled(!automatic);
-                if (automatic) box.setChecked(false);
-            }
-        };
-        modes.setOnCheckedChangeListener((group, selected) -> update.run());
-        modes.check(LanguagePolicy.AUTO.equals(saved) ? auto.getId() : manual.getId());
-        update.run();
-        auto.setEnabled(!available.isEmpty());
-        manual.setEnabled(!available.isEmpty());
-        LinearLayout row = new LinearLayout(this);
-        Button dismiss = new Button(this);
-        dismiss.setText(android.R.string.cancel);
-        dismiss.setAllCaps(false);
-        dismiss.setOnClickListener(v -> settingsScroll.setVisibility(View.GONE));
-        row.addView(dismiss, new LinearLayout.LayoutParams(0, dp(48), 1));
-        Button save = new Button(this);
-        save.setText(android.R.string.ok);
-        save.setAllCaps(false);
-        save.setOnClickListener(v -> {
-            String selection = null;
-            if (pack != null && !available.isEmpty()) {
+            box.setOnCheckedChangeListener((view, checked) -> {
+                if (populating[0] || pack == null || !manual.isChecked()) return;
                 List<String> selected = new ArrayList<>();
                 for (int i = 0; i < boxes.size(); i++) {
                     if (boxes.get(i).isChecked()) selected.add(available.get(i));
                 }
-                try {
-                    selection = LanguagePolicy.selectionForMode(
-                            modes.getCheckedRadioButtonId() == auto.getId(), selected);
-                } catch (IllegalArgumentException ex) {
+                if (selected.isEmpty()) {
+                    // Manual always requires one language. Restore the last box.
                     Toast.makeText(this, R.string.select_language, Toast.LENGTH_SHORT).show();
+                    populating[0] = true;
+                    view.setChecked(true);
+                    populating[0] = false;
                     return;
                 }
+                prefs.setLanguageSelection(pack, LanguagePolicy.csv(selected));
+                announceLanguageChange();
+            });
+        }
+        if (available.isEmpty()) {
+            TextView help = new TextView(this);
+            help.setText(R.string.voice_languages_loading);
+            help.setTextColor(textColor);
+            manualChoices.addView(help);
+        }
+
+        modes.setOnCheckedChangeListener((group, selected) -> {
+            boolean automatic = selected == auto.getId();
+            manualChoices.setVisibility(automatic ? View.GONE : View.VISIBLE);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)
+                    settingsScroll.getLayoutParams();
+            params.height = dp(automatic ? 194 : 290);
+            settingsScroll.setLayoutParams(params);
+            if (populating[0] || available.isEmpty() || pack == null) return;
+            if (automatic) {
+                prefs.setLanguageSelection(pack, LanguagePolicy.AUTO);
+                populating[0] = true;
+                for (CheckBox box : boxes) box.setChecked(false);
+                populating[0] = false;
+            } else {
+                List<String> previous = LanguagePolicy.codes(prefs.lastManualSelection(pack));
+                previous.retainAll(available);
+                if (previous.isEmpty()) previous.add(available.get(0));
+                populating[0] = true;
+                for (int i = 0; i < boxes.size(); i++) {
+                    boxes.get(i).setChecked(previous.contains(available.get(i)));
+                }
+                populating[0] = false;
+                prefs.setLanguageSelection(pack, LanguagePolicy.csv(previous));
             }
-            prefs.setVoiceMeterEnabled(meter.isChecked());
-            if (selection != null) prefs.setLanguageSelection(pack, selection);
-            showMeterState();
-            settingsScroll.setVisibility(View.GONE);
-            if (selection != null && active != null) {
-                Toast.makeText(this, R.string.voice_languages_next_session,
-                        Toast.LENGTH_SHORT).show();
-            }
+            announceLanguageChange();
         });
-        row.addView(save, new LinearLayout.LayoutParams(0, dp(48), 1));
-        settingsPanel.addView(row);
+        modes.check(LanguagePolicy.AUTO.equals(saved) ? auto.getId() : manual.getId());
+        populating[0] = false;
+        auto.setEnabled(!available.isEmpty());
+        manual.setEnabled(!available.isEmpty());
         settingsScroll.setVisibility(View.VISIBLE);
+    }
+
+    private void announceLanguageChange() {
+        if (active != null) {
+            Toast.makeText(this, R.string.voice_languages_next_session,
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Shows a destructive action only for a real selection in the active app. */
+    private void updateSelectionAction() {
+        if (selectionDelete == null) return;
+        InputConnection editor = getCurrentInputConnection();
+        CharSequence selected = editor == null ? null : editor.getSelectedText(0);
+        selectionDelete.setVisibility(visible && eligible && selected != null
+                && selected.length() > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private void deleteSelectedText() {
+        if (!eligible) return;
+        InputConnection editor = getCurrentInputConnection();
+        if (editor == null) return;
+        // A selection may have changed since the UI was drawn; inspect it again.
+        if (active != null) cancelDictation(false);
+        boolean erased = VoiceEditorActions.deleteSelection(() -> {
+            CharSequence selected = editor.getSelectedText(0);
+            return editor == getCurrentInputConnection()
+                    && selected != null && selected.length() > 0;
+        }, () -> editor.commitText("", 1));
+        if (!erased) error(R.string.voice_delete_failed);
+        else dismissError();
+        updateSelectionAction();
     }
 
     private void updateActions() {
@@ -297,6 +370,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         cancel.setEnabled(true);
         settings.setEnabled(true);
         showMeterState();
+        updateSelectionAction();
     }
 
     private void stopDictation() {
@@ -347,6 +421,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         if (!eligible) error(R.string.voice_unavailable_editor);
         else if (active == null) startDictation();
         updateActions();
+        updateSelectionAction();
     }
 
     @Override public void onFinishInputView(boolean finishingInput) {
@@ -418,8 +493,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
                     }
                     @Override public void ready(String langs) {
                         if (active == holder[0] && visible && !finishing)
-                            record.setText(getString(R.string.voice_stop_languages,
-                                    displayLanguages(langs)));
+                            record.setText(R.string.voice_stop);
                     }
                     @Override public void text(String delta, String partial) {
                         if (active != holder[0] || !visible) return;
@@ -492,6 +566,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
             cancelDictation(false);
             if (visible) error(R.string.voice_editor_changed);
         }
+        updateSelectionAction();
     }
 
     private static boolean permitsDictation(EditorInfo info) {

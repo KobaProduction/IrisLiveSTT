@@ -13,9 +13,10 @@
     <string name="voice_input">Koba Speech — голосовой ввод</string>
     <string name="voice_start">Говорить</string>
     <string name="voice_stop">Стоп</string>
-    <string name="voice_stop_languages">Стоп · %1$s</string>
     <string name="voice_finishing">Завершение…</string>
     <string name="voice_cancel">Отмена</string>
+    <string name="voice_delete_selected">Удалить выделенное</string>
+    <string name="voice_delete_failed">Не удалось удалить выделенный текст.</string>
     <string name="voice_close">Закрыть клавиатуру</string>
     <string name="voice_settings">Настройки диктовки</string>
     <string name="update_check">Проверить обновления</string>
@@ -24,6 +25,10 @@
     <string name="update_available">Последний релиз: %1$s</string>
     <string name="update_prompt">На GitHub доступен релиз %1$s. Скачать APK, проверить подпись и предложить установку?</string>
     <string name="update_current">Этот релиз уже установлен.</string>
+    <string name="update_close">Закрыть</string>
+    <string name="update_ready">Подписанное обновление скачано. Можно установить его сейчас.</string>
+    <string name="update_network_unavailable">Не удалось подключиться к GitHub. Проверьте интернет или DNS и нажмите «Повторить».</string>
+    <string name="update_retry">Повторить</string>
     <string name="update_download">Скачать</string>
     <string name="update_downloading">Загрузка подписанного APK…</string>
     <string name="update_verified">APK %1$s скачан и проверен</string>
