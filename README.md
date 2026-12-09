@@ -8,7 +8,7 @@ Captions while you speak · transcribe any audio file · be the phone's dictatio
 
 [![build](https://github.com/KobaProduction/tinyasr/actions/workflows/build.yml/badge.svg)](https://github.com/KobaProduction/tinyasr/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/KobaProduction/tinyasr?include_prereleases&label=preview&color=2a6fdb)](https://github.com/KobaProduction/tinyasr/releases)
-[![downloads](https://img.shields.io/github/downloads/KobaProduction/tinyasr/total?color=2a6fdb)](https://github.com/ampl0/tinyasr/releases)
+[![downloads](https://img.shields.io/github/downloads/KobaProduction/tinyasr/total?color=2a6fdb)](https://github.com/KobaProduction/tinyasr/releases)
 ![platform](https://img.shields.io/badge/platform-Android%2023%2B%20arm64-3ddc84)
 ![engine](https://img.shields.io/badge/engine-tinyasr%20(Zipformer%20RNN--T)-b45)
 ![license](https://img.shields.io/badge/engine%20license-GPL--3.0-blue)
@@ -40,7 +40,7 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 | ⚡ **Live captions** | Engines' streaming mode: committed words stay, the not-yet-final tail is shown in the accent colour and replaced as it firms up. |
 | 📤 **Share to tinyasr** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
 | 🗣️ **Phone speech engine** | Registers an `android.speech.RecognitionService` for apps that use Android's speech API. |
-| ⌨️ **Voice input** | Auxiliary voice IME with live composition in the active editor, plus a standalone Koba Speech keyboard with English/Russian typing. |
+| ⌨️ **Voice input** | Auxiliary voice IME and default-capable voice-only keyboard. Live text appears directly in the active editor. |
 | 🌐 **Recognition languages** | One selection per model: Auto (all model languages) or one/more explicit languages; detect only among the selected languages. |
 | 🔒 **Private by construction** | No `INTERNET` permission. Audio and text never leave the device. |
 | 💾 **Portable results** | Copy, save a `.txt`, or share through the system sheet. |
@@ -54,21 +54,23 @@ pick `*.tzf` files plus `silero_vad.onnx`.
    the engine choose among only those languages.
 2. The same selection applies to recordings, files, Live, the voice keyboard,
    and RecognitionService. There is no second language selector.
-3. Tap **Enable keyboards**, grant microphone access, and enable one or both
-   input methods in Android's keyboard settings.
-4. **Koba Speech voice input** is an auxiliary voice IME: switch to it through
-   the system picker or a compatible keyboard; it starts listening immediately.
-   **Koba Speech keyboard** is a standalone basic English/Russian text IME
-   that can be set as the default. Tap Speak to start dictation.
-5. The active application field is the only transcript display. **Stop live**
-   finalizes text (and returns to the previous IME in auxiliary mode).
-   **Stop & send** finalizes and invokes the editor's Send action, when the
-   application exposes standard IME_ACTION_SEND. **Keyboard / Cancel** drops
-   the uncommitted dictation and switches back. **Clear field** stops dictation
-   and requests Select All + deletion of the entire active text field.
-   Unsupported editor actions are not simulated; if live composition is not
-   supported, only final insertion is attempted. The standalone keyboard is
-   an initial implementation, not a feature-complete replacement for Gboard.
+3. Tap **Enable keyboards**, grant microphone access, and enable the desired
+   input method in Android settings. **Koba Speech voice input** is an auxiliary
+   voice IME; **Koba Speech voice keyboard** can be made the system default.
+   Both are voice-only, with no text keys or secondary transcript field.
+4. Selecting the voice IME begins dictation. **Stop** finalizes text into the
+   active field. **Clear Field** clears the active field and starts a fresh
+   recognition segment **without stopping the microphone**. **Cancel** removes
+   any still-uncommitted hypothesis and returns to the previous keyboard.
+   Already finalized words stay in the field on Cancel. The default-capable
+   voice IME stays selected after Stop; the auxiliary IME returns to the
+   previous keyboard.
+5. The voice IME has **no fixed 60-second timeout**. Its native recognizer is
+   rotated periodically while recording continues, so long dictations are
+   written incrementally instead of repeatedly rewriting the whole transcript.
+   RecognitionService remains bounded for third-party Android API clients.
+   Editor compatibility and sustained audio capture still require real-device
+   testing. English and Russian UI translations follow the system locale.
 
 This is not a digital assistant. Some keyboards (including Gboard) use a
 private voice-input implementation rather than the standard voice IME shortcut;

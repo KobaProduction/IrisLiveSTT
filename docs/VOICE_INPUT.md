@@ -30,27 +30,39 @@
   already-inserted text. Password and non-text fields are excluded. API 31+
   RecognitionService capture uses the calling app's permission attribution.
 
-## Follow-up input controls
+## Voice-only keyboard and continuous dictation
 
-- Auto/Manual is a radio selection; the language checklist is disabled and
-  cleared in Auto. A Manual choice must include at least one model language.
-- The auxiliary voice panel has no transcript preview. Stop commits, Cancel
-  removes the composing draft and returns to the previous IME, and Clear
-  cancels the session and requests clearing the entire active text field.
-- Stop & send is enabled only for an editor exposing standard IME_ACTION_SEND.
-  It is dispatched after a successful final commit. A failed send preserves
-  text. There is no accessibility-based or synthetic click fallback.
-- The separately registered Koba Speech keyboard is a basic non-auxiliary
-  text IME with English/Russian, symbols, shift, space, backspace and editor
-  actions. It starts listening only when requested and stays active after Stop.
-  It shares the same recognition controller and language setting. Its Switch /
-  Cancel control returns to another keyboard. It is not device-accepted yet.
+- Both registered input methods are **voice-only**. The non-auxiliary keyboard
+  can be chosen as the default; neither method renders physical letter keys.
+- Three horizontally aligned controls: **Stop**, **Clear Field**, **Cancel**.
+  The active Stop button also shows the selected recognition languages (e.g.
+  EN/RU). A status message only appears for errors, not for normal Live mode.
+- Live interim text is written into the application's field. Finalized phrases
+  are committed only once, and the next short hypothesis replaces just its
+  composing span. Already committed words are never copied over again.
+- Clear Field calls a native recognition reset through the engine thread and
+  clears the active editor without stopping the microphone. Old callback events
+  carry a generation number and cannot reinsert pre-clear words. Unsupported
+  editors report an error rather than simulating destructive input.
+- The voice IME has no fixed duration or silence timeout. Long dictation
+  periodically rolls over its native session (after 45 s at a brief pause,
+  or by 75 s at the latest) without re-opening the mic;
+  the next recognition segment resumes into the same active editor. The queue
+  is bounded and logs drops if a slow device cannot keep up. Android lifecycle
+  and hardware resource limits still apply. The generic RecognitionService
+  retains its existing 60 s / 4 s stop policy for external clients.
+- Cancel discards only the uncommitted composing text and switches keyboards;
+  finalized words remain in the editor. Stop finalizes and keeps the full
+  voice keyboard selected, or returns to the previous IME in auxiliary mode.
+- Russian and English application strings follow Android system language.
 
 ## Host regression checks
 
 Run `scripts/check-language-policy.sh` (30 checks),
-`scripts/check-dictation-draft.sh` (11 draft scenarios and 9 editor-action checks), and
-`scripts/check-layout.sh`. All Java sources were also compiled with the
+`scripts/check-dictation-draft.sh` (11 draft scenarios and 4 clear checks),
+`scripts/check-incremental-dictation.sh` (long-text and rollover scenarios),
+`scripts/check-live-timing.sh` (duration and session rollover boundaries),
+and `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
 This verifies Java/API and resource linkage, not device runtime behavior.
 
@@ -99,16 +111,18 @@ pinned TZF3 model is preferable for testing automatic bilingual dictation.
   of the model. Select the subset again and confirm Auto becomes unchecked.
 - Repeat with Russian and English pinned separately. Stop immediately after
   starting, repeat start/stop, and switch apps while recording.
-- Enable the auxiliary voice keyboard; invoke it from HeliBoard or the system
-  IME switcher. Check immediate in-field text, revision without duplication,
-  final insertion, return, cancellation, focus change, and password fields.
-  Check Stop & send in a field that exposes IME_ACTION_SEND, and verify
-  it stays disabled elsewhere. Check Clear with text both before and after the
-  cursor; verify unsupported editors are not modified. Check RecognitionService
-  with a standard API client.
-- Enable the non-auxiliary Koba Speech keyboard as the default input method.
-  Type English/Russian, numbers and symbols; verify no auto-start of recording
-  on activation, voice insertion, Stop remaining in the keyboard, return to
-  previous IME, and normal text entry in password fields without microphone.
+- Enable the auxiliary voice input method from the IME picker. Check the three
+  buttons, partial replacements, final insertion, language name on Stop,
+  clearing the whole editor during active recording, and subsequent words not
+  reappearing from before Clear. Check Cancel after a finalized phrase.
+- Enable the non-auxiliary voice-only IME as the default input method. Verify
+  no letter keys are shown, dictation starts when focused, Stop finalizes
+  without leaving the IME, and Cancel switches to the previous IME.
+- Record continuously for longer than 60 seconds and across at least two
+  45-second native rollovers. Verify no forced stop, no duplicated text,
+  continued capture after clearing, and stable memory/queue diagnostics.
+  Repeat in Russian and English and while switching target applications.
+- Check protected/password fields do not activate microphone dictation and
+  that unsupported editor actions do not delete arbitrary text.
 - On a custom ROM, confirm microphone source and chunk counters in Copy log;
   if it is still empty, collect the model, Android/ROM version and log.
