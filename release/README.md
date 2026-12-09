@@ -15,36 +15,32 @@ one over the other. The APKs also shared versionCode 4. Starting with 2.2,
 preview releases must use a persistent signing key and a versionCode derived
 from the increasing CI run number (offset by 4).
 
-One-time setup on a trusted machine with an authorized GitHub CLI user login,
-JDK, Python 3 and standard shell tools:
+One-time setup on a trusted machine with an authorized GitHub CLI user,
+JDK and Python 3 (or use GitHub's Actions Secrets UI):
 
 ```bash
 gh auth login
-bash release/configure-preview-signing.sh
+KOBA_SPEECH_ANDROID_SIGNING_DIR=/path/to/secure/android-signing bash release/configure-preview-signing.sh
 ```
 
-The script generates a PKCS12 key only if no previous configuration exists,
-stores the encrypted keystore and its password outside the repository in a
-private local directory (default ~/.config/tinyasr/signing), uploads a bundle
-to the repository Actions secret `TINYASR_SIGNING_BUNDLE`, and pins its public
-certificate SHA-256 in Actions variable `TINYASR_SIGNING_CERT_SHA256`. Back up
-the keystore and password securely; do not commit them. Existing signing
-configuration is never overwritten by the helper. A remote secret without a
-certificate pin must be recovered manually; the helper will not guess its
-identity. An existing local PKCS12 key (alias tinyasr) and password can be
-activated using TINYASR_SIGNING_DIR to select its directory; KEYTOOL can
-select an installed keytool executable. It needs repository
-permissions to read and configure Actions secrets and variables.
+The single Actions secret is `KOBA_SPEECH_ANDROID_SIGNING_KEY`, containing a
+PKCS12 keystore (alias `tinyasr`) and its password as a JSON bundle. The local
+private key and password remain outside the repository. No separate Actions
+certificate variable is needed. CI verifies both APK signatures and that both
+flavors use the same signing identity. Back up the keystore and its password;
+replacing this secret with a different key breaks Android update compatibility.
+The setup helper refuses to overwrite an existing secret or generate a new key
+while the legacy `TINYASR_SIGNING_BUNDLE` secret still exists.
 
 After the setup, an explicit `koba-v*` tag in the KobaProduction fork triggers
-the APK build and publication. CI re-signs both APKs, checks each signer against
-the pinned certificate and publishes individual APKs, checksums and the
-public signing certificate digest. Missing or mismatched signing configuration
+the APK build and publication. CI re-signs both APKs, verifies that both APK
+flavors have the same signer, and publishes APKs and checksums. Missing signing
+configuration
 fails the release instead of silently publishing another debug-signed APK.
 
 The first migration from an old debug-key build requires a one-time uninstall
 and install (export needed data/models first). Future releases with the same
-package ID, pinned certificate and increasing versionCode can update normally.
+package ID, unchanged signing key and increasing versionCode can update normally.
 CI artifacts from ordinary non-tag pushes remain test builds with temporary
 debug signing and must not be used to update installed preview releases.
 
