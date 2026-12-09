@@ -14,6 +14,8 @@
     <string name="finish_current">Finish the current operation before opening another file</string>
     <string name="voice_input">Koba Speech voice</string>
     <string name="voice_start">Speak</string>
+    <string name="voice_pause">Pause</string>
+    <string name="voice_resume">Resume</string>
     <string name="voice_stop">Stop</string>
     <string name="voice_finishing">Finishing…</string>
     <string name="voice_cancel">Cancel</string>
@@ -29,7 +31,8 @@
     <string name="update_current">This release is already installed.</string>
     <string name="update_close">Close</string>
     <string name="update_ready">Signed update is downloaded. Install it when ready.</string>
-    <string name="update_network_unavailable">Cannot reach GitHub. Check internet access or DNS, then tap Retry.</string>
+    <string name="update_app_settings">App settings</string>
+    <string name="update_network_unavailable">Cannot connect to GitHub. Check Wi-Fi, mobile data access for Koba Speech in Android app settings, or DNS. Then tap Retry.</string>
     <string name="update_retry">Retry</string>
     <string name="update_download">Download</string>
     <string name="update_downloading">Downloading signed APK…</string>

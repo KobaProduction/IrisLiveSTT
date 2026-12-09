@@ -50,7 +50,8 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 Tap **Check for updates** in Koba Speech to query public KobaProduction GitHub
 Releases in a dedicated dialog. If `api.github.com` cannot be resolved, the
 app also tries the public Atom feed at `github.com`; network failures are shown
-inside the dialog with a Retry action. The app does not check automatically. Confirm a download to obtain
+inside the dialog with Retry and a shortcut to Android app settings where
+per-app mobile data may need to be enabled. The app does not check automatically. Confirm a download to obtain
 an APK for the current flavor (`full` or `core`). It verifies GitHub's SHA-256
 digest, package identity, signing certificate and increasing Android version
 code before opening the Android installer. Installation requires separate user
@@ -70,13 +71,13 @@ No microphone recording or transcript is uploaded during this operation.
    input method in Android settings. **Koba Speech voice input** is an auxiliary
    voice IME; **Koba Speech voice keyboard** can be made the system default.
    Both are voice-only, with no text keys or secondary transcript field.
-4. Selecting the voice IME begins dictation. **Stop** finalizes text into the
-   active field. **Clear Field** clears the active field and starts a fresh
-   recognition segment **without stopping the microphone**. **Cancel** removes
-   any still-uncommitted hypothesis and returns to the previous keyboard.
-   Already finalized words stay in the field on Cancel. The default-capable
-   voice IME stays selected after Stop; the auxiliary IME returns to the
-   previous keyboard.
+4. Selecting the voice IME begins dictation. **Pause** releases the microphone
+   and preserves already recognized text; **Resume / Пуск** restarts recognition
+   without leaving the keyboard. **Clear Field** clears the active field and
+   starts a fresh recognition segment **without stopping the microphone**.
+   **Close (×)** cancels the dictation and hides the full voice keyboard, or
+   returns to the previous IME in auxiliary mode. Previously finalized words
+   remain in the active application field.
 5. The voice IME has **no fixed 60-second timeout**. Its native recognizer is
    rotated periodically while recording continues, so long dictations are
    written incrementally instead of repeatedly rewriting the whole transcript.

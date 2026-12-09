@@ -42,6 +42,7 @@ jobs:
           scripts/check-update-rules.sh
           scripts/check-layout.sh
           scripts/check-voice-panel-ui.sh
+          scripts/check-voice-pause.sh
 
       - name: Assemble debug APKs
         run: |

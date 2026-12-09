@@ -34,10 +34,12 @@
 
 - Both registered input methods are **voice-only**. The non-auxiliary keyboard
   can be chosen as the default; neither method renders physical letter keys.
-- The main row has **Clear Field**, **Stop**, Close (×), Settings (sliders),
-  plus a Backspace action only while the host editor has selected text.
-  Stop never shows language abbreviations; a status message only appears for
-  errors, not for normal Live mode.
+- The main row has **Clear Field**, **Pause / Resume**, Close (×), Settings
+  (sliders), plus a Backspace action only while the host editor has selected
+  text. Pause releases the microphone but keeps the IME and committed words.
+  Resume restarts the mic into the same active editor with no duplicate text.
+  The action never shows language abbreviations; a status message only appears
+  for errors, not for normal Live mode.
 - Live interim text is written into the application's field. Finalized phrases
   are committed only once, and the next short hypothesis replaces just its
   composing span. Already committed words are never copied over again.
@@ -52,12 +54,14 @@
   is bounded and logs drops if a slow device cannot keep up. Android lifecycle
   and hardware resource limits still apply. The generic RecognitionService
   retains its existing 60 s / 4 s stop policy for external clients.
-- Cancel discards only the uncommitted composing text and switches keyboards;
-  finalized words remain in the editor. Stop finalizes and keeps the full
-  voice keyboard selected, or returns to the previous IME in auxiliary mode.
+- Close (×) cancels the recording and discards only an uncommitted composing
+  hypothesis; already finalized words remain in the editor. The default voice
+  keyboard hides its IME, and the auxiliary input returns to the previous IME.
+  Pause/Resume never closes the keyboard. The generic RecognitionService and
+  the activity's Live button retain their independent Stop behavior.
 - Russian and English application strings follow Android system language.
 - The voice panel places the level meter **above** all controls; Clear is on
-  the left, Stop in the middle, and Close (×) and Settings (sliders)
+  the left, Pause/Resume in the middle, and Close (×) and Settings (sliders)
   on the right. Every control uses the same fixed 48dp footprint, including
   vector icons rather than system-font symbols. The action row is last in the
   IME layout to avoid clipping below the meter or settings content. The default
@@ -71,7 +75,10 @@
   which cannot erase an unselected word or the whole field.
 - The app offers a manual GitHub Releases updater with a dedicated modal for
   checking, failures, retries, downloads and Android installer confirmation.
-  The transcription status area never displays updater errors. When the API
+  The transcription status area never displays updater errors. On a network
+  error, the dialog can open Android app settings so the user can enable an
+  OEM-specific per-app mobile-data switch; the INTERNET manifest permission is
+  not a runtime permission and cannot override that system toggle. When the API
   hostname cannot resolve, the updater tries the `github.com` public Atom
   release feed and the same release's published SHA-256 checksums. Downloads
   are opt-in and verified by SHA-256, package ID, signer identity and version
@@ -85,10 +92,12 @@
 
 Run `scripts/check-language-policy.sh` (30 checks),
 `scripts/check-dictation-draft.sh` (11 draft scenarios and 7 clear/selection checks),
-`scripts/check-incremental-dictation.sh` (long-text and rollover scenarios),
+`scripts/check-incremental-dictation.sh` (long-text, pause/resume and rollover scenarios),
 `scripts/check-live-timing.sh` (duration and session rollover boundaries),
 `scripts/check-update-rules.sh` (GitHub release metadata policy),
 `scripts/check-voice-panel-ui.sh` (control order, explicit language UI and selection deletion),
+`scripts/check-voice-pause.sh` (simulated microphone pause/resume, queued text,
+stop and native cleanup),
 and `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
 This verifies Java/API and resource linkage, not device runtime behavior.

@@ -84,6 +84,21 @@ public final class IncrementalDictationTest {
         ok(d.update("Следующий", ""), "next segment final");
         ok(e.text.equals("Existing предыдущий Следующий"), "segment boundary preserves all text");
 
+        // Pause: the native segment is finalized, the mic is released, but
+        // the same editor state survives. Resume adds words after the pause.
+        e = new Editor(); d = new IncrementalDictation(e, true);
+        ok(d.update("", "Первая"), "pause: provisional words appear");
+        ok(d.segmentEnded(), "pause: frozen words kept");
+        ok(e.text.equals("Existing Первая"), "pause: text still in editor");
+        ok(d.update("", "вторая"), "resume: new partial appears");
+        ok(d.update("вторая", ""), "resume: second segment committed");
+        ok(e.text.equals("Existing Первая вторая"), "pause and resume: no duplicate");
+        ok(d.segmentEnded(), "second pause: text retained");
+        ok(d.update("", "третья"), "second resume: new hypothesis");
+        ok(d.finish(), "finalize after several pauses");
+        ok(e.text.equals("Existing Первая вторая третья"),
+                "all segments survive without duplication");
+
         e = new Editor(); d = new IncrementalDictation(e, true);
         for (int i = 0; i < 1000; i++) {
             ok(d.update("item", ""), "long dictation increment " + i);

@@ -12,6 +12,8 @@
     <string name="finish_current">Сначала завершите текущую операцию</string>
     <string name="voice_input">Koba Speech — голосовой ввод</string>
     <string name="voice_start">Говорить</string>
+    <string name="voice_pause">Пауза</string>
+    <string name="voice_resume">Пуск</string>
     <string name="voice_stop">Стоп</string>
     <string name="voice_finishing">Завершение…</string>
     <string name="voice_cancel">Отмена</string>
@@ -27,7 +29,8 @@
     <string name="update_current">Этот релиз уже установлен.</string>
     <string name="update_close">Закрыть</string>
     <string name="update_ready">Подписанное обновление скачано. Можно установить его сейчас.</string>
-    <string name="update_network_unavailable">Не удалось подключиться к GitHub. Проверьте интернет или DNS и нажмите «Повторить».</string>
+    <string name="update_app_settings">Настройки приложения</string>
+    <string name="update_network_unavailable">Нет подключения к GitHub. Проверьте Wi-Fi, доступ Koba Speech к мобильному интернету в настройках приложения или DNS. Затем нажмите «Повторить».</string>
     <string name="update_retry">Повторить</string>
     <string name="update_download">Скачать</string>
     <string name="update_downloading">Загрузка подписанного APK…</string>

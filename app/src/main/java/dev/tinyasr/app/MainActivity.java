@@ -813,6 +813,8 @@ public class MainActivity extends Activity {
                 .setView(content)
                 .setNegativeButton(R.string.update_close, (dialog, button) -> {})
                 .setPositiveButton(R.string.update_retry, (dialog, button) -> {})
+                .setNeutralButton(R.string.update_app_settings,
+                        (dialog, button) -> openAppNetworkSettings())
                 .create();
         updateDialog.setOnDismissListener(dialog -> {
             updateCancelled.set(true);
@@ -821,6 +823,7 @@ public class MainActivity extends Activity {
             updateDialogProgress = null;
         });
         updateDialog.show();
+        updateDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
     }
 
     private void updateDialogState(String message, boolean running, int actionLabel,
@@ -833,6 +836,7 @@ public class MainActivity extends Activity {
         action.setText(actionLabel);
         action.setEnabled(!running && onAction != null);
         action.setOnClickListener(v -> { if (onAction != null) onAction.run(); });
+        updateDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
     }
 
     private boolean updateDialogVisible() {
@@ -889,21 +893,40 @@ public class MainActivity extends Activity {
                     if (!updateDialogVisible()) return;
                     updateDialogState(updateErrorMessage(e), false,
                             R.string.update_retry, this::runUpdateCheck);
+                    if (isUpdateNetworkError(e)) {
+                        updateDialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+                                .setVisibility(View.VISIBLE);
+                    }
                 });
             }
         });
     }
 
     /** A DNS failure gets actionable copy, not a raw exception in Live status. */
-    private String updateErrorMessage(Exception error) {
+    private boolean isUpdateNetworkError(Throwable error) {
         Throwable cursor = error;
         while (cursor != null) {
-            if (cursor instanceof UnknownHostException) {
-                return getString(R.string.update_network_unavailable);
-            }
+            if (cursor instanceof UnknownHostException) return true;
             cursor = cursor.getCause();
         }
+        return false;
+    }
+
+    private String updateErrorMessage(Exception error) {
+        if (isUpdateNetworkError(error)) return getString(R.string.update_network_unavailable);
         return getString(R.string.update_failed, messageOf(error));
+    }
+
+    /** INTERNET is a normal Android permission. OEM mobile-data switches
+     * cannot be granted by this app: send the user to its system app settings. */
+    private void openAppNetworkSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.update_network_unavailable, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void downloadUpdate(ReleaseUpdater.Release release) {

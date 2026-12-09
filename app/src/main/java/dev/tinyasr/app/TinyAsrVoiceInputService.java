@@ -85,9 +85,9 @@ public class TinyAsrVoiceInputService extends InputMethodService {
                 R.string.voice_delete_selected, 0.62f,
                 dark ? 0xff47394a : 0xffe6dce9, foreground, this::deleteSelectedText);
         selectionDelete.setVisibility(View.GONE);
-        record = textAction(row, R.string.voice_stop, 1.85f,
+        record = textAction(row, R.string.voice_pause, 1.85f,
                 dark ? 0xff9a354e : 0xffb33b55, Color.WHITE,
-                () -> { if (active == null) startDictation(); else stopDictation(); });
+                this::togglePause);
         cancel = iconAction(row, R.drawable.ic_voice_close, R.string.voice_close, 0.62f,
                 dark ? 0xff343b4b : 0xffe1e6ef, foreground, this::closeVoice);
         settings = iconAction(row, R.drawable.ic_voice_tune, R.string.voice_settings, 0.62f,
@@ -188,7 +188,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         if (levelView == null) return;
         levelView.setVisibility(new Prefs(this).voiceMeterEnabled() && eligible && active != null
                 ? View.VISIBLE : View.GONE);
-        levelView.setListening(active != null);
+        levelView.setListening(active != null && !active.isPaused());
     }
 
     private void closeVoice() {
@@ -365,7 +365,14 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         if (record == null) return;
         record.setEnabled(eligible && !finishing);
         if (active == null) record.setText(R.string.voice_start);
-        else if (!finishing) record.setText(R.string.voice_stop);
+        else if (!finishing) record.setText(active.isPaused()
+                ? R.string.voice_resume : R.string.voice_pause);
+        boolean dark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int actionColor = active != null && active.isPaused()
+                ? (dark ? 0xff276c66 : 0xff23856f)
+                : (dark ? 0xff9a354e : 0xffb33b55);
+        record.setBackground(buttonBackground(actionColor));
         clear.setEnabled(eligible && !finishing);
         cancel.setEnabled(true);
         settings.setEnabled(true);
@@ -373,11 +380,18 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         updateSelectionAction();
     }
 
-    private void stopDictation() {
-        if (active == null || finishing) return;
-        finishing = true;
-        active.stop();
-        record.setText(R.string.voice_finishing);
+    /** Unlike the old Stop action, Pause never returns to the previous IME.
+     * Press again to resume the same dictation in the existing editor. */
+    private void togglePause() {
+        if (active == null) {
+            startDictation();
+        } else if (active.isPaused()) {
+            active.resume();
+            dismissError();
+        } else {
+            active.pause();
+            if (levelView != null) levelView.setLevel(0f);
+        }
         updateActions();
     }
 
@@ -492,8 +506,13 @@ public class TinyAsrVoiceInputService extends InputMethodService {
                             levelView.setLevel(normalized);
                     }
                     @Override public void ready(String langs) {
-                        if (active == holder[0] && visible && !finishing)
-                            record.setText(R.string.voice_stop);
+                        if (active == holder[0] && visible) updateActions();
+                    }
+                    @Override public void paused() {
+                        if (active == holder[0] && visible) updateActions();
+                    }
+                    @Override public void resumed() {
+                        if (active == holder[0] && visible) updateActions();
                     }
                     @Override public void text(String delta, String partial) {
                         if (active != holder[0] || !visible) return;

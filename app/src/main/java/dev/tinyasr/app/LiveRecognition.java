@@ -23,6 +23,8 @@ final class LiveRecognition {
         default boolean incremental() { return false; }
         default void segmentEnded() {}
         default void level(float value) {}
+        default void paused() {}
+        default void resumed() {}
     }
 
     private static final AtomicReference<LiveRecognition> ACTIVE = new AtomicReference<>();
@@ -41,6 +43,7 @@ final class LiveRecognition {
     private final AtomicInteger epoch = new AtomicInteger();
     private volatile boolean stopping;
     private volatile boolean cancelled;
+    private volatile boolean pauseRequested;
     private String result = "";
     private String diagnostic = "";
 
@@ -82,6 +85,12 @@ final class LiveRecognition {
     void stop() { stopping = true; }
     void cancel() { cancelled = true; stopping = true; }
 
+    /** The voice IME pauses without ending its text session or closing the IME.
+     * Only the engine thread may open/close AudioRecord and native sessions. */
+    void pause() { pauseRequested = true; }
+    void resume() { pauseRequested = false; }
+    boolean isPaused() { return pauseRequested; }
+
     /** Reset the recognizer on its owning thread without stopping the mic. */
     void clearTranscript() { epoch.incrementAndGet(); }
 
@@ -100,30 +109,71 @@ final class LiveRecognition {
             TinyAsr.nativePinFast();
             session = newSession(models, langs);
             if (stopping) return;
-            mic.start(audioContext, (pcm, length, level) -> {
+            MicCapture.Sink input = (pcm, length, level) -> {
                 long now = SystemClock.elapsedRealtime();
-                if (incremental && now - lastMeterAt[0] >= 75) {
+                if (incremental && !pauseRequested && now - lastMeterAt[0] >= 75) {
                     lastMeterAt[0] = now;
                     ui.post(() -> { if (!cancelled) listener.level(level); });
                 }
                 int capturedEpoch = epoch.get();
-                if (!stopping && !queue.offer(new Chunk(
+                if (!stopping && !pauseRequested && !queue.offer(new Chunk(
                         Engine.pcm16ToFloat(pcm, length), level, capturedEpoch))) {
                     dropped.incrementAndGet();
                 }
-            });
+            };
+            mic.start(audioContext, input);
             ui.post(() -> { if (!cancelled) listener.ready(langs); });
             long start = SystemClock.elapsedRealtime();
             long lastVoice = start;
             long nextSegment = start + LiveSessionTiming.STREAM_SEGMENT_MS;
             while (!stopping && !cancelled) {
+                if (incremental && pauseRequested) {
+                    // A true pause releases AudioRecord instead of silently
+                    // processing audio. Drain chunks already captured, then
+                    // freeze the current native transcript and retain its text.
+                    mic.stop();
+                    Chunk waiting;
+                    while ((waiting = queue.poll()) != null && !cancelled) {
+                        if (waiting.epoch != generation) continue;
+                        chunks++;
+                        if (waiting.level >= VOICE_LEVEL) voiced++;
+                        sink.apply(TinyAsr.nativeSessionPush(session,
+                                waiting.samples, waiting.samples.length));
+                        publish(sink, generation, true);
+                    }
+                    if (cancelled) break;
+                    sink.apply(TinyAsr.nativeSessionFinish(session));
+                    publish(sink, generation, true);
+                    endSegment(generation);
+                    if (session != 0) TinyAsr.nativeSessionFree(session);
+                    session = 0;
+                    sink = new TextSink();
+                    ui.post(() -> { if (!cancelled) listener.paused(); });
+
+                    // Keep the worker occupied but not the microphone. Resume
+                    // with a fresh native session so a long pause cannot inflate
+                    // decoder context or create duplicate hypotheses.
+                    while (pauseRequested && !stopping && !cancelled) {
+                        TimeUnit.MILLISECONDS.sleep(75);
+                    }
+                    if (stopping || cancelled) break;
+                    generation = epoch.get();
+                    queue.clear();
+                    session = newSession(models, langs);
+                    mic.start(audioContext, input);
+                    long resumedAt = SystemClock.elapsedRealtime();
+                    lastVoice = resumedAt;
+                    nextSegment = resumedAt + LiveSessionTiming.STREAM_SEGMENT_MS;
+                    ui.post(() -> { if (!cancelled) listener.resumed(); });
+                    continue;
+                }
                 if (epoch.get() != generation) {
                     // Pending callbacks are filtered by epoch in publish().
                     // Native session ownership never leaves the engine thread.
                     generation = epoch.get();
                     final int activeGeneration = generation;
                     queue.removeIf(c -> c.epoch != activeGeneration);
-                    TinyAsr.nativeSessionFree(session);
+                    if (session != 0) TinyAsr.nativeSessionFree(session);
                     session = 0;
                     sink = new TextSink();
                     session = newSession(models, langs);
@@ -150,7 +200,7 @@ final class LiveRecognition {
                     sink.apply(TinyAsr.nativeSessionFinish(session));
                     publish(sink, generation, true);
                     endSegment(generation);
-                    TinyAsr.nativeSessionFree(session);
+                    if (session != 0) TinyAsr.nativeSessionFree(session);
                     session = 0;
                     sink = new TextSink();
                     session = newSession(models, langs);
@@ -166,7 +216,7 @@ final class LiveRecognition {
             if (epoch.get() != generation) {
                 generation = epoch.get();
                 queue.clear();
-                TinyAsr.nativeSessionFree(session);
+                if (session != 0) TinyAsr.nativeSessionFree(session);
                 session = 0;
                 sink = new TextSink();
                 session = newSession(models, langs);
@@ -180,11 +230,13 @@ final class LiveRecognition {
                 if (incremental) publish(sink, generation, true);
             }
             if (cancelled) return;
-            float[] tail = new float[6400]; // 400 ms silence to flush final words
-            sink.apply(TinyAsr.nativeSessionPush(session, tail, tail.length));
-            sink.apply(TinyAsr.nativeSessionFinish(session));
-            publish(sink, generation, incremental);
-            if (incremental) endSegment(generation);
+            if (session != 0) {
+                float[] tail = new float[6400]; // 400 ms silence to flush final words
+                sink.apply(TinyAsr.nativeSessionPush(session, tail, tail.length));
+                sink.apply(TinyAsr.nativeSessionFinish(session));
+                publish(sink, generation, incremental);
+                if (incremental) endSegment(generation);
+            }
             result = incremental ? "" : sink.finalText();
             diagnostic = "chunks=" + chunks + " voiced=" + voiced + " dropped=" + dropped.get()
                     + " source=" + mic.source() + " langs=" + langs;

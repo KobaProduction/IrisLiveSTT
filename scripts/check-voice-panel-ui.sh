@@ -29,6 +29,19 @@ assert 'record.setText(getString(R.string.voice_stop_languages' not in source
 assert 'R.string.voice_stop_languages' not in source
 assert 'setPositiveButton' not in source and 'setNegativeButton' not in source
 assert 'settingsSurface.setCornerRadius' in source
+assert 'this::togglePause' in source
+assert 'active.pause()' in source and 'active.resume()' in source
+assert 'R.string.voice_pause' in source and 'R.string.voice_resume' in source
+assert 'stopDictation()' not in source
+assert 'record.setText(R.string.voice_stop)' not in source
+pause_body = source.split('private void togglePause()', 1)[1].split('private void clearField()', 1)[0]
+assert 'returnToKeyboard' not in pause_body and 'requestHideSelf' not in pause_body
+live = (root/'app/src/main/java/dev/tinyasr/app/LiveRecognition.java').read_text()
+assert 'if (incremental && pauseRequested)' in live
+assert 'mic.stop();' in live and live.count('mic.start(audioContext, input);') == 2
+assert 'sink.apply(TinyAsr.nativeSessionFinish(session));' in live
+assert 'endSegment(generation);' in live
+assert 'while (pauseRequested && !stopping && !cancelled)' in live
 
 for name in ('ic_voice_tune', 'ic_voice_close', 'ic_voice_delete_selection'):
     tree=ET.parse(root/f'app/src/main/res/drawable/{name}.xml')
@@ -36,5 +49,5 @@ for name in ('ic_voice_tune', 'ic_voice_close', 'ic_voice_delete_selection'):
     ns='{http://schemas.android.com/apk/res/android}'
     assert node.get(ns+'width')=='24dp' and node.get(ns+'height')=='24dp'
     assert node.find('path').get(ns+'pathData')
-print('Voice panel: order, dynamic selection delete, immediate preferences, and vector icons verified')
+print('Voice panel: pause/resume, ordering, selection delete, preferences, and icons verified')
 PY
