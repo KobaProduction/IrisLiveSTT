@@ -50,6 +50,7 @@
     <string name="voice_insert_failed">Could not finish inserting text into this editor.</string>
     <string name="voice_inline_unavailable">Live editing is unavailable in this field. Final text will be inserted when possible.</string>
     <string name="voice_clear">Clear Field</string>
+    <string name="voice_microphone_silenced">Android muted the mic. Turn off microphone audio in the screen recorder, or stop recording the screen.</string>
     <string name="voice_clear_failed">This editor does not support clearing the entire field.</string>
     <string name="full_keyboard">Koba Speech voice keyboard</string>
     <string name="voice_stopping">Finishing recognition…</string>

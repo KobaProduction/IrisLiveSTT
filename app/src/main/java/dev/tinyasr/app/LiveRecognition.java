@@ -25,6 +25,7 @@ final class LiveRecognition {
         default void level(float value) {}
         default void paused() {}
         default void resumed() {}
+        default void captureSilenced(boolean silenced) {}
     }
 
     private static final AtomicReference<LiveRecognition> ACTIVE = new AtomicReference<>();
@@ -121,7 +122,15 @@ final class LiveRecognition {
                     dropped.incrementAndGet();
                 }
             };
-            mic.start(audioContext, input);
+            MicCapture.CaptureStatus captureStatus = silenced -> {
+                ModelStore.log(context, "audio capture " +
+                        (silenced ? "silenced by Android" : "restored") +
+                        " source=" + mic.source());
+                ui.post(() -> {
+                    if (!cancelled) listener.captureSilenced(silenced);
+                });
+            };
+            mic.start(audioContext, input, captureStatus);
             ui.post(() -> { if (!cancelled) listener.ready(langs); });
             long start = SystemClock.elapsedRealtime();
             long lastVoice = start;
@@ -160,7 +169,7 @@ final class LiveRecognition {
                     generation = epoch.get();
                     queue.clear();
                     session = newSession(models, langs);
-                    mic.start(audioContext, input);
+                    mic.start(audioContext, input, captureStatus);
                     long resumedAt = SystemClock.elapsedRealtime();
                     lastVoice = resumedAt;
                     nextSegment = resumedAt + LiveSessionTiming.STREAM_SEGMENT_MS;

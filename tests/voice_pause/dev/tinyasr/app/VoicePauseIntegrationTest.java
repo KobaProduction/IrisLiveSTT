@@ -32,12 +32,18 @@ public final class VoicePauseIntegrationTest {
         AtomicInteger pauseEvents = new AtomicInteger();
         AtomicInteger resumes = new AtomicInteger();
         AtomicInteger errors = new AtomicInteger();
+        AtomicInteger mutedEvents = new AtomicInteger();
+        AtomicInteger restoredEvents = new AtomicInteger();
         LiveRecognition recognition = new LiveRecognition(app, new File("fake.tzf"),
                 "en", 0, 0, new LiveRecognition.Listener() {
             @Override public boolean incremental() { return true; }
             @Override public void ready(String langs) { ready.countDown(); }
             @Override public void text(String delta, String partial) {
                 if (!delta.isEmpty()) words.incrementAndGet();
+            }
+            @Override public void captureSilenced(boolean silenced) {
+                if (silenced) mutedEvents.incrementAndGet();
+                else restoredEvents.incrementAndGet();
             }
             @Override public void paused() { pauseEvents.incrementAndGet(); parked.countDown(); }
             @Override public void resumed() { resumes.incrementAndGet(); resumed.countDown(); }
@@ -49,6 +55,16 @@ public final class VoicePauseIntegrationTest {
         recognition.start();
         ok(ready.await(5, TimeUnit.SECONDS), "recognition started");
         ok(until(() -> words.get() >= 5), "text arrives during microphone capture");
+        // Android can silence a still-active recorder while screen recording
+        // captures the microphone. No words must be injected during that time.
+        MicCapture.changeCapturePolicy(true);
+        ok(until(() -> mutedEvents.get() == 1), "Android microphone silencing detected");
+        int beforeMute = words.get();
+        Thread.sleep(150);
+        ok(words.get() <= beforeMute + 1, "no active word capture while OS silences microphone");
+        MicCapture.changeCapturePolicy(false);
+        ok(until(() -> restoredEvents.get() == 1), "microphone restoration detected");
+        ok(until(() -> words.get() >= beforeMute + 5), "transcript recovers after screen recorder stops");
         recognition.pause();
         ok(recognition.isPaused(), "pause request reflected by IME");
         ok(parked.await(5, TimeUnit.SECONDS), "pause acknowledged by worker");
@@ -95,6 +111,8 @@ public final class VoicePauseIntegrationTest {
         ok(TinyAsr.created.get() == TinyAsr.freed.get(), "no native handle leaked after parked stop");
         ok(MicCapture.starts.get() == MicCapture.stops.get(), "no mic handle leaked after parked stop");
         ok(errors.get() == 0, "no errors when stopping a parked session");
+        ok(mutedEvents.get() == 1 && restoredEvents.get() == 1,
+                "one muted/restored cycle despite pause and resume");
         System.out.println("VoicePauseIntegrationTest: " + checked + " checks passed");
     }
 }

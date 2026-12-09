@@ -5,6 +5,7 @@ package dev.tinyasr.app;
  * the current, short hypothesis remains as composing text. */
 final class IncrementalDictation {
     private final DictationDraft.Editor editor;
+    private final boolean initialSeparator;
     private boolean inline;
     private boolean committed;
     private boolean invalid;
@@ -14,6 +15,13 @@ final class IncrementalDictation {
     IncrementalDictation(DictationDraft.Editor editor, boolean inline) {
         this.editor = editor;
         this.inline = inline;
+        String preceding = null;
+        if (inline) {
+            try { preceding = editor.beforeCursor(1); }
+            catch (RuntimeException ignored) { /* Remote editor is detaching. */ }
+        }
+        initialSeparator = preceding != null && !preceding.isEmpty()
+                && Character.isLetterOrDigit(preceding.codePointBefore(preceding.length()));
         draft = new DictationDraft(editor, inline);
     }
 
@@ -21,14 +29,14 @@ final class IncrementalDictation {
     boolean update(String delta, String partial) {
         if (invalid) return false;
         if (delta != null && !delta.isEmpty()) {
-            String finalized = (committed ? " " : "") + delta;
+            String finalized = ((committed || initialSeparator) ? " " : "") + delta;
             if (!draft.commit(finalized)) return invalidate();
             committed = true;
             draft = new DictationDraft(editor, inline);
             provisional = "";
         }
         String next = partial == null || partial.isEmpty() ? ""
-                : (committed ? " " : "") + partial;
+                : ((committed || initialSeparator) ? " " : "") + partial;
         if (!next.equals(provisional)) {
             if (inline && !draft.update(next)) {
                 // No composing support at the start is an acceptable fallback.

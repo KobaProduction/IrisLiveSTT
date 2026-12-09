@@ -83,7 +83,11 @@ No microphone recording or transcript is uploaded during this operation.
    written incrementally instead of repeatedly rewriting the whole transcript.
    RecognitionService remains bounded for third-party Android API clients.
    Editor compatibility and sustained audio capture still require real-device
-   testing. English and Russian UI translations follow the system locale.
+   testing. If Android gives microphone priority to a screen recorder, the
+   keyboard warns that mic input is muted and resumes when the OS allows it.
+   For reliable demos, configure the screen recorder to capture internal sound
+   or video without microphone audio. English and Russian UI translations
+   follow the system locale.
 
 This is not a digital assistant. Some keyboards (including Gboard) use a
 private voice-input implementation rather than the standard voice IME shortcut;

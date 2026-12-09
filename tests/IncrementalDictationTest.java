@@ -43,6 +43,15 @@ public final class IncrementalDictationTest {
         ok(e.text.equals("Existing Привет мир"),"once only");
         ok(e.commits == 2,"two short commits");
 
+        e = new Editor();
+        e.text = "Greeting";
+        e.cursor = e.text.length();
+        d = new IncrementalDictation(e, true);
+        ok(d.update("", "мир"), "word after another word gets separator");
+        ok(e.text.equals("Greeting мир"), "cursor-to-word boundary preserved");
+        ok(d.update("Мир", ""), "commit after word boundary");
+        ok(e.text.equals("Greeting Мир"), "no doubled spaces");
+
         e = new Editor(); d = new IncrementalDictation(e, true);
         d.update("", "часть");
         d.cancel();
@@ -98,6 +107,23 @@ public final class IncrementalDictationTest {
         ok(d.finish(), "finalize after several pauses");
         ok(e.text.equals("Existing Первая вторая третья"),
                 "all segments survive without duplication");
+
+        // Switch between two host fields, preserving visible words in the old
+        // field and inserting subsequent speech into the newly focused editor.
+        Editor from = new Editor();
+        Editor to = new Editor();
+        from.text = "First"; from.cursor = from.text.length();
+        to.text = "Second"; to.cursor = to.text.length();
+        IncrementalDictation oldField = new IncrementalDictation(from, true);
+        ok(oldField.update("", "первое"), "old field partial");
+        oldField.abandon(); // same handoff used on Android focus switch
+        ok(from.text.equals("First первое"), "visible partial preserved on focus change");
+        ok(!oldField.update("obsolete", ""), "old editor does not accept late callback");
+        IncrementalDictation newField = new IncrementalDictation(to, true);
+        ok(newField.update("", "новое"), "new field partial");
+        ok(newField.update("Новое", ""), "new field committed");
+        ok(to.text.equals("Second Новое"), "new field receives fresh speech");
+        ok(from.text.equals("First первое"), "old field unmodified after focus switch");
 
         e = new Editor(); d = new IncrementalDictation(e, true);
         for (int i = 0; i < 1000; i++) {

@@ -53,20 +53,33 @@ final class Engine {
 
 final class MicCapture {
     interface Sink { void onChunk(byte[] pcm, int length, float level); }
+    interface CaptureStatus { void silenced(boolean muted); }
     static final AtomicInteger starts = new AtomicInteger();
     static final AtomicInteger stops = new AtomicInteger();
     static final AtomicBoolean recording = new AtomicBoolean();
     private volatile boolean running;
     private Thread thread;
-    void start(Context context, Sink callback) {
+    private CaptureStatus captureStatus;
+    private static volatile boolean systemMuted;
+    static void changeCapturePolicy(boolean silenced) {
+        systemMuted = silenced;
+    }
+    void start(Context context, Sink callback, CaptureStatus status) {
+        captureStatus = status;
         if (running) throw new IllegalStateException("cannot restart an active microphone");
         starts.incrementAndGet();
         recording.set(true);
         running = true;
         thread = new Thread(() -> {
             byte[] data = new byte[3200];
+            boolean previous = false;
             while (running) {
-                callback.onChunk(data, data.length, 0.6f);
+                boolean muted = systemMuted;
+                if (previous != muted && captureStatus != null) {
+                    captureStatus.silenced(muted);
+                    previous = muted;
+                }
+                if (!muted) callback.onChunk(data, data.length, 0.6f);
                 try { Thread.sleep(12); }
                 catch (InterruptedException ignored) { break; }
             }
@@ -76,6 +89,7 @@ final class MicCapture {
     }
     String failure() { return null; }
     int source() { return 1; }
+    boolean isSilenced() { return systemMuted; }
     void stop() {
         if (!running && thread == null) return;
         running = false;

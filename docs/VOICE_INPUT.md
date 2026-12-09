@@ -40,6 +40,13 @@
   Resume restarts the mic into the same active editor with no duplicate text.
   The action never shows language abbreviations; a status message only appears
   for errors, not for normal Live mode.
+- Normal cursor movement and focus switches between eligible text fields do
+  not cancel the native recognizer. The old editor's visible composing text is
+  preserved; pending callbacks are invalidated with an epoch and a fresh short
+  hypothesis targets the current InputConnection. If Android hides the IME,
+  shutdown is delayed only by a bounded 850 ms field-transition window. A
+  password or non-text field immediately stops recording for safety. Existing
+  words remain in their original field; later words appear at the new cursor.
 - Live interim text is written into the application's field. Finalized phrases
   are committed only once, and the next short hypothesis replaces just its
   composing span. Already committed words are never copied over again.
@@ -47,6 +54,15 @@
   clears the active editor without stopping the microphone. Old callback events
   carry a generation number and cannot reinsert pre-clear words. Unsupported
   editors report an error rather than simulating destructive input.
+- Android may prioritize a screen recorder's mic input and deliver silence to
+  another recording app (Android 10+ audio sharing policy). On Android 11+
+  `AudioRecord` explicitly uses a non-privacy-sensitive capture request. On
+  Android 10+ it observes `AudioRecordingConfiguration.isClientSilenced()`;
+  the voice IME warns when Android mutes its mic, does not send muted PCM to
+  the recognizer, and resumes input when the OS restores the mic. This cannot
+  override system audio ownership. For screencasts, turn off **microphone**
+  capture in the screen recorder (choose internal/system audio if needed).
+  On older Android versions, concurrent capture may not be possible at all.
 - The voice IME has no fixed duration or silence timeout. Long dictation
   periodically rolls over its native session (after 45 s at a brief pause,
   or by 75 s at the latest) without re-opening the mic;
@@ -96,8 +112,9 @@ Run `scripts/check-language-policy.sh` (30 checks),
 `scripts/check-live-timing.sh` (duration and session rollover boundaries),
 `scripts/check-update-rules.sh` (GitHub release metadata policy),
 `scripts/check-voice-panel-ui.sh` (control order, explicit language UI and selection deletion),
-`scripts/check-voice-pause.sh` (simulated microphone pause/resume, queued text,
-stop and native cleanup),
+`scripts/check-voice-pause.sh` (simulated microphone pause/resume, muted capture,
+queued text, stop and native cleanup),
+`scripts/check-audio-sharing.sh` (Android audio capture policy hooks),
 and `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
 This verifies Java/API and resource linkage, not device runtime behavior.

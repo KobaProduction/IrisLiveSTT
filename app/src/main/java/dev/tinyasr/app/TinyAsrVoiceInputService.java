@@ -16,6 +16,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.text.InputType;
 import android.view.View;
@@ -46,6 +48,10 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     private boolean eligible;
     private boolean visible;
     private boolean finishing;
+    private final Handler lifecycle = new Handler(Looper.getMainLooper());
+    private final Runnable cancelWhenHidden = () -> {
+        if (ImeFocusPolicy.cancelAfterViewHidden(visible)) cancelDictation(false);
+    };
     private InputConnection draftEditor;
     private IncrementalDictation draft;
 
@@ -115,6 +121,8 @@ public class TinyAsrVoiceInputService extends InputMethodService {
 
         errorView = new TextView(this);
         errorView.setTextSize(12);
+        errorView.setMaxLines(3);
+        errorView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         errorView.setTextColor(dark ? 0xffffb9b9 : 0xff9b2536);
         errorView.setPadding(dp(6), dp(5), dp(6), 0);
         errorView.setVisibility(View.GONE); // no extra Live/running line
@@ -340,7 +348,9 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     private void updateSelectionAction() {
         if (selectionDelete == null) return;
         InputConnection editor = getCurrentInputConnection();
-        CharSequence selected = editor == null ? null : editor.getSelectedText(0);
+        CharSequence selected = null;
+        try { if (editor != null) selected = editor.getSelectedText(0); }
+        catch (RuntimeException ignored) { /* Focus handoff. */ }
         selectionDelete.setVisibility(visible && eligible && selected != null
                 && selected.length() > 0 ? View.VISIBLE : View.GONE);
     }
@@ -349,8 +359,10 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         if (!eligible) return;
         InputConnection editor = getCurrentInputConnection();
         if (editor == null) return;
-        // A selection may have changed since the UI was drawn; inspect it again.
-        if (active != null) cancelDictation(false);
+        // Selection changes and deletion are editing, not Stop/Cancel.
+        // Detach only the current composing hypothesis to avoid replacing an
+        // unintended range, then continue recording at the same editor.
+        if (active != null) handoffDraft(true);
         boolean erased = VoiceEditorActions.deleteSelection(() -> {
             CharSequence selected = editor.getSelectedText(0);
             return editor == getCurrentInputConnection()
@@ -358,6 +370,9 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         }, () -> editor.commitText("", 1));
         if (!erased) error(R.string.voice_delete_failed);
         else dismissError();
+        if (active != null && visible && eligible && editor == getCurrentInputConnection()) {
+            bindDraft(editor);
+        }
         updateSelectionAction();
     }
 
@@ -421,44 +436,82 @@ public class TinyAsrVoiceInputService extends InputMethodService {
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
 
+    /** Preserve live capture across app fields. Android calls onFinishInput
+     * and onStartInput during a normal focus handoff, so neither ends the mic. */
     @Override public void onStartInput(EditorInfo attribute, boolean restarting) {
-        cancelDictation(false);
         super.onStartInput(attribute, restarting);
         eligible = permitsDictation(attribute);
+        if (active != null) {
+            handoffDraft(true);
+            if (!ImeFocusPolicy.keepRecordingOnFocusChange(eligible)) {
+                cancelDictation(false);
+            }
+        }
     }
 
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
+        lifecycle.removeCallbacks(cancelWhenHidden);
         super.onStartInputView(info, restarting);
         visible = true;
         eligible = permitsDictation(info);
         dismissError();
-        if (!eligible) error(R.string.voice_unavailable_editor);
-        else if (active == null) startDictation();
+        if (!eligible) {
+            cancelDictation(false);
+            error(R.string.voice_unavailable_editor);
+        } else if (active == null) {
+            startDictation();
+        } else if (!sameEditor() && getCurrentInputConnection() != null) {
+            bindDraft(getCurrentInputConnection());
+        }
         updateActions();
         updateSelectionAction();
     }
 
     @Override public void onFinishInputView(boolean finishingInput) {
         visible = false;
-        cancelDictation(false);
+        if (active != null) handoffDraft(true);
         super.onFinishInputView(finishingInput);
+        lifecycle.removeCallbacks(cancelWhenHidden);
+        // If this IME is being hidden for real, stop promptly. If Android is
+        // merely replacing its editor, the next onStartInputView cancels this.
+        lifecycle.postDelayed(cancelWhenHidden, ImeFocusPolicy.VIEW_TRANSITION_GRACE_MS);
     }
 
     @Override public void onFinishInput() {
-        cancelDictation(false);
-        eligible = false;
+        if (active != null) handoffDraft(true);
         super.onFinishInput();
     }
 
     @Override public void onDestroy() {
         visible = false;
+        lifecycle.removeCallbacks(cancelWhenHidden);
         cancelDictation(false);
         super.onDestroy();
     }
 
+    /** Stops rendering into the stale editor without stopping the mic.
+     * Freezes any previously shown composing hypothesis at its old position,
+     * discards stale decoder callbacks and lets the next editor take over. */
+    private void handoffDraft(boolean resetNative) {
+        if (resetNative && active != null) active.clearTranscript();
+        try {
+            if (draft != null) draft.abandon();
+        } catch (RuntimeException lostEditor) {
+            // Some applications invalidate InputConnection before Android
+            // notifies an IME about the focus switch. Do not crash or stop
+            // the microphone because of the stale editor's cleanup failure.
+            ModelStore.log(this, "old editor detached: " + lostEditor);
+        } finally {
+            draft = null;
+            draftEditor = null;
+        }
+    }
+
     private void bindDraft(InputConnection editor) {
         EditorInfo info = getCurrentInputEditorInfo();
-        CharSequence selected = editor.getSelectedText(0);
+        CharSequence selected = null;
+        try { selected = editor.getSelectedText(0); }
+        catch (RuntimeException ignored) { /* Editor already changed. */ }
         boolean inline = (selected == null || selected.length() == 0)
                 && (info == null || info.initialSelStart == info.initialSelEnd
                     || info.initialSelStart < 0 || info.initialSelEnd < 0);
@@ -514,18 +567,43 @@ public class TinyAsrVoiceInputService extends InputMethodService {
                     @Override public void resumed() {
                         if (active == holder[0] && visible) updateActions();
                     }
-                    @Override public void text(String delta, String partial) {
+                    @Override public void captureSilenced(boolean silenced) {
                         if (active != holder[0] || !visible) return;
-                        if (!sameEditor() || !draft.update(delta, partial)) {
-                            cancelDictation(false);
-                            error(R.string.voice_editor_changed);
+                        if (silenced && !active.isPaused()) {
+                            // Freeze already displayed speech, then reset only
+                            // the native short hypothesis. The OS may restore
+                            // the mic later without any user action.
+                            active.clearTranscript();
+                            if (sameEditor() && !draft.segmentEnded()) {
+                                InputConnection editor = getCurrentInputConnection();
+                                handoffDraft(false);
+                                if (editor != null) bindDraft(editor);
+                            }
+                            error(R.string.voice_microphone_silenced);
+                        } else if (errorView != null && getString(R.string.voice_microphone_silenced)
+                                .contentEquals(errorView.getText())) dismissError();
+                    }
+                    @Override public void text(String delta, String partial) {
+                        if (active != holder[0] || !visible || !eligible) return;
+                        if (!sameEditor()) {
+                            InputConnection editor = getCurrentInputConnection();
+                            handoffDraft(true);
+                            if (editor == null) return;
+                            bindDraft(editor);
+                            return; // discard text emitted for the old editor
+                        }
+                        if (!draft.update(delta, partial)) {
+                            handoffDraft(true);
+                            InputConnection editor = getCurrentInputConnection();
+                            if (editor != null) bindDraft(editor);
                         }
                     }
                     @Override public void segmentEnded() {
-                        if (active != holder[0] || !visible) return;
-                        if (!sameEditor() || !draft.segmentEnded()) {
-                            cancelDictation(false);
-                            error(R.string.voice_editor_changed);
+                        if (active != holder[0] || !visible || !eligible) return;
+                        if (sameEditor() && !draft.segmentEnded()) {
+                            handoffDraft(true);
+                            InputConnection editor = getCurrentInputConnection();
+                            if (editor != null) bindDraft(editor);
                         }
                     }
                     @Override public void done(String text, String failure, String diagnostic) {
@@ -568,6 +646,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     }
 
     private void cancelDictation(boolean explicit) {
+        lifecycle.removeCallbacks(cancelWhenHidden);
         if (active != null) active.cancel();
         active = null;
         finishing = false;
@@ -580,10 +659,15 @@ public class TinyAsrVoiceInputService extends InputMethodService {
             int newSelStart, int newSelEnd, int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd,
                 newSelStart, newSelEnd, candidatesStart, candidatesEnd);
+        // Moving the cursor or selecting text is normal editing, not a
+        // request to stop voice capture. Keep existing words in place, reset
+        // only the short current ASR segment, and write subsequent speech at
+        // the cursor's new location.
         if (active != null && sameEditor() && draft.selectionChanged(oldSelStart,
                 oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)) {
-            cancelDictation(false);
-            if (visible) error(R.string.voice_editor_changed);
+            InputConnection editor = getCurrentInputConnection();
+            handoffDraft(true);
+            if (visible && eligible && editor != null) bindDraft(editor);
         }
         updateSelectionAction();
     }

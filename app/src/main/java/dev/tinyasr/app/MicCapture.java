@@ -5,6 +5,9 @@ import android.content.Context;
 import android.os.Build;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.AudioManager;
+import android.media.AudioRecordingConfiguration;
+import java.util.List;
 import android.media.MediaRecorder;
 import android.os.Process;
 
@@ -23,15 +26,28 @@ public final class MicCapture {
         void onChunk(byte[] pcm, int length, float level);
     }
 
+    /** Optional UI diagnostics: Android can silence a still-running recorder
+     * when another app (notably a screen recorder) gets microphone priority. */
+    public interface CaptureStatus {
+        void silenced(boolean muted);
+    }
+
     private AudioRecord record;
+    private AudioManager.AudioRecordingCallback recordingCallback;
     private Thread thread;
     private volatile boolean running;
+    private volatile boolean captureSilenced;
     private volatile String failure;
     private int source;
 
     /** Try the normal recognition source, then MIC if the ROM rejects it. */
     @SuppressLint("MissingPermission")
     public void start(Context context, final Sink sink) {
+        start(context, sink, null);
+    }
+
+    @SuppressLint("MissingPermission")
+    public void start(Context context, final Sink sink, CaptureStatus status) {
         if (running) return;
         failure = null;
         int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO,
@@ -42,35 +58,58 @@ public final class MicCapture {
                 MediaRecorder.AudioSource.MIC}) {
             AudioRecord attempt = null;
             try {
-                if (Build.VERSION.SDK_INT >= 31) {
-                    attempt = new AudioRecord.Builder().setContext(context)
+                if (Build.VERSION.SDK_INT >= 30) {
+                    // Opt into concurrent capture eligibility. This does not
+                    // override OS privacy/foreground microphone arbitration.
+                    AudioRecord.Builder builder = new AudioRecord.Builder()
                             .setAudioSource(candidate)
                             .setAudioFormat(new AudioFormat.Builder()
                                     .setSampleRate(RATE)
                                     .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
                                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                            .setBufferSizeInBytes(size).build();
+                            .setBufferSizeInBytes(size)
+                            .setPrivacySensitive(false);
+                    if (Build.VERSION.SDK_INT >= 31) builder.setContext(context);
+                    attempt = builder.build();
                 } else {
                     attempt = new AudioRecord(candidate, RATE, AudioFormat.CHANNEL_IN_MONO,
                             AudioFormat.ENCODING_PCM_16BIT, size);
                 }
                 if (attempt.getState() != AudioRecord.STATE_INITIALIZED)
                     throw new IllegalStateException("microphone unavailable");
+                // Android recommends registering the capture callback before
+                // startRecording(), otherwise the initial silence transition
+                // may not be observable on certain OEM implementations.
+                record = attempt;
+                source = candidate;
+                running = true;
+                captureSilenced = false;
+                if (Build.VERSION.SDK_INT >= 29 && status != null)
+                    registerRecordingObserver(context, attempt, status);
                 attempt.startRecording();
                 if (attempt.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
                     throw new IllegalStateException("microphone did not start");
-                record = attempt;
-                source = candidate;
+                if (Build.VERSION.SDK_INT >= 29 && status != null) {
+                    try {
+                        AudioRecordingConfiguration current = attempt.getActiveRecordingConfiguration();
+                        if (current != null) setSilenced(attempt, current.isClientSilenced(), status);
+                    } catch (RuntimeException ignored) {
+                        // Some OEMs omit this optional diagnostic even when
+                        // capture succeeds; never stop a working microphone.
+                    }
+                }
                 break;
             } catch (RuntimeException e) {
                 last = e;
+                running = false;
+                clearRecordingObserver(attempt);
+                record = null;
                 if (attempt != null) attempt.release();
                 if (e instanceof SecurityException) throw e;
             }
         }
         if (record == null) throw new IllegalStateException("microphone unavailable", last);
         final AudioRecord capture = record;
-        running = true;
         thread = new Thread(() -> {
             try {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
@@ -78,7 +117,7 @@ public final class MicCapture {
                 while (running) {
                     int n = capture.read(buf, 0, buf.length);
                     if (n < 0 && running) throw new IllegalStateException("AudioRecord.read: " + n);
-                    if (n > 0 && running) sink.onChunk(buf, n, level(buf, n));
+                    if (n > 0 && running && !captureSilenced) sink.onChunk(buf, n, level(buf, n));
                     if (n == 0 && running) Thread.sleep(10);
                 }
             } catch (Exception e) {
@@ -90,13 +129,53 @@ public final class MicCapture {
         thread.start();
     }
 
+    private void registerRecordingObserver(Context context, AudioRecord capture,
+                                          CaptureStatus status) {
+        AudioManager.AudioRecordingCallback callback = new AudioManager.AudioRecordingCallback() {
+            @Override public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
+                for (AudioRecordingConfiguration config : configs) {
+                    if (config.getClientAudioSessionId() == capture.getAudioSessionId()) {
+                        setSilenced(capture, config.isClientSilenced(), status);
+                        return;
+                    }
+                }
+            }
+        };
+        try {
+            capture.registerAudioRecordingCallback(context.getMainExecutor(), callback);
+            recordingCallback = callback;
+        } catch (RuntimeException failure) {
+            // Some OEMs do not implement callbacks consistently. Continue
+            // audio capture without the muted-state diagnostic.
+            recordingCallback = null;
+        }
+    }
+
+    private void clearRecordingObserver(AudioRecord capture) {
+        AudioManager.AudioRecordingCallback callback = recordingCallback;
+        recordingCallback = null;
+        if (capture != null && callback != null && Build.VERSION.SDK_INT >= 29) {
+            try { capture.unregisterAudioRecordingCallback(callback); }
+            catch (RuntimeException ignored) { }
+        }
+    }
+
+    private void setSilenced(AudioRecord capture, boolean muted, CaptureStatus status) {
+        if (!running || record != capture || captureSilenced == muted) return;
+        captureSilenced = muted;
+        status.silenced(muted);
+    }
+
+    public boolean isSilenced() { return captureSilenced; }
     public String failure() { return failure; }
     public int source() { return source; }
     public boolean isRunning() { return running; }
 
     public void stop() {
         running = false;
+        captureSilenced = false;
         AudioRecord capture = record;
+        clearRecordingObserver(capture);
         if (capture != null) {
             try {
                 capture.stop(); // unblock read before joining the capture thread

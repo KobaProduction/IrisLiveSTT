@@ -43,6 +43,7 @@ jobs:
           scripts/check-layout.sh
           scripts/check-voice-panel-ui.sh
           scripts/check-voice-pause.sh
+          scripts/check-audio-sharing.sh
 
       - name: Assemble debug APKs
         run: |

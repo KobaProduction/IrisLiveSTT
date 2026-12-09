@@ -48,6 +48,7 @@
     <string name="voice_insert_failed">Не удалось вставить окончательный текст в это поле.</string>
     <string name="voice_inline_unavailable">Это поле не поддерживает потоковый ввод. Будет вставлен окончательный текст.</string>
     <string name="voice_clear">Очистить</string>
+    <string name="voice_microphone_silenced">Android заглушил микрофон. Отключите микрофон при записи экрана или остановите запись экрана.</string>
     <string name="voice_clear_failed">Не удалось очистить всё поле в этом приложении.</string>
     <string name="full_keyboard">Koba Speech — голосовая клавиатура</string>
     <string name="voice_stopping">Завершение распознавания…</string>

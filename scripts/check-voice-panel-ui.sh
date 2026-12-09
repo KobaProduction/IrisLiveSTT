@@ -38,7 +38,7 @@ pause_body = source.split('private void togglePause()', 1)[1].split('private voi
 assert 'returnToKeyboard' not in pause_body and 'requestHideSelf' not in pause_body
 live = (root/'app/src/main/java/dev/tinyasr/app/LiveRecognition.java').read_text()
 assert 'if (incremental && pauseRequested)' in live
-assert 'mic.stop();' in live and live.count('mic.start(audioContext, input);') == 2
+assert 'mic.stop();' in live and live.count('mic.start(audioContext, input, captureStatus);') == 2
 assert 'sink.apply(TinyAsr.nativeSessionFinish(session));' in live
 assert 'endSegment(generation);' in live
 assert 'while (pauseRequested && !stopping && !cancelled)' in live
