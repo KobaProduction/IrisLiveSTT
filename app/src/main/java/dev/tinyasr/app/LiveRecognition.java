@@ -30,7 +30,6 @@ final class LiveRecognition {
     private final Context audioContext;
     private final File pack;
     private final String wanted;
-    private final String requested;
     private final long maxMs;
     private final long silenceMs;
     private final Listener listener;
@@ -41,13 +40,12 @@ final class LiveRecognition {
     private String result = "";
     private String diagnostic = "";
 
-    LiveRecognition(Context context, File pack, String wanted, String requested,
+    LiveRecognition(Context context, File pack, String wanted,
                     long maxMs, long silenceMs, Listener listener) {
         this.context = context.getApplicationContext();
         this.audioContext = context;
         this.pack = pack;
         this.wanted = wanted;
-        this.requested = requested;
         this.maxMs = maxMs;
         this.silenceMs = silenceMs;
         this.listener = listener;
@@ -65,10 +63,7 @@ final class LiveRecognition {
         }
         Engine.get().submit(pack.getAbsolutePath(), h -> {
             if (stopping) return;
-            String langs = requested == null
-                    ? LanguagePolicy.resolve(h.langs(), prefs.allowedFor(pack), wanted)
-                    : LanguagePolicy.resolveCaller(h.langs(), prefs.allowedFor(pack), wanted, requested);
-            prefs.setLangs(pack, LanguagePolicy.csv(LanguagePolicy.allowed(h.langs(), null)));
+            String langs = LanguagePolicy.resolve(h.langs(), wanted);
             ModelStore.log(context, "live start: " + pack.getName() + " langs=" + langs);
             run(h.models(), langs, prefs);
         }, error -> {

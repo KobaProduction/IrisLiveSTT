@@ -68,15 +68,16 @@ Two design choices carry most of the weight:
 A pack with several languages makes the engine decode in *each* and keep the
 most confident result — which costs one full pass per language and, on short or
 unclear audio, very often settles on `en`, because English is the shared block
-of every pack. The app therefore pins a language by default and exposes
-auto-detect as an explicit choice.
+of every pack. The app offers a single selection: Auto (all model languages)
+or one or more explicit languages. One pins recognition; several let the
+engine detect within that set.
 
 ## Honest limits
 
 * Only `arm64-v8a`. The engine is built for that ABI.
 * The EOU head, LID (`tinylid.bin`) and multi-language auto-detect are engine
-  features the app uses lightly: auto-detect is opt-in. The selected pack, allowed-language list and mode
-  are shared by all entry points; the `RecognitionService` also honors a
-  caller-requested language if enabled.
+  features the app uses lightly. The selected pack and one recognition
+  language selection are shared by all entry points, including
+  `RecognitionService`.
 * Packs are Telegram documents. They are redistributed here for convenience;
   check your own obligations before doing the same.

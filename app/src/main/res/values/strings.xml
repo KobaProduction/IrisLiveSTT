@@ -6,9 +6,9 @@
     <!-- sections -->
     <string name="section_models">Models</string>
     <string name="section_transcribe">Transcribe</string>
-    <string name="label_language">Language</string>
-    <string name="allowed_languages">Allowed languages</string>
-    <string name="select_language">Select at least one language</string>
+    <string name="label_language">Recognition languages</string>
+    <string name="language_auto">Auto (all model languages)</string>
+    <string name="select_language">Select Auto or at least one language</string>
     <string name="live_no_text">No live text. Copy log for diagnostics (%1$s).</string>
     <string name="finish_current">Finish the current operation before opening another file</string>
     <string name="voice_input">tinyasr voice input</string>

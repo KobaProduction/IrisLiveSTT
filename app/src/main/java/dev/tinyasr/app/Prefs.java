@@ -21,8 +21,8 @@ public final class Prefs {
     private static final String KEY_CRASHES = "crashes";
     private static final String KEY_SAFE_MODE = "safe_mode";
     private static final String KEY_LANG_PREFIX = "lang:";
-    private static final String KEY_LANGS_PREFIX = "langs:";
-    private static final String KEY_ALLOWED_PREFIX = "allowed:";
+    private static final String KEY_ALLOWED_PREFIX = "allowed:"; // legacy migration
+    private static final String KEY_SELECTION_PREFIX = "selection:";
     private static final String KEY_SYSTEM_PACK = "system_pack";
 
     private final SharedPreferences prefs;
@@ -97,16 +97,20 @@ public final class Prefs {
 
     // --- per pack ------------------------------------------------------------
 
-    /** Null means all supported languages; an explicit list must never be empty. */
-    public String allowedFor(File pack) {
-        return prefs.getString(KEY_ALLOWED_PREFIX + pack.getName(), null);
+    public String languageSelectionFor(File pack) {
+        String name = pack.getName();
+        String selected = prefs.getString(KEY_SELECTION_PREFIX + name, null);
+        return selected != null ? selected : LanguagePolicy.migrate(
+                prefs.getString(KEY_LANG_PREFIX + name, null),
+                prefs.getString(KEY_ALLOWED_PREFIX + name, null));
     }
 
-    public void setAllowed(File pack, String csv) {
-        if (LanguagePolicy.codes(csv).isEmpty()) {
-            throw new IllegalArgumentException("Select at least one language");
-        }
-        prefs.edit().putString(KEY_ALLOWED_PREFIX + pack.getName(), csv).apply();
+    public void setLanguageSelection(File pack, String selection) {
+        String name = pack.getName();
+        prefs.edit().putString(KEY_SELECTION_PREFIX + name,
+                LanguagePolicy.normalizeSelection(selection))
+                .remove(KEY_LANG_PREFIX + name)
+                .remove(KEY_ALLOWED_PREFIX + name).apply();
     }
 
     public void setSystemPack(File pack) {
@@ -122,19 +126,4 @@ public final class Prefs {
         return null;
     }
 
-    public String choiceFor(File pack) {
-        return prefs.getString(KEY_LANG_PREFIX + pack.getName(), null);
-    }
-
-    public void setChoice(File pack, String lang) {
-        prefs.edit().putString(KEY_LANG_PREFIX + pack.getName(), lang).apply();
-    }
-
-    public String langsFor(File pack) {
-        return prefs.getString(KEY_LANGS_PREFIX + pack.getName(), "");
-    }
-
-    public void setLangs(File pack, String csv) {
-        prefs.edit().putString(KEY_LANGS_PREFIX + pack.getName(), csv).apply();
-    }
 }

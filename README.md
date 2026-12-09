@@ -41,17 +41,19 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 | 📤 **Share to tinyasr** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
 | 🗣️ **Phone speech engine** | Registers an `android.speech.RecognitionService` for apps that use Android's speech API. |
 | ⌨️ **Voice keyboard** | Auxiliary voice IME for compatible keyboards and the Android IME switcher; shows live text directly in the editor and commits the final transcript. |
-| 🌐 **Allowed languages** | Select the languages to recognize within each model pack, including automatic detection among just the checked languages. |
+| 🌐 **Recognition languages** | One selection per model: Auto (all model languages) or one/more explicit languages; detect only among the selected languages. |
 | 🔒 **Private by construction** | No `INTERNET` permission. Audio and text never leave the device. |
 | 💾 **Portable results** | Copy, save a `.txt`, or share through the system sheet. |
 
 ## Set up voice typing
 
-1. Open tinyasr, select the desired model, and tap **Allowed languages**. Select
-   at least one language (for example English + Russian, without Ukrainian).
-2. Keep **auto (detect)** selected to recognize among the checked languages, or
-   select one of them to pin it. The selected model and language settings also
-   apply to voice input.
+1. Open tinyasr, select the desired model, and tap **Recognition languages**.
+   Choose Auto for all model languages, or select specific languages (for
+   example English + Russian, without Ukrainian). Auto and explicit choices
+   are mutually exclusive. One language pins recognition; several let the
+   engine choose among only those languages.
+2. The same selection applies to recordings, files, Live, the voice keyboard,
+   and RecognitionService. There is no second language selector.
 3. Tap **Enable voice keyboard**, grant microphone access, and enable
    **tinyasr voice input** in Android's input-method settings.
 4. Switch to it using your keyboard's microphone button if it supports an

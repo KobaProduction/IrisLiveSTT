@@ -25,9 +25,16 @@ public class TinyAsrRecognitionService extends RecognitionService {
         }
         Prefs prefs = new Prefs(this);
         File pack = prefs.systemPack(ModelStore.packs(this));
-        String wanted = pack == null ? LanguagePolicy.AUTO : prefs.choiceFor(pack);
-        String requested = intent == null ? "" : intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE);
-        if (requested == null) requested = "";
+        // The configured mode is authoritative for every entry point.
+        // A caller's language extra must not silently narrow Auto or re-enable a language.
+        final String wanted;
+        try {
+            wanted = pack == null ? LanguagePolicy.AUTO : prefs.languageSelectionFor(pack);
+        } catch (IllegalArgumentException e) {
+            try { callback.error(SpeechRecognizer.ERROR_CLIENT); }
+            catch (Exception failure) { Log.w("tinyasr", "callback failed", failure); }
+            return;
+        }
         boolean partials = intent != null && intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
         final LiveRecognition[] holder = new LiveRecognition[1];
         // Preserve the requesting application's attribution for RECORD_AUDIO on API 31+.
@@ -36,7 +43,7 @@ public class TinyAsrRecognitionService extends RecognitionService {
             audioContext = createContext(new ContextParams.Builder()
                     .setNextAttributionSource(callback.getCallingAttributionSource()).build());
         }
-        holder[0] = new LiveRecognition(audioContext, pack, wanted, requested, 60_000, 4_000,
+        holder[0] = new LiveRecognition(audioContext, pack, wanted, 60_000, 4_000,
                 new LiveRecognition.Listener() {
                     @Override public void ready(String langs) {
                         if (active != holder[0]) return;

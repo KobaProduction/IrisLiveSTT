@@ -77,18 +77,12 @@
                 android:textColor="@color/on_surface_muted"
                 android:textSize="12sp" />
 
-            <Spinner
-                android:id="@+id/lang"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp" />
-
             <Button
-                android:id="@+id/allowedBtn"
+                android:id="@+id/languageBtn"
                 style="@style/Button"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/allowed_languages" />
+                android:text="@string/language_auto" />
 
             <Button
                 android:id="@+id/importBtn"

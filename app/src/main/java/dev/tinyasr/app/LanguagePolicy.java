@@ -54,29 +54,59 @@ final class LanguagePolicy {
         return available;
     }
 
-    static String resolve(String[] supported, String whitelist, String wanted) {
-        List<String> available = allowed(supported, whitelist);
-        if (wanted == null || AUTO.equalsIgnoreCase(wanted)) return csv(available);
-        String code = wanted.toLowerCase(Locale.ROOT);
-        if (!available.contains(code)) {
-            throw new IllegalArgumentException("Language not enabled in this model: " + wanted);
+    /** One stored choice: auto, or a nonempty comma-separated set of model codes. */
+    static String normalizeSelection(String selection) {
+        List<String> selected = codes(selection);
+        if (selected.isEmpty() || (selected.contains(AUTO) && selected.size() != 1)) {
+            throw new IllegalArgumentException("Select Auto or at least one language");
         }
-        return code;
+        return csv(selected);
     }
 
-    static String resolveCaller(String[] supported, String whitelist,
-                                String configured, String requested) {
-        List<String> available = allowed(supported, whitelist);
-        if (requested != null) {
-            String tag = requested.toLowerCase(Locale.ROOT);
-            if (available.contains(tag)) return tag;
-            String base = tag.split("[-_]", 2)[0];
-            if (available.contains(base)) return base;
+    /** Preserve old explicit restrictions when migrating the two-control UI. */
+    static String migrate(String oldChoice, String oldAllowed) {
+        List<String> fixed = codes(oldChoice);
+        List<String> allowed = codes(oldAllowed);
+        if (oldAllowed != null && allowed.isEmpty()) {
+            throw new IllegalArgumentException("Previous language selection is empty; select languages again");
         }
-        if (configured != null && available.contains(configured.toLowerCase(Locale.ROOT))) {
-            return configured.toLowerCase(Locale.ROOT);
+        if (!fixed.isEmpty() && !fixed.contains(AUTO)) {
+            if (oldAllowed == null || allowed.containsAll(fixed)) return csv(fixed);
         }
-        return csv(available);
+        return oldAllowed == null ? AUTO : normalizeSelection(csv(allowed));
+    }
+
+    static String resolve(String[] supported, String selection) {
+        String mode = normalizeSelection(selection);
+        if (AUTO.equals(mode)) return csv(allowed(supported, null));
+        List<String> selected = codes(mode);
+        List<String> available = allowed(supported, null);
+        if (!available.containsAll(selected)) {
+            throw new IllegalArgumentException("Selected languages are not in this model; select languages again");
+        }
+        return csv(allowed(supported, mode));
+    }
+
+    /** Dialog index zero is Auto; checking it excludes every explicit language. */
+    static void toggle(boolean[] checked, int index, boolean value) {
+        checked[index] = value;
+        if (value && index == 0) {
+            for (int i = 1; i < checked.length; i++) checked[i] = false;
+        } else if (value) {
+            checked[0] = false;
+        }
+    }
+
+    static String fromChecks(List<String> choices, boolean[] checked) {
+        if (checked.length != choices.size() + 1) {
+            throw new IllegalArgumentException("Invalid language selection");
+        }
+        List<String> selected = new ArrayList<>();
+        if (checked[0]) selected.add(AUTO);
+        for (int i = 0; i < choices.size(); i++) {
+            if (checked[i + 1]) selected.add(choices.get(i));
+        }
+        return normalizeSelection(csv(selected));
     }
 
     static String startLanguage(String langs) {

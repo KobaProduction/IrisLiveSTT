@@ -128,7 +128,13 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
         }
         Prefs prefs = new Prefs(this);
         File pack = prefs.systemPack(ModelStore.packs(this));
-        String wanted = pack == null ? LanguagePolicy.AUTO : prefs.choiceFor(pack);
+        final String wanted;
+        try {
+            wanted = pack == null ? LanguagePolicy.AUTO : prefs.languageSelectionFor(pack);
+        } catch (IllegalArgumentException e) {
+            status.setText(getString(R.string.error_prefix, e.getMessage()));
+            return;
+        }
         // Preserve an existing selection until the user finishes dictating.
         // Normally the cursor is collapsed and composing text is safe to show.
         EditorInfo info = getCurrentInputEditorInfo();
@@ -150,7 +156,7 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
         status.setText(R.string.live_starting);
         record.setText(R.string.stop_live);
         final LiveRecognition[] holder = new LiveRecognition[1];
-        holder[0] = new LiveRecognition(this, pack, wanted, null, 60_000, 0,
+        holder[0] = new LiveRecognition(this, pack, wanted, 60_000, 0,
                 new LiveRecognition.Listener() {
                     @Override public void ready(String langs) {
                         if (active == holder[0] && visible)

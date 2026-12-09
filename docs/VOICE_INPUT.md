@@ -14,11 +14,14 @@
   chunks, pushes 400 ms of silence, finishes and frees the session. A second
   live client is rejected while another is active. Capture failures and queue
   overflow are logged.
-- The allowlist is based on actual native model metadata, persists per model
-  filename, and is checked against the loaded model before every recognition
-  path. An empty/stale allowlist is rejected rather than being passed as
-  native "all languages". RecognitionService honors the caller's language only
-  if enabled; otherwise it uses the configured mode or enabled subset.
+- A single per-model recognition selection is based on actual native metadata:
+  Auto uses all languages; an explicit set uses only those languages. One
+  language pins recognition and multiple languages permit detection within
+  that set. An empty/stale selection is rejected rather than being passed
+  as native "all languages". Legacy Auto + allowlist migrates to the
+  explicit subset, preserving restrictions. RecognitionService follows this
+  same setting rather than silently narrowing Auto or overriding selections
+  based on a caller's language extra.
 - The auxiliary voice IME sends provisional text to the active editor using
   `InputConnection.setComposingText`; Stop replaces that span using
   `commitText` and returns to the previous keyboard. Explicit cancellation
@@ -29,7 +32,7 @@
 
 ## Host regression checks
 
-Run `scripts/check-language-policy.sh` (17 checks),
+Run `scripts/check-language-policy.sh` (29 checks),
 `scripts/check-dictation-draft.sh` (11 simulated editor scenarios), and
 `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
@@ -72,9 +75,12 @@ pinned TZF3 model is preferable for testing automatic bilingual dictation.
 ## Device acceptance checklist (not yet run)
 
 - Install a build on ARM64 Android, grant microphone access, select
-  `en-ru-uk.tzf` (or `en.tzf`) and deselect Ukrainian.
-- Select Auto, speak a Russian sentence for several seconds, Stop, confirm
-  partial and final text. Repeat in English. Inspect Copy log: `langs=en,ru`.
+  `en-ru-uk.tzf` (or `en.tzf`). In Recognition languages choose English and
+  Russian explicitly, not Auto. Ukrainian must be unchecked.
+- Speak a Russian sentence for several seconds, Stop, confirm partial and
+  final text. Repeat in English. Inspect Copy log: `langs=en,ru`.
+- Select Auto and confirm it clears explicit choices and uses all languages
+  of the model. Select the subset again and confirm Auto becomes unchecked.
 - Repeat with Russian and English pinned separately. Stop immediately after
   starting, repeat start/stop, and switch apps while recording.
 - Enable the auxiliary voice keyboard; invoke it from HeliBoard or the system

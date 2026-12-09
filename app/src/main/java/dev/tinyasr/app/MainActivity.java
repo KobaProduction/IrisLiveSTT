@@ -48,17 +48,12 @@ public class MainActivity extends Activity {
     private static final int REQ_IMPORT = 1003;
     private static final int REQ_SAVE = 1004;
 
-    /** "Auto": let the engine pick among the pack's languages. */
-    private static final String AUTO = "auto (detect)";
-    private static final String AUTO_CODE = "auto";
-
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final WavRecorder recorder = new WavRecorder();
     private final List<File> packFiles = new ArrayList<>();
 
     private Spinner packView;
-    private Spinner langView;
     private Button pickView;
     private Button recView;
     private Button liveView;
@@ -67,7 +62,7 @@ public class MainActivity extends Activity {
     private Button shareView;
     private Button copyView;
     private Button sttView;
-    private Button allowedView;
+    private Button languageView;
     private Button voiceImeView;
     private Button removeView;
     private Button logView;
@@ -93,7 +88,6 @@ public class MainActivity extends Activity {
         prefs = new Prefs(this);
 
         packView = findViewById(R.id.pack);
-        langView = findViewById(R.id.lang);
         pickView = findViewById(R.id.pick);
         recView = findViewById(R.id.rec);
         liveView = findViewById(R.id.live);
@@ -102,7 +96,7 @@ public class MainActivity extends Activity {
         shareView = findViewById(R.id.shareBtn);
         copyView = findViewById(R.id.copy);
         sttView = findViewById(R.id.sttBtn);
-        allowedView = findViewById(R.id.allowedBtn);
+        languageView = findViewById(R.id.languageBtn);
         voiceImeView = findViewById(R.id.voiceImeBtn);
         removeView = findViewById(R.id.removeBtn);
         logView = findViewById(R.id.logBtn);
@@ -143,7 +137,7 @@ public class MainActivity extends Activity {
         removeView.setOnClickListener(v -> confirmRemoveModels());
         enableView.setOnClickListener(v -> enableModels());
         sttView.setOnClickListener(v -> openSttSettings());
-        allowedView.setOnClickListener(v -> chooseAllowedLanguages());
+        languageView.setOnClickListener(v -> chooseLanguages());
         voiceImeView.setOnClickListener(v -> openVoiceImeSettings());
 
         packView.setOnItemSelectedListener(new SimpleItemSelected() {
@@ -152,16 +146,8 @@ public class MainActivity extends Activity {
                 if (position >= 0 && position < packFiles.size()) {
                     File pack = packFiles.get(position);
                     prefs.setSystemPack(pack);
-                    showLanguagesFor(pack);
+                    showLanguageSelection(pack);
                 }
-            }
-        });
-
-        langView.setOnItemSelectedListener(new SimpleItemSelected() {
-            @Override
-            public void onItemSelected(int position) {
-                File pack = selectedPack();
-                if (pack != null) prefs.setChoice(pack, selectedLang());
             }
         });
 
@@ -211,8 +197,7 @@ public class MainActivity extends Activity {
         if (previous != null) packView.setSelection(packs.indexOf(previous));
 
         if (packs.isEmpty()) {
-            langView.setAdapter(new ArrayAdapter<>(this,
-                    android.R.layout.simple_spinner_dropdown_item, new String[0]));
+            languageView.setText(R.string.language_auto);
             statusView.setText(ModelStore.hasVad(this)
                     ? R.string.status_no_packs
                     : R.string.status_no_models);
@@ -225,112 +210,85 @@ public class MainActivity extends Activity {
             return;
         }
         statusView.setText(ModelStore.describe(this));
-        showLanguagesFor(packs.get(Math.max(0, packView.getSelectedItemPosition())));
+        showLanguageSelection(packs.get(Math.max(0, packView.getSelectedItemPosition())));
         updateButtons();
     }
 
-    /**
-     * Language list without loading the pack: cached from a previous run,
-     * otherwise guessed from the file name (en-ru-uk.tzf -> en,ru,uk). A fixed
-     * language comes first and is the default: with several languages the
-     * engine runs a pass in each and readily settles on "en".
-     */
-    private void showLanguagesFor(File pack) {
-        if (pack == null) {
+    private String languageName(String code) {
+        Locale locale = Locale.forLanguageTag(code.replace('_', '-'));
+        String name = locale.getDisplayName(locale);
+        if (name.isEmpty()) return code;
+        return name.substring(0, 1).toUpperCase(locale) + name.substring(1);
+    }
+
+    private void showLanguageSelection(File pack) {
+        if (pack == null) return;
+        String selection;
+        try {
+            selection = prefs.languageSelectionFor(pack);
+        } catch (IllegalArgumentException e) {
+            languageView.setText(R.string.select_language);
             return;
         }
-        List<String> codes = new ArrayList<>();
-        String cached = prefs.langsFor(pack);
-        if (!cached.isEmpty()) {
-            for (String c : cached.split(",")) {
-                if (!c.isEmpty() && !codes.contains(c)) {
-                    codes.add(c);
-                }
-            }
-        }
-        if (codes.isEmpty()) {
-            String stem = pack.getName();
-            int dot = stem.lastIndexOf('.');
-            if (dot > 0) {
-                stem = stem.substring(0, dot);
-            }
-            for (String token : stem.split("[-_,]")) {
-                String t = token.trim().toLowerCase(Locale.ROOT);
-                if (t.length() >= 2 && t.length() <= 3 && !codes.contains(t)) {
-                    codes.add(t);
-                }
-            }
-        }
-        if (codes.isEmpty()) {
-            codes.add("en");
-        }
-        String allowed = prefs.allowedFor(pack);
-        if (allowed != null) {
-            List<String> enabled = LanguagePolicy.codes(allowed);
-            // The allowlist was obtained from the model itself, not its filename.
-            codes.clear();
-            codes.addAll(enabled);
-        }
-        codes.add(0, AUTO);
-        langView.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, codes));
-
-        String cachedLang = prefs.choiceFor(pack);
-        if (cachedLang != null) {
-            for (int i = 0; i < codes.size(); i++) {
-                if (codes.get(i).equalsIgnoreCase(cachedLang)
-                        || (i == 0 && AUTO_CODE.equals(cachedLang))) {
-                    langView.setSelection(i);
-                    return;
-                }
-            }
-        }
-        if (codes.size() > 1) {
-            langView.setSelection(1);
+        if (LanguagePolicy.AUTO.equals(selection)) {
+            languageView.setText(R.string.language_auto);
+        } else {
+            List<String> names = new ArrayList<>();
+            for (String code : LanguagePolicy.codes(selection)) names.add(languageName(code));
+            languageView.setText(TextUtils.join(" + ", names));
         }
     }
 
-    /** Read actual language codes from the native model before showing checkboxes. */
-    private void chooseAllowedLanguages() {
+    /** Auto and explicit languages are mutually exclusive in one dialog. */
+    private void chooseLanguages() {
         File pack = selectedPack();
         if (pack == null || prefs.safeMode() || !ModelStore.hasVad(this)) return;
         setBusy(true, getString(R.string.loading_pack, pack.getName()));
         Engine.get().submit(pack.getAbsolutePath(), h -> {
             String[] actual = h.langs().clone();
-            prefs.setLangs(pack, LanguagePolicy.csv(LanguagePolicy.allowed(actual, null)));
+            List<String> choices = LanguagePolicy.allowed(actual, null);
             ui.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 setBusy(false, null);
-                List<String> choices = LanguagePolicy.allowed(actual, null);
-                String saved = prefs.allowedFor(pack);
-                List<String> enabled = saved == null ? choices : LanguagePolicy.codes(saved);
-                boolean[] checked = new boolean[choices.size()];
-                CharSequence[] labels = new CharSequence[choices.size()];
+                String saved;
+                try {
+                    saved = prefs.languageSelectionFor(pack);
+                } catch (IllegalArgumentException e) {
+                    saved = "";
+                }
+                List<String> enabled = LanguagePolicy.codes(saved);
+                boolean[] checked = new boolean[choices.size() + 1];
+                CharSequence[] labels = new CharSequence[checked.length];
+                labels[0] = getString(R.string.language_auto);
+                checked[0] = LanguagePolicy.AUTO.equals(saved);
                 for (int i = 0; i < choices.size(); i++) {
                     String code = choices.get(i);
-                    checked[i] = enabled.contains(code);
-                    String name = Locale.forLanguageTag(code.replace('_', '-')).getDisplayLanguage();
-                    labels[i] = name + " (" + code + ")";
+                    checked[i + 1] = !checked[0] && enabled.contains(code);
+                    labels[i + 1] = languageName(code) + " (" + code + ")";
                 }
                 AlertDialog dialog = new AlertDialog.Builder(this)
-                        .setTitle(R.string.allowed_languages)
-                        .setMultiChoiceItems(labels, checked, (d, index, value) -> checked[index] = value)
+                        .setTitle(R.string.label_language)
+                        .setMultiChoiceItems(labels, checked, (d, index, value) -> {
+                            LanguagePolicy.toggle(checked, index, value);
+                            android.widget.ListView list = ((AlertDialog) d).getListView();
+                            for (int i = 0; i < checked.length; i++) {
+                                list.setItemChecked(i, checked[i]);
+                            }
+                        })
                         .setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(android.R.string.ok, null).create();
                 dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                         .setOnClickListener(v -> {
-                            List<String> selected = new ArrayList<>();
-                            for (int i = 0; i < checked.length; i++) {
-                                if (checked[i]) selected.add(choices.get(i));
-                            }
-                            if (selected.isEmpty()) {
+                            String selection;
+                            try {
+                                selection = LanguagePolicy.fromChecks(choices, checked);
+                            } catch (IllegalArgumentException e) {
                                 toast(R.string.select_language);
                                 return;
                             }
-                            prefs.setAllowed(pack, LanguagePolicy.csv(selected));
-                            prefs.setChoice(pack, selected.size() == 1 ? selected.get(0) : AUTO_CODE);
+                            prefs.setLanguageSelection(pack, selection);
                             prefs.setSystemPack(pack);
-                            showLanguagesFor(pack);
+                            showLanguageSelection(pack);
                             dialog.dismiss();
                         }));
                 dialog.show();
@@ -460,15 +418,20 @@ public class MainActivity extends Activity {
             return;
         }
         if (live) return;
+        final String wanted;
+        try {
+            wanted = prefs.languageSelectionFor(pack);
+        } catch (IllegalArgumentException e) {
+            fail(e.getMessage());
+            return;
+        }
         outView.setText("");
         partialView.setText("");
         live = true;
         liveStopping = false;
         setBusy(true, getString(R.string.live_starting));
-        final String wanted = selectedLang();
-        prefs.setChoice(pack, wanted);
         prefs.setSystemPack(pack);
-        liveRecognition = new LiveRecognition(this, pack, wanted, null, 0, 0,
+        liveRecognition = new LiveRecognition(this, pack, wanted, 0, 0,
                 new LiveRecognition.Listener() {
                     @Override public void ready(String langs) {
                         if (!isDestroyed() && !liveStopping)
@@ -514,12 +477,6 @@ public class MainActivity extends Activity {
         return packFiles.get(pos);
     }
 
-    private String selectedLang() {
-        Object item = langView.getSelectedItem();
-        String s = item == null ? "en" : String.valueOf(item);
-        return AUTO.equals(s) ? AUTO_CODE : s;
-    }
-
     private void transcribe(File audio) {
         if (prefs.safeMode()) {
             fail(getString(R.string.err_safe_mode));
@@ -530,16 +487,22 @@ public class MainActivity extends Activity {
             fail(getString(R.string.err_no_pack));
             return;
         }
-        final String wanted = selectedLang();
+        final String wanted;
+        try {
+            wanted = prefs.languageSelectionFor(pack);
+        } catch (IllegalArgumentException e) {
+            fail(e.getMessage());
+            return;
+        }
         setBusy(true, getString(R.string.loading_pack, pack.getName()));
         Engine.get().submit(pack.getAbsolutePath(), h -> {
-            final String langs = LanguagePolicy.resolve(h.langs(), prefs.allowedFor(pack), wanted);
-            persistLang(pack, wanted, h.langs());
+            final String langs = LanguagePolicy.resolve(h.langs(), wanted);
+            prefs.setSystemPack(pack);
             ui.post(() -> setBusy(true, getString(R.string.transcribing)));
             markInflight("transcribe " + audio.getName());
             try {
                 Transcriber.Result r = Transcriber.transcribe(h.models(), audio, langs);
-                String shown = AUTO_CODE.equals(wanted) && r.detectedLang != null ? r.detectedLang : wanted;
+                String shown = r.detectedLang != null ? r.detectedLang : wanted;
                 ui.post(() -> onResult(r.text, getString(R.string.meta_file,
                         shown, r.decodeMs, r.runMs)));
             } finally {
@@ -553,14 +516,6 @@ public class MainActivity extends Activity {
                 setBusy(false, null);
             }
         }));
-    }
-
-    private void persistLang(File pack, String wanted, String[] langs) {
-        prefs.setChoice(pack, wanted);
-        prefs.setSystemPack(pack);
-        if (langs != null) {
-            prefs.setLangs(pack, TextUtils.join(",", langs));
-        }
     }
 
     private void onResult(String text, String meta) {
@@ -787,7 +742,6 @@ public class MainActivity extends Activity {
     private void requireViews() {
         List<String> missing = new ArrayList<>();
         check(missing, packView, "pack");
-        check(missing, langView, "lang");
         check(missing, pickView, "pick");
         check(missing, recView, "rec");
         check(missing, liveView, "live");
@@ -796,7 +750,7 @@ public class MainActivity extends Activity {
         check(missing, shareView, "shareBtn");
         check(missing, copyView, "copy");
         check(missing, sttView, "sttBtn");
-        check(missing, allowedView, "allowedBtn");
+        check(missing, languageView, "languageBtn");
         check(missing, voiceImeView, "voiceImeBtn");
         check(missing, removeView, "removeBtn");
         check(missing, logView, "logBtn");
@@ -863,8 +817,7 @@ public class MainActivity extends Activity {
         sttView.setEnabled(!isBusy);
         voiceImeView.setEnabled(!isBusy);
         packView.setEnabled(!isBusy);
-        langView.setEnabled(!isBusy);
-        allowedView.setEnabled(!isBusy && !packFiles.isEmpty() && !prefs.safeMode());
+        languageView.setEnabled(!isBusy && !packFiles.isEmpty() && !prefs.safeMode());
         if (status != null) {
             statusView.setText(status);
         }
@@ -875,7 +828,7 @@ public class MainActivity extends Activity {
         boolean canStart = !prefs.safeMode() && !packFiles.isEmpty()
                 && ModelStore.hasVad(this) && !recorder.isRecording() && !live
                 && progress.getVisibility() != View.VISIBLE;
-        allowedView.setEnabled(canStart);
+        languageView.setEnabled(canStart);
         pickView.setEnabled(canStart && progress.getVisibility() != View.VISIBLE);
         recView.setEnabled(canStart || recorder.isRecording());
         recView.setText(recorder.isRecording() ? R.string.stop_recording : R.string.record);
