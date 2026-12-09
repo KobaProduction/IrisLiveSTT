@@ -2,7 +2,7 @@
 
 # Koba Speech (tinyasr Android fork)
 
-**Offline, on-device speech recognition for Android — no account, no network, nothing uploaded.**
+**Offline, on-device speech recognition for Android — no account and no audio uploads.**
 
 Captions while you speak · transcribe any audio file · be the phone's dictation engine
 
@@ -42,8 +42,18 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 | 🗣️ **Phone speech engine** | Registers an `android.speech.RecognitionService` for apps that use Android's speech API. |
 | ⌨️ **Voice input** | Auxiliary voice IME and default-capable voice-only keyboard. Live text appears directly in the active editor. |
 | 🌐 **Recognition languages** | One selection per model: Auto (all model languages) or one/more explicit languages; detect only among the selected languages. |
-| 🔒 **Private by construction** | No `INTERNET` permission. Audio and text never leave the device. |
+| 🔒 **Offline by default** | Audio and text stay on device. Internet permission is used only when you explicitly check or download an update from GitHub Releases. |
 | 💾 **Portable results** | Copy, save a `.txt`, or share through the system sheet. |
+
+## Optional GitHub updates
+
+Tap **Check for updates** in Koba Speech to query public KobaProduction GitHub
+Releases. The app does not check automatically. Confirm a download to obtain
+an APK for the current flavor (`full` or `core`). It verifies GitHub's SHA-256
+digest, package identity, signing certificate and increasing Android version
+code before opening the Android installer. Installation requires separate user
+confirmation; Android may ask permission to install packages from Koba Speech.
+No microphone recording or transcript is uploaded during this operation.
 
 ## Set up voice typing
 

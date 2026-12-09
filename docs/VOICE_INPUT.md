@@ -55,6 +55,18 @@
   finalized words remain in the editor. Stop finalizes and keeps the full
   voice keyboard selected, or returns to the previous IME in auxiliary mode.
 - Russian and English application strings follow Android system language.
+- The voice panel places Clear on the left, the Stop/languages action in the
+  middle, and a Close (×) and Settings (⚙) control on the right. The default
+  voice keyboard's Close hides the IME; the auxiliary input returns to the
+  previous keyboard. Settings expands inside the IME to edit language selection
+  for the next recording and enable/disable the time-domain microphone meter.
+- The app offers a manual GitHub Releases updater. Downloads are opt-in and
+  verified by SHA-256, package ID, signer identity and version code before the
+  standard Android installer requests user confirmation. Networking is allowed
+  for this action only; no background update checks or telemetry are sent.
+  Because `REQUEST_INSTALL_PACKAGES` is subject to Google Play policy, the
+  current updater targets sideloaded GitHub APK distribution. A future Play
+  Store build may need to delegate updates to the Play installer instead.
 
 ## Host regression checks
 
@@ -62,6 +74,7 @@ Run `scripts/check-language-policy.sh` (30 checks),
 `scripts/check-dictation-draft.sh` (11 draft scenarios and 4 clear checks),
 `scripts/check-incremental-dictation.sh` (long-text and rollover scenarios),
 `scripts/check-live-timing.sh` (duration and session rollover boundaries),
+`scripts/check-update-rules.sh` (GitHub release metadata policy),
 and `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
 This verifies Java/API and resource linkage, not device runtime behavior.
