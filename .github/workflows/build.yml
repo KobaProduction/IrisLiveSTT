@@ -37,6 +37,8 @@ jobs:
         run: |
           scripts/check-language-policy.sh
           scripts/check-dictation-draft.sh
+          scripts/check-incremental-dictation.sh
+          scripts/check-live-timing.sh
           scripts/check-layout.sh
 
       - name: Assemble debug APKs

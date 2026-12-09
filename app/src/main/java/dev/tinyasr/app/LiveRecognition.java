@@ -20,6 +20,8 @@ final class LiveRecognition {
         void ready(String languages);
         void text(String committed, String partial);
         void done(String text, String error, String diagnostic);
+        default boolean incremental() { return false; }
+        default void segmentEnded() {}
     }
 
     private static final AtomicReference<LiveRecognition> ACTIVE = new AtomicReference<>();
@@ -35,6 +37,7 @@ final class LiveRecognition {
     private final Listener listener;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final AtomicInteger dropped = new AtomicInteger();
+    private final AtomicInteger epoch = new AtomicInteger();
     private volatile boolean stopping;
     private volatile boolean cancelled;
     private String result = "";
@@ -77,31 +80,51 @@ final class LiveRecognition {
     void stop() { stopping = true; }
     void cancel() { cancelled = true; stopping = true; }
 
+    /** Reset the recognizer on its owning thread without stopping the mic. */
+    void clearTranscript() { epoch.incrementAndGet(); }
+
     private void run(long models, String langs, Prefs prefs) throws Exception {
+        final boolean incremental = listener.incremental();
         ArrayBlockingQueue<Chunk> queue = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
         MicCapture mic = new MicCapture();
         TextSink sink = new TextSink();
         long session = 0;
+        int generation = epoch.get();
         int chunks = 0;
         int voiced = 0;
         prefs.markInflight("live " + pack.getName() + " langs=" + langs);
         try {
             TinyAsr.nativePinFast();
-            session = TinyAsr.nativeSessionNew(models, langs, LanguagePolicy.startLanguage(langs), 0);
-            if (session == 0) throw new IllegalStateException("Could not start recognition session");
+            session = newSession(models, langs);
             if (stopping) return;
             mic.start(audioContext, (pcm, length, level) -> {
-                if (!stopping && !queue.offer(new Chunk(Engine.pcm16ToFloat(pcm, length), level))) {
+                int capturedEpoch = epoch.get();
+                if (!stopping && !queue.offer(new Chunk(
+                        Engine.pcm16ToFloat(pcm, length), level, capturedEpoch))) {
                     dropped.incrementAndGet();
                 }
             });
             ui.post(() -> { if (!cancelled) listener.ready(langs); });
             long start = SystemClock.elapsedRealtime();
             long lastVoice = start;
+            long nextSegment = start + LiveSessionTiming.STREAM_SEGMENT_MS;
             while (!stopping && !cancelled) {
+                if (epoch.get() != generation) {
+                    // Pending callbacks are filtered by epoch in publish().
+                    // Native session ownership never leaves the engine thread.
+                    generation = epoch.get();
+                    final int activeGeneration = generation;
+                    queue.removeIf(c -> c.epoch != activeGeneration);
+                    TinyAsr.nativeSessionFree(session);
+                    session = 0;
+                    sink = new TextSink();
+                    session = newSession(models, langs);
+                    nextSegment = SystemClock.elapsedRealtime() + LiveSessionTiming.STREAM_SEGMENT_MS;
+                    lastVoice = SystemClock.elapsedRealtime();
+                }
                 Chunk chunk = queue.poll(100, TimeUnit.MILLISECONDS);
                 if (mic.failure() != null) throw new IllegalStateException(mic.failure());
-                if (chunk != null) {
+                if (chunk != null && chunk.epoch == generation) {
                     chunks++;
                     if (chunk.level >= VOICE_LEVEL) {
                         voiced++;
@@ -109,29 +132,52 @@ final class LiveRecognition {
                     }
                     if (sink.apply(TinyAsr.nativeSessionPush(session, chunk.samples, chunk.samples.length))) {
                         lastVoice = SystemClock.elapsedRealtime();
-                        publish(sink);
+                        publish(sink, generation, incremental);
                     }
                 }
                 long now = SystemClock.elapsedRealtime();
-                if ((maxMs > 0 && now - start >= maxMs)
-                        || (silenceMs > 0 && now - lastVoice >= silenceMs)) {
+                if (LiveSessionTiming.shouldRotate(incremental, now, nextSegment, now - lastVoice) && !stopping) {
+                    // Bound native session history for arbitrarily long voice
+                    // dictation. The microphone stays open during rollover.
+                    sink.apply(TinyAsr.nativeSessionFinish(session));
+                    publish(sink, generation, true);
+                    endSegment(generation);
+                    TinyAsr.nativeSessionFree(session);
+                    session = 0;
+                    sink = new TextSink();
+                    session = newSession(models, langs);
+                    nextSegment = SystemClock.elapsedRealtime() + LiveSessionTiming.STREAM_SEGMENT_MS;
+                }
+                if (LiveSessionTiming.shouldStop(maxMs, silenceMs, now - start, now - lastVoice)) {
                     stopping = true;
                 }
             }
             mic.stop();
             if (cancelled) return;
-            // Do not discard audio already captured before Stop.
+            // Clear and Stop can race. The most recent Clear always wins.
+            if (epoch.get() != generation) {
+                generation = epoch.get();
+                queue.clear();
+                TinyAsr.nativeSessionFree(session);
+                session = 0;
+                sink = new TextSink();
+                session = newSession(models, langs);
+            }
             Chunk chunk;
             while ((chunk = queue.poll()) != null && !cancelled) {
+                if (chunk.epoch != generation) continue;
                 chunks++;
                 if (chunk.level >= VOICE_LEVEL) voiced++;
                 sink.apply(TinyAsr.nativeSessionPush(session, chunk.samples, chunk.samples.length));
+                if (incremental) publish(sink, generation, true);
             }
             if (cancelled) return;
-            float[] tail = new float[6400]; // 400 ms silence
+            float[] tail = new float[6400]; // 400 ms silence to flush final words
             sink.apply(TinyAsr.nativeSessionPush(session, tail, tail.length));
             sink.apply(TinyAsr.nativeSessionFinish(session));
-            result = sink.finalText();
+            publish(sink, generation, incremental);
+            if (incremental) endSegment(generation);
+            result = incremental ? "" : sink.finalText();
             diagnostic = "chunks=" + chunks + " voiced=" + voiced + " dropped=" + dropped.get()
                     + " source=" + mic.source() + " langs=" + langs;
             ModelStore.log(context, "live end: " + diagnostic + " textChars=" + result.length());
@@ -148,16 +194,36 @@ final class LiveRecognition {
         }
     }
 
-    private void publish(TextSink sink) {
+    private static long newSession(long models, String langs) {
+        long h = TinyAsr.nativeSessionNew(models, langs, LanguagePolicy.startLanguage(langs), 0);
+        if (h == 0) throw new IllegalStateException("Could not start recognition session");
+        return h;
+    }
+
+    private void publish(TextSink sink, int generation, boolean incremental) {
         String committed = sink.committed.toString();
         String partial = sink.partial;
-        ui.post(() -> { if (!cancelled) listener.text(committed, partial); });
+        if (incremental) sink.committed.setLength(0);
+        ui.post(() -> {
+            if (!cancelled && generation == epoch.get()) listener.text(committed, partial);
+        });
+    }
+
+    private void endSegment(int generation) {
+        ui.post(() -> {
+            if (!cancelled && generation == epoch.get()) listener.segmentEnded();
+        });
     }
 
     private static final class Chunk {
         final float[] samples;
         final float level;
-        Chunk(float[] samples, float level) { this.samples = samples; this.level = level; }
+        final int epoch;
+        Chunk(float[] samples, float level, int epoch) {
+            this.samples = samples;
+            this.level = level;
+            this.epoch = epoch;
+        }
     }
 
     private static final class TextSink implements Transcript.Sink {
