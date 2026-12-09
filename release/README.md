@@ -8,6 +8,15 @@ release/make-release.sh    # builds both APKs, signs them, uploads assets
 release/checksums.txt      # SHA-256 of every published file (generated)
 ```
 
+## KobaProduction preview releases
+
+An explicit `koba-v*` tag in the KobaProduction fork triggers the normal
+APK build, verifies the APK signatures and publishes the standalone files
+as a GitHub pre-release. Download `tinyasr-full-debug.apk` directly from its
+Assets section; a CI artifact ZIP is not an Android install package. Preview
+builds use the runner's debug key, not a persistent release signing key;
+updates may require uninstalling an earlier build after backing up its data.
+
 ## What a release contains
 
 | Asset | Notes |
