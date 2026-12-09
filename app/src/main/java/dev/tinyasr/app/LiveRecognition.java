@@ -22,6 +22,7 @@ final class LiveRecognition {
         void done(String text, String error, String diagnostic);
         default boolean incremental() { return false; }
         default void segmentEnded() {}
+        default void level(float value) {}
     }
 
     private static final AtomicReference<LiveRecognition> ACTIVE = new AtomicReference<>();
@@ -66,6 +67,7 @@ final class LiveRecognition {
         }
         Engine.get().submit(pack.getAbsolutePath(), h -> {
             if (stopping) return;
+            new Prefs(context).cacheAvailableLanguages(pack, h.langs());
             String langs = LanguagePolicy.resolve(h.langs(), wanted);
             ModelStore.log(context, "live start: " + pack.getName() + " langs=" + langs);
             run(h.models(), langs, prefs);
@@ -87,6 +89,7 @@ final class LiveRecognition {
         final boolean incremental = listener.incremental();
         ArrayBlockingQueue<Chunk> queue = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
         MicCapture mic = new MicCapture();
+        final long[] lastMeterAt = {0L};
         TextSink sink = new TextSink();
         long session = 0;
         int generation = epoch.get();
@@ -98,6 +101,11 @@ final class LiveRecognition {
             session = newSession(models, langs);
             if (stopping) return;
             mic.start(audioContext, (pcm, length, level) -> {
+                long now = SystemClock.elapsedRealtime();
+                if (incremental && now - lastMeterAt[0] >= 75) {
+                    lastMeterAt[0] = now;
+                    ui.post(() -> { if (!cancelled) listener.level(level); });
+                }
                 int capturedEpoch = epoch.get();
                 if (!stopping && !queue.offer(new Chunk(
                         Engine.pcm16ToFloat(pcm, length), level, capturedEpoch))) {

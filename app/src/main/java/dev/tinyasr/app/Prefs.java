@@ -24,6 +24,8 @@ public final class Prefs {
     private static final String KEY_ALLOWED_PREFIX = "allowed:"; // legacy migration
     private static final String KEY_SELECTION_PREFIX = "selection:";
     private static final String KEY_SYSTEM_PACK = "system_pack";
+    private static final String KEY_AVAILABLE_PREFIX = "languages:";
+    private static final String KEY_SHOW_METER = "voice_meter";
 
     private final SharedPreferences prefs;
 
@@ -111,6 +113,25 @@ public final class Prefs {
                 LanguagePolicy.normalizeSelection(selection))
                 .remove(KEY_LANG_PREFIX + name)
                 .remove(KEY_ALLOWED_PREFIX + name).apply();
+    }
+
+    public boolean voiceMeterEnabled() { return prefs.getBoolean(KEY_SHOW_METER, true); }
+
+    public void setVoiceMeterEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SHOW_METER, enabled).apply();
+    }
+
+    /** Exact language metadata from the loaded model, never guessed from filename. */
+    public void cacheAvailableLanguages(File pack, String[] codes) {
+        if (pack != null && codes != null && codes.length > 0) {
+            prefs.edit().putString(KEY_AVAILABLE_PREFIX + pack.getName(),
+                    LanguagePolicy.csv(LanguagePolicy.allowed(codes, null))).apply();
+        }
+    }
+
+    public java.util.List<String> availableLanguages(File pack) {
+        if (pack == null) return new java.util.ArrayList<>();
+        return LanguagePolicy.codes(prefs.getString(KEY_AVAILABLE_PREFIX + pack.getName(), ""));
     }
 
     public void setSystemPack(File pack) {

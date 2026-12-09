@@ -67,6 +67,9 @@ public class MainActivity extends Activity {
     private Button removeView;
     private Button logView;
     private Button enableView;
+    private Button updateView;
+    private File downloadedUpdate;
+    private boolean updateBusy;
     private ProgressBar progress;
     private TextView statusView;
     private TextView outView;
@@ -101,6 +104,7 @@ public class MainActivity extends Activity {
         removeView = findViewById(R.id.removeBtn);
         logView = findViewById(R.id.logBtn);
         enableView = findViewById(R.id.enableBtn);
+        updateView = findViewById(R.id.updateBtn);
         progress = findViewById(R.id.prog);
         statusView = findViewById(R.id.status);
         outView = findViewById(R.id.out);
@@ -139,6 +143,7 @@ public class MainActivity extends Activity {
         sttView.setOnClickListener(v -> openSttSettings());
         languageView.setOnClickListener(v -> chooseLanguages());
         voiceImeView.setOnClickListener(v -> openVoiceImeSettings());
+        updateView.setOnClickListener(v -> checkForUpdates());
 
         packView.setOnItemSelectedListener(new SimpleItemSelected() {
             @Override
@@ -246,6 +251,7 @@ public class MainActivity extends Activity {
         setBusy(true, getString(R.string.loading_pack, pack.getName()));
         Engine.get().submit(pack.getAbsolutePath(), h -> {
             String[] actual = h.langs().clone();
+            prefs.cacheAvailableLanguages(pack, actual);
             List<String> choices = LanguagePolicy.allowed(actual, null);
             ui.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -756,6 +762,101 @@ public class MainActivity extends Activity {
         }
     }
 
+    // --- explicitly requested release updates -------------------------------
+
+    /** Checking and downloading releases never runs automatically at launch. */
+    private void checkForUpdates() {
+        if (downloadedUpdate != null && downloadedUpdate.isFile()) {
+            installDownloadedUpdate();
+            return;
+        }
+        if (updateBusy || live || recorder.isRecording()
+                || progress.getVisibility() == View.VISIBLE) {
+            toast(R.string.finish_current);
+            return;
+        }
+        updateBusy = true;
+        setBusy(true, getString(R.string.update_checking));
+        io.execute(() -> {
+            try {
+                ReleaseUpdater.Release release = ReleaseUpdater.findLatest(getPackageName());
+                ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    updateBusy = false;
+                    setBusy(false, getString(R.string.update_available, release.tag));
+                    if (release.tag.equals(getString(R.string.built_release_tag))) {
+                        toast(R.string.update_current);
+                        return;
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle(R.string.update_title)
+                            .setMessage(getString(R.string.update_prompt, release.tag))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.update_download, (dialog, button) -> downloadUpdate(release))
+                            .show();
+                });
+            } catch (Exception e) {
+                Log.w(TAG, "release check failed", e);
+                ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    updateBusy = false;
+                    setBusy(false, getString(R.string.update_failed, messageOf(e)));
+                });
+            }
+        });
+    }
+
+    private void downloadUpdate(ReleaseUpdater.Release release) {
+        if (updateBusy) return;
+        updateBusy = true;
+        setBusy(true, getString(R.string.update_downloading));
+        progress.setIndeterminate(false);
+        progress.setMax(100);
+        progress.setProgress(0);
+        io.execute(() -> {
+            try {
+                File apk = ReleaseUpdater.download(this, release, (bytes, total) -> {
+                    int percent = (int) (bytes * 100 / total);
+                    ui.post(() -> {
+                        if (!isFinishing() && !isDestroyed() && updateBusy)
+                            progress.setProgress(percent);
+                    });
+                });
+                ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    downloadedUpdate = apk;
+                    updateBusy = false;
+                    progress.setIndeterminate(true);
+                    setBusy(false, getString(R.string.update_verified, release.tag));
+                    updateView.setText(R.string.update_install);
+                    installDownloadedUpdate();
+                });
+            } catch (Exception e) {
+                Log.w(TAG, "APK update failed", e);
+                ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    updateBusy = false;
+                    progress.setIndeterminate(true);
+                    setBusy(false, getString(R.string.update_failed, messageOf(e)));
+                });
+            }
+        });
+    }
+
+    private void installDownloadedUpdate() {
+        if (downloadedUpdate == null || !downloadedUpdate.isFile()) return;
+        try {
+            if (!ReleaseUpdater.requestInstallAccess(this)) {
+                toast(R.string.update_allow_install);
+                return;
+            }
+            // Android presents its standard installer confirmation to the user.
+            ReleaseUpdater.launchInstaller(this, downloadedUpdate);
+        } catch (Exception e) {
+            fail(messageOf(e));
+        }
+    }
+
     // --- helpers -------------------------------------------------------------
 
     /**
@@ -779,6 +880,7 @@ public class MainActivity extends Activity {
         check(missing, removeView, "removeBtn");
         check(missing, logView, "logBtn");
         check(missing, enableView, "enableBtn");
+        check(missing, updateView, "updateBtn");
         check(missing, progress, "prog");
         check(missing, statusView, "status");
         check(missing, outView, "out");
@@ -842,6 +944,7 @@ public class MainActivity extends Activity {
         voiceImeView.setEnabled(!isBusy);
         packView.setEnabled(!isBusy);
         languageView.setEnabled(!isBusy && !packFiles.isEmpty() && !prefs.safeMode());
+        updateView.setEnabled(!isBusy && !updateBusy);
         if (status != null) {
             statusView.setText(status);
         }

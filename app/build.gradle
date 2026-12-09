@@ -13,6 +13,8 @@ android {
         targetSdk 34
         versionCode = (System.getenv("TINYASR_VERSION_CODE") ?: "5").toInteger()
         versionName "2.2"
+        // Metadata for the manual, opt-in GitHub release updater.
+        resValue "string", "built_release_tag", System.getenv("KOBA_RELEASE_TAG") ?: "development"
 
         ndk { abiFilters 'arm64-v8a' }
     }

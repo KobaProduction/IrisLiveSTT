@@ -282,6 +282,15 @@
                 android:text="@string/about_text" />
         </LinearLayout>
 
+        <!-- Opt-in updates: no network access occurs until this is tapped. -->
+        <Button
+            android:id="@+id/updateBtn"
+            style="@style/Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/update_check" />
+
         <!-- maintenance -->
         <LinearLayout
             android:layout_width="match_parent"

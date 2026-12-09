@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Network is used only when the user explicitly checks/downloads GitHub releases. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Required for user-confirmed sideload APK installation; Play distribution needs policy review. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature
         android:name="android.hardware.microphone"
@@ -78,7 +82,7 @@
                 android:resource="@xml/voice_input_method" />
         </service>
 
-        <!-- Standalone text keyboard, distinct from the auxiliary voice IME. -->
+        <!-- Standalone default-capable voice-only keyboard. -->
         <service
             android:name=".TinyAsrKeyboardService"
             android:exported="true"

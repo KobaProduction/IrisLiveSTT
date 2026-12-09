@@ -39,12 +39,14 @@ jobs:
           scripts/check-dictation-draft.sh
           scripts/check-incremental-dictation.sh
           scripts/check-live-timing.sh
+          scripts/check-update-rules.sh
           scripts/check-layout.sh
 
       - name: Assemble debug APKs
         run: |
           # Run numbers increase within this workflow, including across release tags.
           export TINYASR_VERSION_CODE=$((4 + GITHUB_RUN_NUMBER))
+          export KOBA_RELEASE_TAG="$GITHUB_REF_NAME"
           gradle assembleCoreDebug assembleFullDebug --no-daemon
 
       - name: Prepare and verify installable APKs
