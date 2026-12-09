@@ -18,10 +18,12 @@ import android.os.Build;
 import android.os.IBinder;
 import android.text.InputType;
 import android.view.View;
+import android.view.Gravity;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.File;
@@ -31,10 +33,10 @@ import java.util.Locale;
  * controls never create a second text field or a physical keyboard. */
 public class TinyAsrVoiceInputService extends InputMethodService {
     private TextView errorView;
-    private Button record;
-    private Button clear;
-    private Button cancel;
-    private Button settings;
+    private TextView record;
+    private TextView clear;
+    private ImageButton cancel;
+    private ImageButton settings;
     private VoiceLevelView levelView;
     private LinearLayout settingsPanel;
     private ScrollView settingsScroll;
@@ -57,36 +59,35 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         int foreground = dark ? 0xfff3f6fe : 0xff172335;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(10), dp(10), dp(10), dp(12));
+        // Compact input view: keep the entire action row above Android's IME
+        // navigation/inset area, including at high display font scaling.
+        panel.setPadding(dp(7), dp(2), dp(7), dp(7));
         panel.setBackgroundColor(background);
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        clear = action(row, R.string.voice_clear, 1.15f,
-                dark ? 0xff334a69 : 0xffd7e5f7, foreground, this::clearField);
-        record = action(row, R.string.voice_stop, 1.75f,
-                dark ? 0xff9a354e : 0xffb33b55, Color.WHITE,
-                () -> { if (active == null) startDictation(); else stopDictation(); });
-        cancel = action(row, R.string.voice_close, 0.53f,
-                dark ? 0xff343b4b : 0xffe1e6ef, foreground, this::closeVoice);
-        cancel.setText("×");
-        cancel.setTextSize(25);
-        cancel.setContentDescription(getString(R.string.voice_close));
-        settings = action(row, R.string.voice_settings, 0.60f,
-                dark ? 0xff343b4b : 0xffe1e6ef, foreground, this::openVoiceSettings);
-        settings.setText("⚙");
-        settings.setTextSize(22);
-        settings.setContentDescription(getString(R.string.voice_settings));
-        panel.addView(row);
-
+        // Microphone level is above the controls, never below them. Its
+        // visibility does not change action button heights or margins.
         levelView = new VoiceLevelView(this, dark ? 0xff88caff : 0xff3665ac,
                 dark ? 0xff657288 : 0xff8e9bb0);
         levelView.setContentDescription(getString(R.string.voice_meter));
         LinearLayout.LayoutParams levelParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(36));
-        levelParams.setMargins(dp(22), dp(6), dp(22), 0);
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(25));
+        levelParams.setMargins(dp(24), 0, dp(24), dp(3));
         panel.addView(levelView, levelParams);
         showMeterState();
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        clear = textAction(row, R.string.voice_clear, 1.24f,
+                dark ? 0xff334a69 : 0xffd7e5f7, foreground, this::clearField);
+        record = textAction(row, R.string.voice_stop, 1.85f,
+                dark ? 0xff9a354e : 0xffb33b55, Color.WHITE,
+                () -> { if (active == null) startDictation(); else stopDictation(); });
+        cancel = iconAction(row, R.drawable.ic_voice_close, R.string.voice_close, 0.62f,
+                dark ? 0xff343b4b : 0xffe1e6ef, foreground, this::closeVoice);
+        settings = iconAction(row, R.drawable.ic_voice_tune, R.string.voice_settings, 0.62f,
+                dark ? 0xff343b4b : 0xffe1e6ef, foreground, this::openVoiceSettings);
+        // The entire action row is added last: errors and expanded settings
+        // grow above it, never shifting the buttons into the system inset.
 
         settingsPanel = new LinearLayout(this);
         settingsPanel.setOrientation(LinearLayout.VERTICAL);
@@ -105,29 +106,58 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         errorView.setPadding(dp(6), dp(5), dp(6), 0);
         errorView.setVisibility(View.GONE); // no extra Live/running line
         panel.addView(errorView);
+        panel.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
         updateActions();
         return panel;
     }
 
-    private Button action(LinearLayout row, int label, float weight,
-                          int background, int foreground, Runnable handler) {
-        Button button = new Button(this);
-        button.setAllCaps(false);
-        button.setText(label);
-        button.setTextColor(foreground);
-        button.setTextSize(13);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setMinHeight(dp(52));
-        button.setPadding(dp(3), dp(4), dp(3), dp(4));
+    /** One shared measured button footprint, including icons. Native Button
+     * has theme-dependent insets which previously cropped/misaligned icons. */
+    private LinearLayout.LayoutParams actionLayout(float weight) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), weight);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        return params;
+    }
+
+    private GradientDrawable buttonBackground(int background) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(background);
-        shape.setCornerRadius(dp(14));
-        button.setBackground(shape);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(54), weight);
-        params.setMargins(dp(3), 0, dp(3), 0);
-        row.addView(button, params);
+        shape.setCornerRadius(dp(12));
+        return shape;
+    }
+
+    private TextView textAction(LinearLayout row, int label, float weight,
+                                int background, int foreground, Runnable handler) {
+        TextView button = new TextView(this);
+        button.setGravity(Gravity.CENTER);
+        button.setText(label);
+        button.setSingleLine(true);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setTextColor(foreground);
+        button.setTextSize(13);
+        button.setPadding(dp(4), 0, dp(4), 0);
+        button.setBackground(buttonBackground(background));
+        button.setClickable(true);
+        button.setFocusable(true);
         button.setOnClickListener(v -> handler.run());
+        row.addView(button, actionLayout(weight));
+        return button;
+    }
+
+    private ImageButton iconAction(LinearLayout row, int drawable, int label, float weight,
+                                   int background, int foreground, Runnable handler) {
+        ImageButton button = new ImageButton(this);
+        button.setImageResource(drawable);
+        button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        button.setColorFilter(foreground);
+        button.setContentDescription(getString(label));
+        button.setPadding(0, 0, 0, 0);
+        button.setBackground(buttonBackground(background));
+        button.setClickable(true);
+        button.setFocusable(true);
+        button.setOnClickListener(v -> handler.run());
+        row.addView(button, actionLayout(weight));
         return button;
     }
 

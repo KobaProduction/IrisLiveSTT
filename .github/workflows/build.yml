@@ -41,6 +41,7 @@ jobs:
           scripts/check-live-timing.sh
           scripts/check-update-rules.sh
           scripts/check-layout.sh
+          scripts/check-voice-panel-ui.sh
 
       - name: Assemble debug APKs
         run: |

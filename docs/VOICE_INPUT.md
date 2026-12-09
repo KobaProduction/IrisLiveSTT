@@ -55,8 +55,11 @@
   finalized words remain in the editor. Stop finalizes and keeps the full
   voice keyboard selected, or returns to the previous IME in auxiliary mode.
 - Russian and English application strings follow Android system language.
-- The voice panel places Clear on the left, the Stop/languages action in the
-  middle, and a Close (×) and Settings (⚙) control on the right. The default
+- The voice panel places the level meter **above** all controls; Clear is on
+  the left, Stop/languages in the middle, and Close (×) and Settings (sliders)
+  on the right. Every control uses the same fixed 48dp footprint, including
+  vector icons rather than system-font symbols. The action row is last in the
+  IME layout to avoid clipping below the meter or settings content. The default
   voice keyboard's Close hides the IME; the auxiliary input returns to the
   previous keyboard. Settings expands inside the IME to edit language selection
   for the next recording and enable/disable the time-domain microphone meter.
@@ -75,6 +78,7 @@ Run `scripts/check-language-policy.sh` (30 checks),
 `scripts/check-incremental-dictation.sh` (long-text and rollover scenarios),
 `scripts/check-live-timing.sh` (duration and session rollover boundaries),
 `scripts/check-update-rules.sh` (GitHub release metadata policy),
+`scripts/check-voice-panel-ui.sh` (layout order and vector button sizing),
 and `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
 This verifies Java/API and resource linkage, not device runtime behavior.

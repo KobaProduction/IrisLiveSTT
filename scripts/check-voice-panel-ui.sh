@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+python3 - "$repo" <<'PY'
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+root=Path(sys.argv[1])
+source=(root/'app/src/main/java/dev/tinyasr/app/TinyAsrVoiceInputService.java').read_text()
+assert source.index('panel.addView(levelView, levelParams)') < source.index('panel.addView(row, new LinearLayout.LayoutParams'), 'Meter must precede controls'
+assert source.index('panel.addView(errorView);') < source.index('panel.addView(row, new LinearLayout.LayoutParams'), 'Error must precede controls'
+assert 'setGravity(Gravity.CENTER)' in source
+assert 'new LinearLayout.LayoutParams(0, dp(48), weight)' in source, 'All actions must use one 48dp height'
+assert source.count('row.addView(button, actionLayout(weight))')==2, 'Text and icon actions need same geometry'
+assert 'dp(25)' in source and 'dp(48)' in source
+assert 'settings.setText("⚙")' not in source, 'Do not use platform-dependent emoji for settings'
+assert 'ic_voice_tune' in source and 'ic_voice_close' in source
+for name in ('ic_voice_tune', 'ic_voice_close'):
+    tree=ET.parse(root/f'app/src/main/res/drawable/{name}.xml')
+    node=tree.getroot()
+    ns='{http://schemas.android.com/apk/res/android}'
+    assert node.get(ns+'width')=='24dp' and node.get(ns+'height')=='24dp'
+    assert node.find('path').get(ns+'pathData')
+print('Voice panel: order, shared button geometry, and vector icons verified')
+PY
