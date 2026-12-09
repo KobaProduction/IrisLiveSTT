@@ -4,6 +4,8 @@ local.properties
 build/
 app/build/
 app/.cxx/
+# Separate Rust migration workspace compilation artifacts.
+/rust/target/
 *.iml
 .idea/
 .DS_Store

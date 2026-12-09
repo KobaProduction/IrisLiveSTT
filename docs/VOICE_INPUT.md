@@ -30,6 +30,26 @@
   already-inserted text. Password and non-text fields are excluded. API 31+
   RecognitionService capture uses the calling app's permission attribution.
 
+## Activity lifetime, screen wake and native ownership
+
+- Main Activity Live/Record is foreground-scoped. When the Activity leaves the
+  screen, its `onStop` gracefully stops Live and releases the mic, preserving
+  already recognized words in local preferences. A WAV recording is closed to
+  release the mic and offered for transcription on return; it is not decoded
+  secretly in the background. This avoids monopolizing the engine when the
+  user switches to Koba Speech's voice keyboard in another app.
+- `LiveRecognition` still serializes all native use on `Engine`'s single worker.
+  If Activity Live already requested Stop, the voice keyboard may reserve the
+  next slot; it never runs the native model handle concurrently. Handoff and
+  native/mic cleanup are exercised in host fake-microphone integration tests.
+- The visible Activity requests `FLAG_KEEP_SCREEN_ON` only while Live/Record
+  captures; Stop/background releases it. The visible voice IME calls
+  `View.setKeepScreenOn` while actively listening, not when paused. The IME
+  request may not prevent a *host application's* screen lock on every OEM.
+  A true background/screen-off recording service would need a separate
+  microphone foreground-service implementation, notification, privacy policy,
+  and actual Android device acceptance. It is not enabled by these changes.
+
 ## Voice-only keyboard and continuous dictation
 
 - Both registered input methods are **voice-only**. The non-auxiliary keyboard
@@ -125,8 +145,9 @@ Run `scripts/check-language-policy.sh` (30 checks),
 `scripts/check-update-rules.sh` (GitHub release metadata policy),
 `scripts/check-voice-panel-ui.sh` (control order, focus dismissal, stable meter and selection deletion),
 `scripts/check-main-ui.sh` (two-column main actions and safe transcript clear),
+`scripts/check-screen-awake.sh` (visible capture and sleep policy),
 `scripts/check-voice-pause.sh` (simulated microphone pause/resume, muted capture,
-queued text, stop and native cleanup),
+Activity-to-IME handoff, queued text, stop and native cleanup),
 `scripts/check-audio-sharing.sh` (Android audio capture policy hooks),
 and `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.

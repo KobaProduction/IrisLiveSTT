@@ -78,7 +78,13 @@ No microphone recording or transcript is uploaded during this operation.
    **Close (×)** cancels the dictation and hides the full voice keyboard, or
    returns to the previous IME in auxiliary mode. Previously finalized words
    remain in the active application field.
-5. The voice IME has **no fixed 60-second timeout**. Its native recognizer is
+5. When the main Activity is recording Live or a WAV note, it requests that
+   Android keep its visible screen awake. Leaving the Activity stops its
+   microphone and frees the native worker for the keyboard in another app;
+   a WAV note interrupted by this transition is offered for transcription on
+   return. The active voice keyboard also requests the screen stay awake via
+   its visible view, subject to the host app's and OEM's screen-off policy.
+6. The voice IME has **no fixed 60-second timeout**. Its native recognizer is
    rotated periodically while recording continues, so long dictations are
    written incrementally instead of repeatedly rewriting the whole transcript.
    RecognitionService remains bounded for third-party Android API clients.
@@ -103,11 +109,23 @@ or non-text input fields. See [voice-input verification](docs/VOICE_INPUT.md).
 </p>
 -->
 
+## Rust migration
+
+The next architecture is modeled on the separation used by
+[KobaProduction/Blazer](https://github.com/KobaProduction/Blazer): a shared
+Rust domain/application/core, native egui main screens, and small Android
+platform adapters for microphone, IME and system updates. The initial Rust
+session-ownership crate and the staged plan are in
+[`docs/RUST_MIGRATION.md`](docs/RUST_MIGRATION.md). The current signed APK
+still runs the existing Java/JNI integration; no parallel native decoder or
+re-signing has been introduced.
+
 ## Documentation
 
 | Document | What's in it |
 |---|---|
 | [`docs/IDEA.md`](docs/IDEA.md) | The idea, the architecture, and the design decisions behind it |
+| [`docs/RUST_MIGRATION.md`](docs/RUST_MIGRATION.md) | Rust migration, Blazer reference, Android ownership and signing contracts |
 | [`docs/FORENSIC.md`](docs/FORENSIC.md) | How Telegram's on-device transcription was reverse-engineered, step by step |
 | [`docs/MODELS.md`](docs/MODELS.md) | Engine and pack reference: sizes, SHA-256, TZF container, architecture |
 | [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) | Checklist to reproduce all of this on a future Telegram version |

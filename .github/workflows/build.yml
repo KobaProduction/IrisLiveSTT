@@ -26,6 +26,14 @@ jobs:
       - name: Install SDK packages
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
+      # First Rust migration slice is independent of Android and needs no network.
+      - name: Check Koba Speech Rust core contract
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+          cargo test --manifest-path rust/Cargo.toml --locked --offline
+          cargo clippy --manifest-path rust/Cargo.toml --all-targets --offline -- -D warnings
+
       # Builds the tinyasr engine for arm64 from its pinned revision and stages
       # the static library, the header and the model packs for the "full" flavor.
       - name: Build the engine
@@ -44,6 +52,7 @@ jobs:
           scripts/check-voice-panel-ui.sh
           scripts/check-voice-pause.sh
           scripts/check-audio-sharing.sh
+          scripts/check-screen-awake.sh
 
       - name: Assemble debug APKs
         run: |
