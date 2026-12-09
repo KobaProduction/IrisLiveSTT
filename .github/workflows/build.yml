@@ -40,7 +40,10 @@ jobs:
           scripts/check-layout.sh
 
       - name: Assemble debug APKs
-        run: gradle assembleCoreDebug assembleFullDebug --no-daemon
+        run: |
+          # Run numbers increase within this workflow, including across release tags.
+          export TINYASR_VERSION_CODE=$((4 + GITHUB_RUN_NUMBER))
+          gradle assembleCoreDebug assembleFullDebug --no-daemon
 
       - name: Prepare and verify installable APKs
         run: |
@@ -50,7 +53,26 @@ jobs:
           for apk in dist/*.apk; do
             "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
           done
-          (cd dist && sha256sum *.apk > checksums.txt)
+
+      - name: Sign release APKs with the persistent key
+        if: github.repository == 'KobaProduction/tinyasr' && startsWith(github.ref, 'refs/tags/koba-v')
+        env:
+          SIGNING_BUNDLE: ${{ secrets.TINYASR_SIGNING_BUNDLE }}
+          TINYASR_SIGNING_CERT_SHA256: ${{ vars.TINYASR_SIGNING_CERT_SHA256 }}
+        run: |
+          if [ -z "$SIGNING_BUNDLE" ]; then
+            echo "Configure the persistent signing key before publishing preview releases." >&2
+            exit 1
+          fi
+          printf '%s' "$SIGNING_BUNDLE" | release/sign-preview-apks.sh dist
+
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum *.apk > checksums.txt
+          if [ -f signing-certificate.sha256 ]; then
+            sha256sum signing-certificate.sha256 >> checksums.txt
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -72,7 +94,10 @@ jobs:
           name: tinyasr-debug-apk
           path: dist
       - name: Verify release checksums
-        run: cd dist && sha256sum -c checksums.txt
+        run: |
+          cd dist
+          test -s signing-certificate.sha256
+          sha256sum -c checksums.txt
       - name: Publish standalone APKs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,5 +105,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --latest=false \
             --title "TinyASR KobaProduction $GITHUB_REF_NAME" \
-            --notes "Android ARM64 preview. Download tinyasr-full-debug.apk directly for voice input with bundled models, or tinyasr-core-debug.apk to import models yourself. Debug-signed; device acceptance testing is pending. Source and GPL engine license are included in the tagged repository." \
-            dist/tinyasr-full-debug.apk dist/tinyasr-core-debug.apk dist/checksums.txt
+            --notes "Android ARM64 preview. Download tinyasr-full-debug.apk directly for voice input with bundled models, or tinyasr-core-debug.apk to import models yourself. Signed with the persistent KobaProduction preview key. The first migration from an older debug-signed APK requires a reinstall; subsequent builds with the same package and certificate can update normally. Device acceptance testing is pending. Source and GPL engine license are included in the tagged repository." \
+            dist/tinyasr-full-debug.apk dist/tinyasr-core-debug.apk dist/checksums.txt dist/signing-certificate.sha256
