@@ -53,14 +53,13 @@ anything.
 
 ## What this establishes
 
-1. **The live pipeline is correct.** Text streams as provisional `partial`
-   events while you speak, and lands as a `commit` event on `finish` — which is
-   when you press **Stop live**. Nothing is dropped.
-2. **The "no speech detected" symptom is a speech/language mismatch, not a bug**
-   in the chunking, the thread, or the JSON merge. Pinning to a language the
-   audio is not in reproduces exactly the observed result — `eou` fires,
-   `partial` stays empty, no `commit`. English audio pinned to `ru` reproduces
-   it in one command.
+1. **The native live API can stream text.** These host tests bypass the
+   Android capture and dispatch code, so they cannot establish Android
+   pipeline correctness. See the [subsequent integration findings](VOICE_INPUT.md).
+2. **A language mismatch can produce an empty result.** Pinning to a language
+   the audio is not in reproduces the symptom: `eou` fires, `partial` stays
+   empty, no `commit`. This is not proof of the cause of every empty result,
+   including the Android-specific failure.
 3. **It takes roughly a second of speech before anything comes out.** Under
    ~1 s the engine is silent, whatever the app does.
 
@@ -71,11 +70,9 @@ anything.
 * pushes a **400 ms silence tail** before `finish`, so a session stopped
   mid-sentence still commits its last words;
 * falls back to the **longest partial** seen if no `commit` ever arrived;
-* reports **chunk count and the percentage of voiced chunks**, so an empty
-  result says which of the three causes it was:
-  * `…the microphone carried almost no audio` → mic problem,
-  * `…that was under two seconds. Speak a full sentence.` → too short,
-  * otherwise → language or content mismatch.
+* logs **chunk count, voiced chunk count, dropped chunks, source and language
+  list**, so an empty result can be investigated rather than attributed to an
+  unverified cause.
 
 ## Reproducing
 

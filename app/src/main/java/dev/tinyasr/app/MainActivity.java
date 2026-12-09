@@ -36,7 +36,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends Activity {
 
@@ -45,6 +44,7 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK = 1001;
     private static final int REQ_MIC = 1002;
     private static final int REQ_MIC_LIVE = 1005;
+    private static final int REQ_MIC_IME = 1006;
     private static final int REQ_IMPORT = 1003;
     private static final int REQ_SAVE = 1004;
 
@@ -55,7 +55,6 @@ public class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final WavRecorder recorder = new WavRecorder();
-    private final MicCapture mic = new MicCapture();
     private final List<File> packFiles = new ArrayList<>();
 
     private Spinner packView;
@@ -68,6 +67,8 @@ public class MainActivity extends Activity {
     private Button shareView;
     private Button copyView;
     private Button sttView;
+    private Button allowedView;
+    private Button voiceImeView;
     private Button removeView;
     private Button logView;
     private Button enableView;
@@ -79,9 +80,8 @@ public class MainActivity extends Activity {
     private TextView hintView;
 
     private volatile boolean live;
-    private volatile long liveSession;
-    private final StringBuilder liveCommitted = new StringBuilder();
-    private final AtomicInteger liveQueued = new AtomicInteger();
+    private LiveRecognition liveRecognition;
+    private boolean liveStopping;
 
     private Prefs prefs;
 
@@ -102,6 +102,8 @@ public class MainActivity extends Activity {
         shareView = findViewById(R.id.shareBtn);
         copyView = findViewById(R.id.copy);
         sttView = findViewById(R.id.sttBtn);
+        allowedView = findViewById(R.id.allowedBtn);
+        voiceImeView = findViewById(R.id.voiceImeBtn);
         removeView = findViewById(R.id.removeBtn);
         logView = findViewById(R.id.logBtn);
         enableView = findViewById(R.id.enableBtn);
@@ -141,13 +143,25 @@ public class MainActivity extends Activity {
         removeView.setOnClickListener(v -> confirmRemoveModels());
         enableView.setOnClickListener(v -> enableModels());
         sttView.setOnClickListener(v -> openSttSettings());
+        allowedView.setOnClickListener(v -> chooseAllowedLanguages());
+        voiceImeView.setOnClickListener(v -> openVoiceImeSettings());
 
         packView.setOnItemSelectedListener(new SimpleItemSelected() {
             @Override
             public void onItemSelected(int position) {
                 if (position >= 0 && position < packFiles.size()) {
-                    showLanguagesFor(packFiles.get(position));
+                    File pack = packFiles.get(position);
+                    prefs.setSystemPack(pack);
+                    showLanguagesFor(pack);
                 }
+            }
+        });
+
+        langView.setOnItemSelectedListener(new SimpleItemSelected() {
+            @Override
+            public void onItemSelected(int position) {
+                File pack = selectedPack();
+                if (pack != null) prefs.setChoice(pack, selectedLang());
             }
         });
 
@@ -191,8 +205,10 @@ public class MainActivity extends Activity {
         for (File f : packs) {
             labels.add(f.getName() + "  (" + String.format(Locale.US, "%.1f MB", f.length() / 1048576.0) + ")");
         }
+        File previous = prefs.systemPack(packs);
         packView.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, labels));
+        if (previous != null) packView.setSelection(packs.indexOf(previous));
 
         if (packs.isEmpty()) {
             langView.setAdapter(new ArrayAdapter<>(this,
@@ -248,6 +264,13 @@ public class MainActivity extends Activity {
         if (codes.isEmpty()) {
             codes.add("en");
         }
+        String allowed = prefs.allowedFor(pack);
+        if (allowed != null) {
+            List<String> enabled = LanguagePolicy.codes(allowed);
+            // The allowlist was obtained from the model itself, not its filename.
+            codes.clear();
+            codes.addAll(enabled);
+        }
         codes.add(0, AUTO);
         langView.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, codes));
@@ -255,7 +278,8 @@ public class MainActivity extends Activity {
         String cachedLang = prefs.choiceFor(pack);
         if (cachedLang != null) {
             for (int i = 0; i < codes.size(); i++) {
-                if (codes.get(i).equalsIgnoreCase(cachedLang)) {
+                if (codes.get(i).equalsIgnoreCase(cachedLang)
+                        || (i == 0 && AUTO_CODE.equals(cachedLang))) {
                     langView.setSelection(i);
                     return;
                 }
@@ -264,6 +288,56 @@ public class MainActivity extends Activity {
         if (codes.size() > 1) {
             langView.setSelection(1);
         }
+    }
+
+    /** Read actual language codes from the native model before showing checkboxes. */
+    private void chooseAllowedLanguages() {
+        File pack = selectedPack();
+        if (pack == null || prefs.safeMode() || !ModelStore.hasVad(this)) return;
+        setBusy(true, getString(R.string.loading_pack, pack.getName()));
+        Engine.get().submit(pack.getAbsolutePath(), h -> {
+            String[] actual = h.langs().clone();
+            prefs.setLangs(pack, LanguagePolicy.csv(LanguagePolicy.allowed(actual, null)));
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                setBusy(false, null);
+                List<String> choices = LanguagePolicy.allowed(actual, null);
+                String saved = prefs.allowedFor(pack);
+                List<String> enabled = saved == null ? choices : LanguagePolicy.codes(saved);
+                boolean[] checked = new boolean[choices.size()];
+                CharSequence[] labels = new CharSequence[choices.size()];
+                for (int i = 0; i < choices.size(); i++) {
+                    String code = choices.get(i);
+                    checked[i] = enabled.contains(code);
+                    String name = Locale.forLanguageTag(code.replace('_', '-')).getDisplayLanguage();
+                    labels[i] = name + " (" + code + ")";
+                }
+                AlertDialog dialog = new AlertDialog.Builder(this)
+                        .setTitle(R.string.allowed_languages)
+                        .setMultiChoiceItems(labels, checked, (d, index, value) -> checked[index] = value)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(android.R.string.ok, null).create();
+                dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(v -> {
+                            List<String> selected = new ArrayList<>();
+                            for (int i = 0; i < checked.length; i++) {
+                                if (checked[i]) selected.add(choices.get(i));
+                            }
+                            if (selected.isEmpty()) {
+                                toast(R.string.select_language);
+                                return;
+                            }
+                            prefs.setAllowed(pack, LanguagePolicy.csv(selected));
+                            prefs.setChoice(pack, selected.size() == 1 ? selected.get(0) : AUTO_CODE);
+                            prefs.setSystemPack(pack);
+                            showLanguagesFor(pack);
+                            dialog.dismiss();
+                        }));
+                dialog.show();
+            });
+        }, error -> {
+            if (error != null) ui.post(() -> fail(error));
+        });
     }
 
     private void confirmRemoveModels() {
@@ -343,6 +417,11 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         boolean granted = grantResults.length > 0
                 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (requestCode == REQ_MIC_IME) {
+            if (granted) openVoiceImeSettings();
+            else fail(getString(R.string.mic_denied));
+            return;
+        }
         if (requestCode == REQ_MIC_LIVE) {
             if (granted) {
                 startLive();
@@ -380,153 +459,48 @@ public class MainActivity extends Activity {
             fail(getString(prefs.safeMode() ? R.string.err_safe_mode : R.string.err_no_pack));
             return;
         }
+        if (live) return;
         outView.setText("");
         partialView.setText("");
-        liveCommitted.setLength(0);
         live = true;
+        liveStopping = false;
         setBusy(true, getString(R.string.live_starting));
         final String wanted = selectedLang();
-
-        Engine.get().submit(pack.getAbsolutePath(), h -> {
-            final String langs = recognizeLangs(wanted, h.langs());
-            persistLang(pack, wanted, h.langs());
-            TinyAsr.nativePinFast();
-            liveSession = TinyAsr.nativeSessionNew(h.models(), langs,
-                    AUTO_CODE.equals(wanted) ? null : wanted, 0);
-            if (liveSession == 0) {
-                live = false;
-                liveSession = 0;
-                throw new IllegalStateException(getString(R.string.err_session));
-            }
-            ui.post(() -> {
-                if (!live) {
-                    return;
-                }
-                statusView.setText(getString(R.string.live_running,
-                        AUTO_CODE.equals(wanted) ? getString(R.string.live_detecting) : wanted));
-                updateLiveText();
-                try {
-                    mic.start(this::onLiveChunk);
-                } catch (Throwable t) {
-                    Log.e(TAG, "mic failed", t);
-                    fail(messageOf(t));
-                    stopLive();
-                }
-                updateButtons();
-            });
-        }, error -> {
-            if (!live) {
-                return;
-            }
-            if (error != null) {
-                live = false;
-                liveSession = 0;
-                ui.post(() -> {
-                    fail(error);
-                    updateButtons();
+        prefs.setChoice(pack, wanted);
+        prefs.setSystemPack(pack);
+        liveRecognition = new LiveRecognition(this, pack, wanted, null, 0, 0,
+                new LiveRecognition.Listener() {
+                    @Override public void ready(String langs) {
+                        if (!isDestroyed() && !liveStopping)
+                            statusView.setText(getString(R.string.live_running, langs));
+                    }
+                    @Override public void text(String committed, String partial) {
+                        if (isDestroyed()) return;
+                        outView.setText(committed);
+                        partialView.setText(partial);
+                    }
+                    @Override public void done(String text, String error, String diagnostic) {
+                        live = false;
+                        liveStopping = false;
+                        liveRecognition = null;
+                        if (isDestroyed()) return;
+                        if (error != null) {
+                            fail(error);
+                            return;
+                        }
+                        onResult(text, getString(R.string.meta_live));
+                        if (text.isEmpty() && !diagnostic.isEmpty())
+                            statusView.setText(getString(R.string.live_no_text, diagnostic));
+                    }
                 });
-            }
-        });
-        updateButtons();
-    }
-
-    /** Called on the mic thread; the engine calls are queued and may drop. */
-    private void onLiveChunk(byte[] pcm, int length, float level) {
-        final long session = liveSession;
-        if (!live || session == 0) {
-            return;
-        }
-        // Drop the chunk instead of queueing without bound: if the recognizer
-        // falls behind real time, old audio is worth less than staying live.
-        if (liveQueued.get() > 8) {
-            return;
-        }
-        liveQueued.incrementAndGet();
-        final float[] f = Engine.pcm16ToFloat(pcm, length);
-        Engine.get().submit(null, h -> {
-            if (!live || liveSession != session) {
-                return;
-            }
-            try {
-                String json = TinyAsr.nativeSessionPush(session, f, f.length);
-                if (json != null && json.length() > 2) {
-                    handleEvents(json);
-                }
-            } finally {
-                liveQueued.decrementAndGet();
-            }
-        }, null);
+        liveRecognition.start();
     }
 
     private void stopLive() {
-        final long session = liveSession;
-        live = false;
-        mic.stop();
-        if (session != 0) {
-            Engine.get().submit(null, h -> {
-                String json = TinyAsr.nativeSessionFinish(session);
-                if (json != null && json.length() > 2) {
-                    handleEvents(json);
-                }
-                TinyAsr.nativeSessionFree(session);
-            }, error -> {
-                liveSession = 0;
-                ui.post(() -> {
-                    partialView.setText("");
-                    onResult(liveCommitted.toString().trim(), getString(R.string.meta_live));
-                });
-            });
-        } else {
-            partialView.setText("");
-            onResult(liveCommitted.toString().trim(), getString(R.string.meta_live));
-        }
-        updateButtons();
-    }
-
-    /** Applies one JSON event array. Called on the engine thread. */
-    private void handleEvents(String json) {
-        try {
-            final String[] partial = {null};
-            final boolean[] changed = {false};
-            Transcript.dispatch(json, new Transcript.Sink() {
-                @Override
-                public void commit(String text) {
-                    if (liveCommitted.length() > 0) {
-                        liveCommitted.append(' ');
-                    }
-                    liveCommitted.append(text);
-                    changed[0] = true;
-                }
-
-                @Override
-                public void partial(String text) {
-                    partial[0] = text;
-                }
-
-                @Override
-                public void language(String lang) {
-                }
-            });
-            final String committed = liveCommitted.toString();
-            final String tail = partial[0];
-            if (changed[0] || tail != null) {
-                ui.post(() -> {
-                    // Painted even after Stop: the last commits and finish
-                    // arrive while the session is winding down.
-                    outView.setText(committed.isEmpty() ? getString(R.string.empty_state) : committed);
-                    partialView.setText(tail == null ? "" : tail);
-                });
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "bad events: " + json, e);
-        }
-    }
-
-    private void updateLiveText() {
-        outView.setText(liveCommitted.length() == 0
-                ? getString(R.string.empty_state) : liveCommitted.toString());
-        if (liveCommitted.length() == 0) {
-            statusView.setText(R.string.live_silent);
+        if (liveRecognition != null && !liveStopping) {
+            liveStopping = true;
+            liveRecognition.stop();
+            updateButtons();
         }
     }
 
@@ -546,27 +520,6 @@ public class MainActivity extends Activity {
         return AUTO.equals(s) ? AUTO_CODE : s;
     }
 
-    /**
-     * Which language(s) to hand the engine. A fixed code pins the pack to that
-     * language (one pass, the words asked for); "auto" passes every language,
-     * so the engine runs a pass in each and keeps the surest — much slower, and
-     * for short or unclear audio it readily settles on "en".
-     */
-    private String recognizeLangs(String wanted, String[] langs) {
-        if (AUTO_CODE.equals(wanted)) {
-            List<String> all = new ArrayList<>();
-            if (langs != null) {
-                for (String c : langs) {
-                    if (c != null && !c.isEmpty()) {
-                        all.add(c);
-                    }
-                }
-            }
-            return all.isEmpty() ? AUTO_CODE : TextUtils.join(",", all);
-        }
-        return wanted;
-    }
-
     private void transcribe(File audio) {
         if (prefs.safeMode()) {
             fail(getString(R.string.err_safe_mode));
@@ -580,7 +533,7 @@ public class MainActivity extends Activity {
         final String wanted = selectedLang();
         setBusy(true, getString(R.string.loading_pack, pack.getName()));
         Engine.get().submit(pack.getAbsolutePath(), h -> {
-            final String langs = recognizeLangs(wanted, h.langs());
+            final String langs = LanguagePolicy.resolve(h.langs(), prefs.allowedFor(pack), wanted);
             persistLang(pack, wanted, h.langs());
             ui.post(() -> setBusy(true, getString(R.string.transcribing)));
             markInflight("transcribe " + audio.getName());
@@ -604,6 +557,7 @@ public class MainActivity extends Activity {
 
     private void persistLang(File pack, String wanted, String[] langs) {
         prefs.setChoice(pack, wanted);
+        prefs.setSystemPack(pack);
         if (langs != null) {
             prefs.setLangs(pack, TextUtils.join(",", langs));
         }
@@ -635,6 +589,10 @@ public class MainActivity extends Activity {
             uri = intent.getData();
         }
         if (uri == null) {
+            return;
+        }
+        if (live || progress.getVisibility() == View.VISIBLE || recorder.isRecording()) {
+            Toast.makeText(this, R.string.finish_current, Toast.LENGTH_LONG).show();
             return;
         }
         final Uri target = uri;
@@ -789,6 +747,20 @@ public class MainActivity extends Activity {
         toast(R.string.log_copied);
     }
 
+    /** Enable the auxiliary voice keyboard; no assistant role is needed. */
+    private void openVoiceImeSettings() {
+        if (!hasMic(this)) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_MIC_IME);
+            return;
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+            toast(R.string.voice_setup_hint);
+        } catch (ActivityNotFoundException e) {
+            fail(getString(R.string.voice_setup_hint));
+        }
+    }
+
     /** Opens the system speech-recognition picker, where this app can be chosen. */
     private void openSttSettings() {
         Intent intent = new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS);
@@ -824,6 +796,8 @@ public class MainActivity extends Activity {
         check(missing, shareView, "shareBtn");
         check(missing, copyView, "copy");
         check(missing, sttView, "sttBtn");
+        check(missing, allowedView, "allowedBtn");
+        check(missing, voiceImeView, "voiceImeBtn");
         check(missing, removeView, "removeBtn");
         check(missing, logView, "logBtn");
         check(missing, enableView, "enableBtn");
@@ -887,6 +861,10 @@ public class MainActivity extends Activity {
         removeView.setEnabled(!isBusy);
         logView.setEnabled(!isBusy);
         sttView.setEnabled(!isBusy);
+        voiceImeView.setEnabled(!isBusy);
+        packView.setEnabled(!isBusy);
+        langView.setEnabled(!isBusy);
+        allowedView.setEnabled(!isBusy && !packFiles.isEmpty() && !prefs.safeMode());
         if (status != null) {
             statusView.setText(status);
         }
@@ -895,11 +873,13 @@ public class MainActivity extends Activity {
 
     private void updateButtons() {
         boolean canStart = !prefs.safeMode() && !packFiles.isEmpty()
-                && ModelStore.hasVad(this) && !recorder.isRecording() && !live;
+                && ModelStore.hasVad(this) && !recorder.isRecording() && !live
+                && progress.getVisibility() != View.VISIBLE;
+        allowedView.setEnabled(canStart);
         pickView.setEnabled(canStart && progress.getVisibility() != View.VISIBLE);
         recView.setEnabled(canStart || recorder.isRecording());
         recView.setText(recorder.isRecording() ? R.string.stop_recording : R.string.record);
-        liveView.setEnabled(live || canStart);
+        liveView.setEnabled((live && !liveStopping) || canStart);
         liveView.setText(live ? R.string.stop_live : R.string.live);
         enableView.setVisibility(prefs.safeMode() ? View.VISIBLE : View.GONE);
     }
@@ -927,9 +907,7 @@ public class MainActivity extends Activity {
         if (recorder.isRecording()) {
             recorder.stop();
         }
-        if (live) {
-            stopLive();
-        }
+        if (liveRecognition != null) liveRecognition.cancel();
         Engine.get().unload(null);
         io.shutdownNow();
     }

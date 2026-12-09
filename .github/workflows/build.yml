@@ -31,8 +31,10 @@ jobs:
           rustup target add aarch64-linux-android
           scripts/build-engine.sh
 
-      - name: Check layouts
-        run: scripts/check-layout.sh
+      - name: Check language policy and layouts
+        run: |
+          scripts/check-language-policy.sh
+          scripts/check-layout.sh
 
       - name: Assemble debug APKs
         run: gradle assembleCoreDebug assembleFullDebug --no-daemon

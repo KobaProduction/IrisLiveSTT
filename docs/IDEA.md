@@ -13,7 +13,7 @@ four things people actually want from on-device speech:
 1. **transcribe a file** (a meeting recording, a voice note someone sent you),
 2. **record and transcribe** (a memo),
 3. **live captions** while you talk,
-4. **be the phone's dictation engine**, so every keyboard and app can use it.
+4. **be the phone's dictation engine**, through Android speech recognition and an auxiliary voice IME.
 
 That is this app. No account, no network permission, no audio leaving the device.
 
@@ -57,7 +57,7 @@ Two design choices carry most of the weight:
   sessions and its files to come from the same thread. The app serialises
   everything through `Engine`, and the UI only ever posts jobs and receives
   callbacks. Live audio is read on a mic thread and handed over in 100 ms chunks,
-  with a bounded queue so a slow pass drops audio instead of falling behind.
+  with a bounded queue so a slow pass cannot grow memory indefinitely; dropped chunks are logged.
 
 * **One resident pack.** A pack costs ~30–40 MB of weights; two at once is an
   OOM risk on mid-range phones. Handles are freed before the next load, and a
@@ -75,7 +75,8 @@ auto-detect as an explicit choice.
 
 * Only `arm64-v8a`. The engine is built for that ABI.
 * The EOU head, LID (`tinylid.bin`) and multi-language auto-detect are engine
-  features the app uses lightly: auto-detect is opt-in and the phone-wide
-  `RecognitionService` pins the first pack's language.
+  features the app uses lightly: auto-detect is opt-in. The selected pack, allowed-language list and mode
+  are shared by all entry points; the `RecognitionService` also honors a
+  caller-requested language if enabled.
 * Packs are Telegram documents. They are redistributed here for convenience;
   check your own obligations before doing the same.

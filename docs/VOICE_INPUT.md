@@ -1,0 +1,80 @@
+# Voice input and live integration verification
+
+## Fixed Android integration defects
+
+- The previous activity submitted both live audio pushes and finalization
+  through `Engine.submit(null, ...)`. `Engine.ensure` needs a model path and
+  calls `packPath.equals(loadedPath)` with a resident model, so these jobs
+  failed before processing audio. The error was silently discarded for pushes.
+- The previous RecognitionService created the native session on its worker but
+  called native push directly on the microphone thread. It also chose the
+  alphabetically first pack regardless of the activity selection.
+- The replacement `LiveRecognition` holds the entire session on the
+  shared engine thread. PCM is copied into a bounded queue, Stop drains queued
+  chunks, pushes 400 ms of silence, finishes and frees the session. A second
+  live client is rejected while another is active. Capture failures and queue
+  overflow are logged.
+- The allowlist is based on actual native model metadata, persists per model
+  filename, and is checked against the loaded model before every recognition
+  path. An empty/stale allowlist is rejected rather than being passed as
+  native "all languages". RecognitionService honors the caller's language only
+  if enabled; otherwise it uses the configured mode or enabled subset.
+- The auxiliary voice IME displays provisional text in its own panel, inserts
+  only the final transcript and switches back. Cancellation/focus changes
+  do not insert text. Password and non-text fields are excluded. API 31+
+  RecognitionService capture uses the calling app's permission attribution.
+
+## Host regression checks
+
+Run `scripts/check-language-policy.sh` (17 checks) and
+`scripts/check-layout.sh`. All Java sources were also compiled with the
+official Android API 34 SDK and the resources/manifest linked using AAPT2.
+This verifies Java/API and resource linkage, not device runtime behavior.
+
+## Native speech verification
+
+The vendored Rust engine was built for x86_64-unknown-linux-gnu with
+`--release --features c-api` and tested using `docs/tools/livetest.c` with
+100 ms PCM chunks, in addition to the upstream tests documented in
+[LIVE_VERIFICATION.md](LIVE_VERIFICATION.md).
+
+Audio fixtures, downloaded only for local testing (not redistributed):
+
+- Russian, 7.08 s: https://huggingface.co/spaces/k2-fsa/automatic-speech-recognition/resolve/main/test_wavs/russian/test.wav
+- English, 7.90 s: https://raw.githubusercontent.com/k2-fsa/sherpa/0643dfb4e1e9851bccf766bfd23d335283c6b6f4/docs/source/_static/onnx/riscv64/a-test.wav
+
+Models: `en-ru-uk.tzf.gz` and `silero_vad.onnx.gz` from the exact
+`e034289132667fa8e87dd8d474a4dc59d447b2dc` engine revision, and the
+`en.tzf` asset of ampl0/tinyasr v2.1 (TZF2, SHA-256 matches
+[MODELS.md](MODELS.md)).
+
+All runs used `langs=en,ru`:
+
+| Model | Input | Start language | Native result | Final language |
+|---|---|---|---|---|
+| Pinned upstream TZF3 | Russian | ru | text produced | ru |
+| Pinned upstream TZF3 | English | en | text produced | en |
+| Pinned upstream TZF3 | Russian | default (en) | text produced | ru |
+| Pinned upstream TZF3 | English | default (en) | text produced | en |
+| v2.1 Telegram TZF2 | Russian | default (en) | text produced | ru |
+| v2.1 Telegram TZF2 | English | default (en) | text produced | ru (misclassified) |
+
+This establishes that Russian streaming works on these audio fixtures and
+that excluding Ukrainian does not disable Russian or English. It does not
+establish recognition accuracy or live microphone reliability on a phone.
+The older model's auto-detect can choose the wrong enabled language; the newer
+pinned TZF3 model is preferable for testing automatic bilingual dictation.
+
+## Device acceptance checklist (not yet run)
+
+- Install a build on ARM64 Android, grant microphone access, select
+  `en-ru-uk.tzf` (or `en.tzf`) and deselect Ukrainian.
+- Select Auto, speak a Russian sentence for several seconds, Stop, confirm
+  partial and final text. Repeat in English. Inspect Copy log: `langs=en,ru`.
+- Repeat with Russian and English pinned separately. Stop immediately after
+  starting, repeat start/stop, and switch apps while recording.
+- Enable the auxiliary voice keyboard; invoke it from HeliBoard or the system
+  IME switcher. Check insertion, return, cancellation, focus change, and
+  password fields. Check RecognitionService with a standard API client.
+- On a custom ROM, confirm microphone source and chunk counters in Copy log;
+  if it is still empty, collect the model, Android/ROM version and log.

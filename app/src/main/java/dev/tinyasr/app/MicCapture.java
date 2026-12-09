@@ -1,6 +1,8 @@
 package dev.tinyasr.app;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
+import android.os.Build;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
@@ -24,47 +26,84 @@ public final class MicCapture {
     private AudioRecord record;
     private Thread thread;
     private volatile boolean running;
+    private volatile String failure;
+    private int source;
 
-    /** Throws IllegalStateException when the microphone is unavailable. */
+    /** Try the normal recognition source, then MIC if the ROM rejects it. */
     @SuppressLint("MissingPermission")
-    public void start(final Sink sink) {
-        if (running) {
-            return;
-        }
+    public void start(Context context, final Sink sink) {
+        if (running) return;
+        failure = null;
         int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
-        if (min <= 0) {
-            min = 16384;
-        }
-        record = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                Math.max(min, RATE * 2 * 2)); // 2 s of room
-        if (record.getState() != AudioRecord.STATE_INITIALIZED) {            record.release();
-            record = null;
-            throw new IllegalStateException("microphone unavailable");
-        }
-        running = true;
-        record.startRecording();
-        thread = new Thread(() -> {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
-            byte[] buf = new byte[Engine.CHUNK_SAMPLES * 2];
-            while (running) {
-                int n = record.read(buf, 0, buf.length);
-                if (n <= 0) {
-                    continue;
+        int size = Math.max(min, RATE * 2 * 2);
+        RuntimeException last = null;
+        for (int candidate : new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.MIC}) {
+            AudioRecord attempt = null;
+            try {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    attempt = new AudioRecord.Builder().setContext(context)
+                            .setAudioSource(candidate)
+                            .setAudioFormat(new AudioFormat.Builder()
+                                    .setSampleRate(RATE)
+                                    .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                            .setBufferSizeInBytes(size).build();
+                } else {
+                    attempt = new AudioRecord(candidate, RATE, AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT, size);
                 }
-                sink.onChunk(buf, n, level(buf, n));
+                if (attempt.getState() != AudioRecord.STATE_INITIALIZED)
+                    throw new IllegalStateException("microphone unavailable");
+                attempt.startRecording();
+                if (attempt.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
+                    throw new IllegalStateException("microphone did not start");
+                record = attempt;
+                source = candidate;
+                break;
+            } catch (RuntimeException e) {
+                last = e;
+                if (attempt != null) attempt.release();
+                if (e instanceof SecurityException) throw e;
+            }
+        }
+        if (record == null) throw new IllegalStateException("microphone unavailable", last);
+        final AudioRecord capture = record;
+        running = true;
+        thread = new Thread(() -> {
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+                byte[] buf = new byte[Engine.CHUNK_SAMPLES * 2];
+                while (running) {
+                    int n = capture.read(buf, 0, buf.length);
+                    if (n < 0 && running) throw new IllegalStateException("AudioRecord.read: " + n);
+                    if (n > 0 && running) sink.onChunk(buf, n, level(buf, n));
+                    if (n == 0 && running) Thread.sleep(10);
+                }
+            } catch (Exception e) {
+                if (running) failure = e.toString();
+            } finally {
+                running = false;
             }
         }, "tinyasr-mic");
         thread.start();
     }
 
-    public boolean isRunning() {
-        return running;
-    }
+    public String failure() { return failure; }
+    public int source() { return source; }
+    public boolean isRunning() { return running; }
 
     public void stop() {
         running = false;
+        AudioRecord capture = record;
+        if (capture != null) {
+            try {
+                capture.stop(); // unblock read before joining the capture thread
+            } catch (IllegalStateException ignored) {
+                // already stopped
+            }
+        }
         if (thread != null) {
             try {
                 thread.join(2000);
@@ -73,13 +112,8 @@ public final class MicCapture {
             }
             thread = null;
         }
-        if (record != null) {
-            try {
-                record.stop();
-            } catch (IllegalStateException ignored) {
-                // already stopped
-            }
-            record.release();
+        if (capture != null) {
+            capture.release();
             record = null;
         }
     }

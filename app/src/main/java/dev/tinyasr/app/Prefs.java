@@ -22,6 +22,8 @@ public final class Prefs {
     private static final String KEY_SAFE_MODE = "safe_mode";
     private static final String KEY_LANG_PREFIX = "lang:";
     private static final String KEY_LANGS_PREFIX = "langs:";
+    private static final String KEY_ALLOWED_PREFIX = "allowed:";
+    private static final String KEY_SYSTEM_PACK = "system_pack";
 
     private final SharedPreferences prefs;
 
@@ -94,6 +96,31 @@ public final class Prefs {
     }
 
     // --- per pack ------------------------------------------------------------
+
+    /** Null means all supported languages; an explicit list must never be empty. */
+    public String allowedFor(File pack) {
+        return prefs.getString(KEY_ALLOWED_PREFIX + pack.getName(), null);
+    }
+
+    public void setAllowed(File pack, String csv) {
+        if (LanguagePolicy.codes(csv).isEmpty()) {
+            throw new IllegalArgumentException("Select at least one language");
+        }
+        prefs.edit().putString(KEY_ALLOWED_PREFIX + pack.getName(), csv).apply();
+    }
+
+    public void setSystemPack(File pack) {
+        prefs.edit().putString(KEY_SYSTEM_PACK, pack.getName()).apply();
+    }
+
+    public File systemPack(java.util.List<File> installed) {
+        String name = prefs.getString(KEY_SYSTEM_PACK, null);
+        if (name == null) return installed.isEmpty() ? null : installed.get(0);
+        for (File pack : installed) {
+            if (name.equals(pack.getName())) return pack;
+        }
+        return null;
+    }
 
     public String choiceFor(File pack) {
         return prefs.getString(KEY_LANG_PREFIX + pack.getName(), null);

@@ -39,9 +39,30 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 | 🎙️ **Record** | Capture a note, then transcribe it the same way. |
 | ⚡ **Live captions** | Engines' streaming mode: committed words stay, the not-yet-final tail is shown in the accent colour and replaced as it firms up. |
 | 📤 **Share to tinyasr** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
-| 🗣️ **Phone speech engine** | Registers an `android.speech.RecognitionService`: select it once and every keyboard, search box and app dictates offline through it. |
+| 🗣️ **Phone speech engine** | Registers an `android.speech.RecognitionService` for apps that use Android's speech API. |
+| ⌨️ **Voice keyboard** | Auxiliary voice IME for compatible keyboards and the Android IME switcher; previews live text and inserts the final transcript. |
+| 🌐 **Allowed languages** | Select the languages to recognize within each model pack, including automatic detection among just the checked languages. |
 | 🔒 **Private by construction** | No `INTERNET` permission. Audio and text never leave the device. |
 | 💾 **Portable results** | Copy, save a `.txt`, or share through the system sheet. |
+
+## Set up voice typing
+
+1. Open tinyasr, select the desired model, and tap **Allowed languages**. Select
+   at least one language (for example English + Russian, without Ukrainian).
+2. Keep **auto (detect)** selected to recognize among the checked languages, or
+   select one of them to pin it. The selected model and language settings also
+   apply to voice input.
+3. Tap **Enable voice keyboard**, grant microphone access, and enable
+   **tinyasr voice input** in Android's input-method settings.
+4. Switch to it using your keyboard's microphone button if it supports an
+   auxiliary voice IME, or use Android's input-method switcher. Speak, then
+   tap **Stop live** to insert the final text and return to the previous IME.
+   Cancel returns without inserting text.
+
+This is not a digital assistant. Some keyboards (including Gboard) use a
+private voice-input implementation rather than the standard voice IME shortcut;
+use the system switcher in that case. The microphone is not started in password
+or non-text input fields. See [voice-input verification](docs/VOICE_INPUT.md).
 
 ## Screenshots
 
@@ -78,8 +99,9 @@ share → content:// ───────────────────�
 ```
 
 * **One engine thread.** Every native call for a models handle runs there; the UI
-  posts jobs and receives callbacks. Live audio is captured on a separate thread
-  and handed over in 100 ms chunks with a bounded queue.
+  posts jobs and receives callbacks. All three live entry points share one
+  recognition controller. A separate capture thread copies PCM into a bounded
+  queue; the owning thread opens, feeds, finishes and frees the session.
 * **One resident pack** (~30–40 MB), freed before the next load.
 * **Big-core pinning** and the engine's own worker threads, as its header
   recommends (~1.5×).
