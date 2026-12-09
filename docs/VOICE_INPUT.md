@@ -76,7 +76,17 @@
   Pause/Resume never closes the keyboard. The generic RecognitionService and
   the activity's Live button retain their independent Stop behavior.
 - Russian and English application strings follow Android system language.
-- The voice panel places the level meter **above** all controls; Clear is on
+- The main activity groups long action labels into two-column rows, never
+  three cramped columns. Transcript actions include Clear, which clears the
+  activity's visible and saved text and resets live recognition without
+  interrupting the microphone. The main action backgrounds are uniform,
+  compact and rounded; long labels use one line with safe truncation.
+- The voice panel places the level meter **above** all controls. The 40dp
+  meter reserves its layout slot even when disabled so controls never jump.
+  The settings panel wraps its contents (with a scrollable maximum height)
+  instead of leaving a fixed-height empty strip. It collapses when a new
+  editor receives focus, when its cursor moves out of the panel, or when the
+  user taps a main IME action. Clear is on
   the left, Pause/Resume in the middle, and Close (×) and Settings (sliders)
   on the right. Every control uses the same fixed 48dp footprint, including
   vector icons rather than system-font symbols. The action row is last in the
@@ -111,7 +121,8 @@ Run `scripts/check-language-policy.sh` (30 checks),
 `scripts/check-incremental-dictation.sh` (long-text, pause/resume and rollover scenarios),
 `scripts/check-live-timing.sh` (duration and session rollover boundaries),
 `scripts/check-update-rules.sh` (GitHub release metadata policy),
-`scripts/check-voice-panel-ui.sh` (control order, explicit language UI and selection deletion),
+`scripts/check-voice-panel-ui.sh` (control order, focus dismissal, stable meter and selection deletion),
+`scripts/check-main-ui.sh` (two-column main actions and safe transcript clear),
 `scripts/check-voice-pause.sh` (simulated microphone pause/resume, muted capture,
 queued text, stop and native cleanup),
 `scripts/check-audio-sharing.sh` (Android audio capture policy hooks),

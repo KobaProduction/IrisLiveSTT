@@ -12,7 +12,16 @@ assert source.index('panel.addView(errorView);') < source.index('panel.addView(r
 assert 'setGravity(Gravity.CENTER)' in source
 assert 'new LinearLayout.LayoutParams(0, dp(48), weight)' in source, 'All actions must use one 48dp height'
 assert source.count('row.addView(button, actionLayout(weight))')==2, 'Text and icon actions need same geometry'
-assert 'dp(25)' in source and 'dp(48)' in source
+assert 'dp(40)' in source and 'dp(48)' in source
+assert 'View.VISIBLE : View.INVISIBLE' in source, 'Meter must preserve action-row geometry'
+assert 'settingsScroll.requestLayout()' in source
+assert 'LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT' in source
+assert 'collapseVoiceSettings()' in source
+assert 'settingsScroll.setVisibility(View.GONE)' in source
+assert 'onStartInput(EditorInfo attribute, boolean restarting)' in source
+assert 'onFinishInputView(boolean finishingInput)' in source
+assert 'onUpdateSelection(' in source
+assert 'if (moved && settingsScroll != null' in source
 assert 'settings.setText("⚙")' not in source, 'Do not use platform-dependent emoji for settings'
 assert 'ic_voice_tune' in source and 'ic_voice_close' in source
 assert 'ic_voice_delete_selection' in source

@@ -43,7 +43,7 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 | ⌨️ **Voice input** | Auxiliary voice IME and default-capable voice-only keyboard. Live text appears directly in the active editor. |
 | 🌐 **Recognition languages** | One selection per model: Auto (all model languages) or one/more explicit languages; detect only among the selected languages. |
 | 🔒 **Offline by default** | Audio and text stay on device. Internet permission is used only when you explicitly check or download an update from GitHub Releases. |
-| 💾 **Portable results** | Copy, save a `.txt`, or share through the system sheet. |
+| 💾 **Portable results** | Copy, save a `.txt`, share through the system sheet, or clear the transcript without stopping live capture. The main screen uses compact two-column actions so labels stay readable at larger Android font sizes. |
 
 ## Optional GitHub updates
 

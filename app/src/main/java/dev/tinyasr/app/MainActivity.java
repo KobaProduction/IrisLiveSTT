@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private Button saveView;
     private Button shareView;
     private Button copyView;
+    private Button clearResultView;
     private Button sttView;
     private Button languageView;
     private Button voiceImeView;
@@ -105,6 +106,7 @@ public class MainActivity extends Activity {
         saveView = findViewById(R.id.saveBtn);
         shareView = findViewById(R.id.shareBtn);
         copyView = findViewById(R.id.copy);
+        clearResultView = findViewById(R.id.clearResultBtn);
         sttView = findViewById(R.id.sttBtn);
         languageView = findViewById(R.id.languageBtn);
         voiceImeView = findViewById(R.id.voiceImeBtn);
@@ -144,6 +146,7 @@ public class MainActivity extends Activity {
         saveView.setOnClickListener(v -> saveText());
         shareView.setOnClickListener(v -> shareText());
         copyView.setOnClickListener(v -> copyResult());
+        clearResultView.setOnClickListener(v -> clearResult());
         logView.setOnClickListener(v -> copyLog());
         removeView.setOnClickListener(v -> confirmRemoveModels());
         enableView.setOnClickListener(v -> enableModels());
@@ -499,6 +502,7 @@ public class MainActivity extends Activity {
                         if (isDestroyed()) return;
                         outView.setText(committed);
                         partialView.setText(partial);
+                        clearResultView.setEnabled(true);
                     }
                     @Override public void done(String text, String error, String diagnostic) {
                         live = false;
@@ -741,6 +745,22 @@ public class MainActivity extends Activity {
                 ui.post(() -> fail(messageOf(t)));
             }
         });
+    }
+
+    /** Clear this activity's transcript without cancelling live dictation.
+     * Pending recognition callbacks from the old session are rejected by the
+     * generation counter in LiveRecognition. */
+    private void clearResult() {
+        if (liveRecognition != null) liveRecognition.clearTranscript();
+        outView.setText(live ? "" : getString(R.string.empty_state));
+        partialView.setText("");
+        metaView.setText("");
+        prefs.setLastResult("", "");
+        if (!live) statusView.setText(R.string.result_cleared);
+        copyView.setEnabled(false);
+        saveView.setEnabled(false);
+        shareView.setEnabled(false);
+        clearResultView.setEnabled(live && !liveStopping);
     }
 
     private void copyResult() {
@@ -1003,6 +1023,7 @@ public class MainActivity extends Activity {
         check(missing, saveView, "saveBtn");
         check(missing, shareView, "shareBtn");
         check(missing, copyView, "copy");
+        check(missing, clearResultView, "clearResultBtn");
         check(missing, sttView, "sttBtn");
         check(missing, languageView, "languageBtn");
         check(missing, voiceImeView, "voiceImeBtn");
@@ -1067,6 +1088,7 @@ public class MainActivity extends Activity {
         saveView.setEnabled(enabled);
         shareView.setEnabled(enabled);
         copyView.setEnabled(enabled);
+        clearResultView.setEnabled((!isBusy && !hasNoResult()) || (live && !liveStopping));
         removeView.setEnabled(!isBusy);
         logView.setEnabled(!isBusy);
         sttView.setEnabled(!isBusy);

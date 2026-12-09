@@ -78,8 +78,8 @@ public class TinyAsrVoiceInputService extends InputMethodService {
                 dark ? 0xff657288 : 0xff8e9bb0);
         levelView.setContentDescription(getString(R.string.voice_meter));
         LinearLayout.LayoutParams levelParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(25));
-        levelParams.setMargins(dp(24), 0, dp(24), dp(3));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
+        levelParams.setMargins(dp(16), 0, dp(16), dp(2));
         panel.addView(levelView, levelParams);
         showMeterState();
 
@@ -109,14 +109,26 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         settingsSurface.setCornerRadius(dp(15));
         settingsSurface.setStroke(dp(1), dark ? 0xff46556b : 0xffd5deeb);
         settingsPanel.setBackground(settingsSurface);
-        settingsScroll = new ScrollView(this);
+        settingsScroll = new ScrollView(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                // The card wraps its contents; never reserve a fixed-height
+                // empty strip above the action row on large-screen devices.
+                int height = dp(325);
+                int mode = View.MeasureSpec.getMode(heightSpec);
+                if (mode != View.MeasureSpec.UNSPECIFIED) {
+                    height = Math.min(height, View.MeasureSpec.getSize(heightSpec));
+                }
+                super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(
+                        height, View.MeasureSpec.AT_MOST));
+            }
+        };
         settingsScroll.setFillViewport(false);
         settingsScroll.setClipToPadding(false);
         settingsScroll.addView(settingsPanel);
         settingsScroll.setVisibility(View.GONE);
         LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(144));
-        settingsParams.setMargins(dp(5), dp(4), dp(5), dp(7));
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        settingsParams.setMargins(dp(5), dp(2), dp(5), dp(3));
         panel.addView(settingsScroll, settingsParams);
 
         errorView = new TextView(this);
@@ -194,15 +206,25 @@ public class TinyAsrVoiceInputService extends InputMethodService {
 
     private void showMeterState() {
         if (levelView == null) return;
+        // Preserve the meter slot so toggling it never moves Pause/Clear/Close.
         levelView.setVisibility(new Prefs(this).voiceMeterEnabled() && eligible && active != null
-                ? View.VISIBLE : View.GONE);
+                ? View.VISIBLE : View.INVISIBLE);
         levelView.setListening(active != null && !active.isPaused());
     }
 
     private void closeVoice() {
+        collapseVoiceSettings();
         cancelDictation(true);
         if (returnOnStop()) returnToKeyboard();
         else requestHideSelf(0);
+    }
+
+    /** Close expanded settings when the editor regains focus or the user
+     * interacts with any ordinary keyboard action. Does not stop the mic. */
+    private void collapseVoiceSettings() {
+        if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) {
+            settingsScroll.setVisibility(View.GONE);
+        }
     }
 
     /** Preferences change immediately. Auto hides manual choices completely;
@@ -307,10 +329,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         modes.setOnCheckedChangeListener((group, selected) -> {
             boolean automatic = selected == auto.getId();
             manualChoices.setVisibility(automatic ? View.GONE : View.VISIBLE);
-            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)
-                    settingsScroll.getLayoutParams();
-            params.height = dp(automatic ? 194 : 290);
-            settingsScroll.setLayoutParams(params);
+            settingsScroll.requestLayout();
             if (populating[0] || available.isEmpty() || pack == null) return;
             if (automatic) {
                 prefs.setLanguageSelection(pack, LanguagePolicy.AUTO);
@@ -356,6 +375,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     }
 
     private void deleteSelectedText() {
+        collapseVoiceSettings();
         if (!eligible) return;
         InputConnection editor = getCurrentInputConnection();
         if (editor == null) return;
@@ -398,6 +418,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     /** Unlike the old Stop action, Pause never returns to the previous IME.
      * Press again to resume the same dictation in the existing editor. */
     private void togglePause() {
+        collapseVoiceSettings();
         if (active == null) {
             startDictation();
         } else if (active.isPaused()) {
@@ -413,6 +434,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     /** The microphone is deliberately NOT stopped: native recognition is
      * reset at the next engine-thread boundary while the editor is cleared. */
     private void clearField() {
+        collapseVoiceSettings();
         if (!eligible || finishing) return;
         InputConnection editor = getCurrentInputConnection();
         if (editor == null) return;
@@ -439,6 +461,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     /** Preserve live capture across app fields. Android calls onFinishInput
      * and onStartInput during a normal focus handoff, so neither ends the mic. */
     @Override public void onStartInput(EditorInfo attribute, boolean restarting) {
+        collapseVoiceSettings();
         super.onStartInput(attribute, restarting);
         eligible = permitsDictation(attribute);
         if (active != null) {
@@ -468,6 +491,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     }
 
     @Override public void onFinishInputView(boolean finishingInput) {
+        collapseVoiceSettings();
         visible = false;
         if (active != null) handoffDraft(true);
         super.onFinishInputView(finishingInput);
@@ -478,11 +502,13 @@ public class TinyAsrVoiceInputService extends InputMethodService {
     }
 
     @Override public void onFinishInput() {
+        collapseVoiceSettings();
         if (active != null) handoffDraft(true);
         super.onFinishInput();
     }
 
     @Override public void onDestroy() {
+        collapseVoiceSettings();
         visible = false;
         lifecycle.removeCallbacks(cancelWhenHidden);
         cancelDictation(false);
@@ -663,6 +689,11 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         // request to stop voice capture. Keep existing words in place, reset
         // only the short current ASR segment, and write subsequent speech at
         // the cursor's new location.
+        boolean moved = oldSelStart != newSelStart || oldSelEnd != newSelEnd;
+        if (moved && settingsScroll != null
+                && settingsScroll.getVisibility() == View.VISIBLE) {
+            collapseVoiceSettings();
+        }
         if (active != null && sameEditor() && draft.selectionChanged(oldSelStart,
                 oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)) {
             InputConnection editor = getCurrentInputConnection();
