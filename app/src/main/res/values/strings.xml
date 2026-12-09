@@ -8,17 +8,26 @@
     <string name="section_transcribe">Transcribe</string>
     <string name="label_language">Recognition languages</string>
     <string name="language_auto">Auto (all model languages)</string>
+    <string name="language_manual">Manual — select languages</string>
     <string name="select_language">Select Auto or at least one language</string>
     <string name="live_no_text">No live text. Copy log for diagnostics (%1$s).</string>
     <string name="finish_current">Finish the current operation before opening another file</string>
-    <string name="voice_input">tinyasr voice input</string>
+    <string name="voice_input">Koba Speech voice input</string>
     <string name="voice_start">Speak</string>
     <string name="voice_back">Keyboard / Cancel</string>
-    <string name="voice_setup">Enable voice keyboard</string>
-    <string name="voice_setup_hint">Enable tinyasr voice input in the keyboard settings. Use the keyboard microphone button or the system keyboard switcher.</string>
-    <string name="voice_permission">Open tinyasr and enable the voice keyboard to grant microphone permission.</string>
+    <string name="voice_setup">Enable keyboards</string>
+    <string name="voice_setup_hint">Enable Koba Speech voice input or Koba Speech keyboard in Android keyboard settings. Use the system keyboard switcher to choose one.</string>
+    <string name="voice_permission">Open tinyasr and enable keyboards to grant microphone permission.</string>
     <string name="voice_unavailable_editor">Voice input is unavailable in this field.</string>
-    <string name="voice_insert_failed">Could not finish inserting text. The transcript is shown above.</string>
+    <string name="voice_insert_failed">Could not finish inserting text into this editor.</string>
+    <string name="voice_inline_unavailable">Live editing is unavailable in this field. Final text will be inserted when possible.</string>
+    <string name="voice_clear">Clear field</string>
+    <string name="voice_send_idle">Send</string>
+    <string name="voice_send">Stop &amp; send</string>
+    <string name="voice_send_unavailable">This editor does not provide a Send action. Text was kept.</string>
+    <string name="voice_clear_failed">This editor does not support clearing the entire field.</string>
+    <string name="full_keyboard">Koba Speech keyboard</string>
+    <string name="voice_stopping">Finishing recognition…</string>
     <string name="voice_editor_changed">Editor changed. Dictation stopped; existing text was kept.</string>
 
     <!-- actions -->

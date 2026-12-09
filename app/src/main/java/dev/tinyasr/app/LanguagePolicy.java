@@ -87,24 +87,11 @@ final class LanguagePolicy {
         return csv(allowed(supported, mode));
     }
 
-    /** Dialog index zero is Auto; checking it excludes every explicit language. */
-    static void toggle(boolean[] checked, int index, boolean value) {
-        checked[index] = value;
-        if (value && index == 0) {
-            for (int i = 1; i < checked.length; i++) checked[i] = false;
-        } else if (value) {
-            checked[0] = false;
-        }
-    }
-
-    static String fromChecks(List<String> choices, boolean[] checked) {
-        if (checked.length != choices.size() + 1) {
-            throw new IllegalArgumentException("Invalid language selection");
-        }
-        List<String> selected = new ArrayList<>();
-        if (checked[0]) selected.add(AUTO);
-        for (int i = 0; i < choices.size(); i++) {
-            if (checked[i + 1]) selected.add(choices.get(i));
+    /** One mode controls the selection; Auto ignores any stale manual state. */
+    static String selectionForMode(boolean automatic, List<String> selected) {
+        if (automatic) return AUTO;
+        if (selected.contains(AUTO)) {
+            throw new IllegalArgumentException("Manual selection cannot include Auto");
         }
         return normalizeSelection(csv(selected));
     }

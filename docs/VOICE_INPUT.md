@@ -26,14 +26,30 @@
   `InputConnection.setComposingText`; Stop replaces that span using
   `commitText` and returns to the previous keyboard. Explicit cancellation
   clears only the composing draft. If the editor moves its cursor or loses
-  composition, the session stops or falls back to a preview without duplicating
+  composition, the session stops or falls back to final insertion without duplicating
   already-inserted text. Password and non-text fields are excluded. API 31+
   RecognitionService capture uses the calling app's permission attribution.
 
+## Follow-up input controls
+
+- Auto/Manual is a radio selection; the language checklist is disabled and
+  cleared in Auto. A Manual choice must include at least one model language.
+- The auxiliary voice panel has no transcript preview. Stop commits, Cancel
+  removes the composing draft and returns to the previous IME, and Clear
+  cancels the session and requests clearing the entire active text field.
+- Stop & send is enabled only for an editor exposing standard IME_ACTION_SEND.
+  It is dispatched after a successful final commit. A failed send preserves
+  text. There is no accessibility-based or synthetic click fallback.
+- The separately registered Koba Speech keyboard is a basic non-auxiliary
+  text IME with English/Russian, symbols, shift, space, backspace and editor
+  actions. It starts listening only when requested and stays active after Stop.
+  It shares the same recognition controller and language setting. Its Switch /
+  Cancel control returns to another keyboard. It is not device-accepted yet.
+
 ## Host regression checks
 
-Run `scripts/check-language-policy.sh` (29 checks),
-`scripts/check-dictation-draft.sh` (11 simulated editor scenarios), and
+Run `scripts/check-language-policy.sh` (30 checks),
+`scripts/check-dictation-draft.sh` (11 draft scenarios and 9 editor-action checks), and
 `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
 This verifies Java/API and resource linkage, not device runtime behavior.
@@ -86,6 +102,13 @@ pinned TZF3 model is preferable for testing automatic bilingual dictation.
 - Enable the auxiliary voice keyboard; invoke it from HeliBoard or the system
   IME switcher. Check immediate in-field text, revision without duplication,
   final insertion, return, cancellation, focus change, and password fields.
-  Check RecognitionService with a standard API client.
+  Check Stop & send in a field that exposes IME_ACTION_SEND, and verify
+  it stays disabled elsewhere. Check Clear with text both before and after the
+  cursor; verify unsupported editors are not modified. Check RecognitionService
+  with a standard API client.
+- Enable the non-auxiliary Koba Speech keyboard as the default input method.
+  Type English/Russian, numbers and symbols; verify no auto-start of recording
+  on activation, voice insertion, Stop remaining in the keyboard, return to
+  previous IME, and normal text entry in password fields without microphone.
 - On a custom ROM, confirm microphone source and chunk counters in Copy log;
   if it is still empty, collect the model, Android/ROM version and log.

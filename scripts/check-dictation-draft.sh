@@ -5,5 +5,6 @@ classes="$(mktemp -d)"
 trap 'rm -rf "$classes"' EXIT
 javac --release 8 -d "$classes" \
     "$root/app/src/main/java/dev/tinyasr/app/DictationDraft.java" \
+    "$root/app/src/main/java/dev/tinyasr/app/VoiceEditorActions.java" \
     "$root/tests/DictationDraftTest.java"
 java -cp "$classes" dev.tinyasr.app.DictationDraftTest

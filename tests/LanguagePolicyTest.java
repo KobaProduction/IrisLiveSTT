@@ -1,7 +1,7 @@
 package dev.tinyasr.app;
 
 import java.util.Arrays;
-import java.util.List;
+import java.util.Collections;
 
 /** Host-JVM regression tests: no Android runtime or model download needed. */
 public final class LanguagePolicyTest {
@@ -48,20 +48,14 @@ public final class LanguagePolicyTest {
         equal("ru", LanguagePolicy.migrate(null, "ru"));
         rejects(() -> LanguagePolicy.migrate("auto", ""));
 
-        List<String> choices = Arrays.asList(pack);
-        boolean[] checked = {true, false, false, false};
-        equal("auto", LanguagePolicy.fromChecks(choices, checked));
-        LanguagePolicy.toggle(checked, 2, true);
-        equal("ru", LanguagePolicy.fromChecks(choices, checked));
-        LanguagePolicy.toggle(checked, 1, true);
-        equal("en,ru", LanguagePolicy.fromChecks(choices, checked));
-        LanguagePolicy.toggle(checked, 0, true);
-        equal("auto", LanguagePolicy.fromChecks(choices, checked));
-        LanguagePolicy.toggle(checked, 0, false);
-        rejects(() -> LanguagePolicy.fromChecks(choices, checked));
-        LanguagePolicy.toggle(checked, 3, true);
-        equal("uk", LanguagePolicy.fromChecks(choices, checked));
-        rejects(() -> LanguagePolicy.fromChecks(choices, new boolean[]{true, true, false, false}));
+        equal("auto", LanguagePolicy.selectionForMode(true, Collections.emptyList()));
+        equal("auto", LanguagePolicy.selectionForMode(true, Arrays.asList("en", "ru")));
+        equal("ru", LanguagePolicy.selectionForMode(false, Arrays.asList("ru")));
+        equal("en,ru", LanguagePolicy.selectionForMode(false, Arrays.asList("en", "ru")));
+        equal("uk", LanguagePolicy.selectionForMode(false, Arrays.asList("uk")));
+        rejects(() -> LanguagePolicy.selectionForMode(false, Collections.emptyList()));
+        rejects(() -> LanguagePolicy.selectionForMode(false, Arrays.asList("auto")));
+        rejects(() -> LanguagePolicy.selectionForMode(false, Arrays.asList("auto", "ru")));
         System.out.println("LanguagePolicy: " + checks + " regression checks passed");
     }
 }

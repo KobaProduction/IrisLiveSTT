@@ -107,6 +107,49 @@ public final class DictationDraftTest {
         e.supportsCommit = false; expect(!d.commit("final"), "commit rejected");
         text(e, "Before: draft");
 
-        System.out.println("DictationDraft: 11 scenarios passed");
+        // A Stop without Send commits once and never invokes the editor action.
+        e = new Editor(); d = new DictationDraft(e, true);
+        d.update("partial");
+        expect(VoiceEditorActions.finish(d, "final", false, () -> {
+            throw new AssertionError("Stop must not send");
+        }) == VoiceEditorActions.Result.INSERTED, "stop");
+        text(e, "Before: final");
+
+        // Send runs only after the final text has replaced the composing span.
+        e = new Editor(); d = new DictationDraft(e, true);
+        d.update("draft");
+        final Editor sent = e;
+        expect(VoiceEditorActions.finish(d, "final", true, () -> {
+            text(sent, "Before: final");
+            return sent.commits == 1;
+        }) == VoiceEditorActions.Result.SENT, "send after commit");
+
+        // A rejected or empty insertion cannot send existing text.
+        e = new Editor(); d = new DictationDraft(e, true);
+        e.supportsCommit = false;
+        VoiceEditorActions.Operation mustNotRun = () -> {
+            throw new AssertionError("Must not send without a final commit");
+        };
+        expect(VoiceEditorActions.finish(d, "final", true, mustNotRun)
+                == VoiceEditorActions.Result.INSERT_FAILED, "failed commit");
+        expect(VoiceEditorActions.finish(d, "", true, mustNotRun)
+                == VoiceEditorActions.Result.INSERT_FAILED, "empty final");
+        expect(VoiceEditorActions.finish(null, "final", true, mustNotRun)
+                == VoiceEditorActions.Result.INSERT_FAILED, "changed editor");
+
+        // Failed Send preserves the committed text.
+        e = new Editor(); d = new DictationDraft(e, true);
+        expect(VoiceEditorActions.finish(d, "final", true, () -> false)
+                == VoiceEditorActions.Result.SEND_FAILED, "send rejected");
+        text(e, "Before: final");
+
+        // Clear never writes to the editor if selecting all was rejected.
+        expect(!VoiceEditorActions.clear(() -> false, mustNotRun), "clear unsupported");
+        expect(!VoiceEditorActions.clear(() -> true, () -> false), "clear rejected");
+        final boolean[] selected = {false};
+        expect(VoiceEditorActions.clear(() -> { selected[0] = true; return true; },
+                () -> selected[0]), "clear selects first");
+
+        System.out.println("DictationDraft: 11 scenarios; VoiceEditorActions: 9 checks passed");
     }
 }

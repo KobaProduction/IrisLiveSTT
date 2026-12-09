@@ -78,6 +78,20 @@
                 android:resource="@xml/voice_input_method" />
         </service>
 
+        <!-- Standalone text keyboard, distinct from the auxiliary voice IME. -->
+        <service
+            android:name=".TinyAsrKeyboardService"
+            android:exported="true"
+            android:label="@string/full_keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/full_input_method" />
+        </service>
+
         <!-- Serves our own files as content:// for the share sheet. -->
         <provider
             android:name=".FileProvider"

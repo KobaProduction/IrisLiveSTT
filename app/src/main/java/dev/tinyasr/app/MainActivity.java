@@ -257,31 +257,55 @@ public class MainActivity extends Activity {
                     saved = "";
                 }
                 List<String> enabled = LanguagePolicy.codes(saved);
-                boolean[] checked = new boolean[choices.size() + 1];
-                CharSequence[] labels = new CharSequence[checked.length];
-                labels[0] = getString(R.string.language_auto);
-                checked[0] = LanguagePolicy.AUTO.equals(saved);
-                for (int i = 0; i < choices.size(); i++) {
-                    String code = choices.get(i);
-                    checked[i + 1] = !checked[0] && enabled.contains(code);
-                    labels[i + 1] = languageName(code) + " (" + code + ")";
+                android.widget.LinearLayout panel = new android.widget.LinearLayout(this);
+                panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+                int pad = (int) (20 * getResources().getDisplayMetrics().density);
+                panel.setPadding(pad, 0, pad, 0);
+                android.widget.RadioGroup modes = new android.widget.RadioGroup(this);
+                android.widget.RadioButton auto = new android.widget.RadioButton(this);
+                auto.setId(View.generateViewId());
+                auto.setText(R.string.language_auto);
+                android.widget.RadioButton manual = new android.widget.RadioButton(this);
+                manual.setId(View.generateViewId());
+                manual.setText(R.string.language_manual);
+                modes.addView(auto);
+                modes.addView(manual);
+                panel.addView(modes);
+                List<android.widget.CheckBox> boxes = new ArrayList<>();
+                for (String code : choices) {
+                    android.widget.CheckBox box = new android.widget.CheckBox(this);
+                    box.setText(languageName(code) + " (" + code + ")");
+                    box.setChecked(enabled.contains(code));
+                    boxes.add(box);
+                    panel.addView(box);
                 }
+                Runnable updateMode = () -> {
+                    boolean automatic = modes.getCheckedRadioButtonId() == auto.getId();
+                    for (android.widget.CheckBox box : boxes) {
+                        if (automatic) box.setChecked(false);
+                        box.setEnabled(!automatic);
+                    }
+                };
+                modes.setOnCheckedChangeListener((group, id) -> updateMode.run());
+                modes.check(LanguagePolicy.AUTO.equals(saved) ? auto.getId() : manual.getId());
+                updateMode.run();
+                android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                scroll.addView(panel);
                 AlertDialog dialog = new AlertDialog.Builder(this)
                         .setTitle(R.string.label_language)
-                        .setMultiChoiceItems(labels, checked, (d, index, value) -> {
-                            LanguagePolicy.toggle(checked, index, value);
-                            android.widget.ListView list = ((AlertDialog) d).getListView();
-                            for (int i = 0; i < checked.length; i++) {
-                                list.setItemChecked(i, checked[i]);
-                            }
-                        })
+                        .setView(scroll)
                         .setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(android.R.string.ok, null).create();
                 dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                         .setOnClickListener(v -> {
+                            List<String> selected = new ArrayList<>();
+                            for (int i = 0; i < choices.size(); i++) {
+                                if (boxes.get(i).isChecked()) selected.add(choices.get(i));
+                            }
                             String selection;
                             try {
-                                selection = LanguagePolicy.fromChecks(choices, checked);
+                                selection = LanguagePolicy.selectionForMode(
+                                        modes.getCheckedRadioButtonId() == auto.getId(), selected);
                             } catch (IllegalArgumentException e) {
                                 toast(R.string.select_language);
                                 return;

@@ -19,11 +19,13 @@ import java.io.File;
 
 /** Auxiliary Android voice keyboard: live composing text in the original
  * editor, final commit, then return to the previous input method. */
-public final class TinyAsrVoiceInputService extends InputMethodService {
+public class TinyAsrVoiceInputService extends InputMethodService {
     private TextView status;
-    private TextView preview;
     private Button record;
-    private Button back;
+    private Button send;
+    private Button clear;
+    private boolean sendWhenDone;
+    private boolean finishing;
     private LiveRecognition active;
     private boolean eligible;
     private boolean visible;
@@ -43,35 +45,92 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
         status.setText(R.string.voice_input);
         status.setTextColor(foreground);
         panel.addView(status);
-        preview = new TextView(this);
-        preview.setMaxLines(5);
-        preview.setTextIsSelectable(false);
-        preview.setTextColor(foreground);
-        preview.setVisibility(View.GONE);
-        panel.addView(preview);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        record = new Button(this);
-        record.setText(R.string.voice_start);
-        record.setOnClickListener(v -> {
+        record = action(actions, R.string.voice_start, () -> {
             if (active == null) startDictation();
-            else {
-                active.stop();
-                record.setEnabled(false);
-            }
+            else finishDictation(false);
         });
-        actions.addView(record, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        back = new Button(this);
-        back.setText(R.string.voice_back);
-        back.setOnClickListener(v -> {
+        send = action(actions, R.string.voice_send, () -> {
+            if (active != null) finishDictation(true);
+            else if (supportsSend()) sendEditorAction(getCurrentInputConnection());
+        });
+        panel.addView(actions);
+        LinearLayout secondary = new LinearLayout(this);
+        secondary.setOrientation(LinearLayout.HORIZONTAL);
+        action(secondary, R.string.voice_back, () -> {
             cancelDictation(true);
             returnToKeyboard();
         });
-        actions.addView(back, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        panel.addView(actions);
+        clear = action(secondary, R.string.voice_clear, this::clearField);
+        panel.addView(secondary);
+        addKeyboard(panel);
+        updateActions();
         return panel;
+    }
+
+    /** The auxiliary IME starts immediately. The full keyboard starts on Speak. */
+    protected boolean fullKeyboard() { return false; }
+    protected void addKeyboard(LinearLayout panel) {}
+    protected void setTypingEnabled(boolean enabled) {}
+
+    private Button action(LinearLayout row, int label, Runnable run) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setOnClickListener(v -> run.run());
+        row.addView(button, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        return button;
+    }
+
+    private boolean supportsSend() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        return info != null && (info.imeOptions & EditorInfo.IME_MASK_ACTION)
+                == EditorInfo.IME_ACTION_SEND
+                && (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0;
+    }
+
+    private boolean sendEditorAction(InputConnection editor) {
+        if (editor != null && editor == getCurrentInputConnection() && supportsSend()
+                && editor.performEditorAction(EditorInfo.IME_ACTION_SEND)) return true;
+        status.setText(R.string.voice_send_unavailable);
+        return false;
+    }
+
+    private void updateActions() {
+        if (record == null) return;
+        record.setEnabled(eligible && !finishing);
+        send.setText(active == null ? R.string.voice_send_idle : R.string.voice_send);
+        send.setEnabled(eligible && supportsSend() && !finishing);
+        clear.setEnabled(eligible);
+        setTypingEnabled(active == null);
+    }
+
+    private void finishDictation(boolean shouldSend) {
+        if (active == null || finishing) return;
+        finishing = true;
+        sendWhenDone = shouldSend && supportsSend();
+        active.stop();
+        status.setText(R.string.voice_stopping);
+        record.setEnabled(false);
+        send.setEnabled(false);
+    }
+
+    private void clearField() {
+        if (!eligible) return;
+        InputConnection editor = getCurrentInputConnection();
+        cancelDictation(true);
+        // Use the editor's standard Select All operation, not a guessed
+        // surrounding-text length. If unsupported, leave the field alone.
+        if (editor != null && editor == getCurrentInputConnection()
+                && VoiceEditorActions.clear(() -> editor.performContextMenuAction(android.R.id.selectAll),
+                        () -> editor == getCurrentInputConnection() && editor.commitText("", 1))) {
+            status.setText(R.string.voice_input);
+        } else {
+            status.setText(R.string.voice_clear_failed);
+        }
+        updateActions();
     }
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
@@ -86,15 +145,14 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
         super.onStartInputView(info, restarting);
         visible = true;
         eligible = permitsDictation(info);
-        if (preview != null) showPreview("");
         if (!eligible) {
             status.setText(R.string.voice_unavailable_editor);
             record.setEnabled(false);
         } else {
-            record.setEnabled(true);
             status.setText(R.string.voice_input);
-            if (!restarting && active == null) startDictation();
+            if (!fullKeyboard() && !restarting && active == null) startDictation();
         }
+        updateActions();
     }
 
     @Override public void onFinishInputView(boolean finishingInput) {
@@ -152,14 +210,15 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
                 return before == null ? null : before.toString();
             }
         }, inline);
-        showPreview("");
+        sendWhenDone = false;
+        finishing = false;
         status.setText(R.string.live_starting);
         record.setText(R.string.stop_live);
         final LiveRecognition[] holder = new LiveRecognition[1];
         holder[0] = new LiveRecognition(this, pack, wanted, 60_000, 0,
                 new LiveRecognition.Listener() {
                     @Override public void ready(String langs) {
-                        if (active == holder[0] && visible)
+                        if (active == holder[0] && visible && !finishing)
                             status.setText(getString(R.string.live_running, langs));
                     }
                     @Override public void text(String committed, String partial) {
@@ -169,13 +228,16 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
                             cancelDictation(false);
                             return;
                         }
-                        showPreview(draft.update(text) ? "" : text);
+                        if (!draft.update(text) && !finishing) status.setText(R.string.voice_inline_unavailable);
                     }
                     @Override public void done(String text, String error, String diagnostic) {
                         if (active != holder[0] || !visible) return;
+                        boolean shouldSend = sendWhenDone;
+                        sendWhenDone = false;
+                        finishing = false;
                         active = null;
                         record.setText(R.string.voice_start);
-                        record.setEnabled(eligible);
+                        updateActions();
                         if (error != null || text.isEmpty()) {
                             releaseDraft(false);
                             status.setText(error != null ? getString(R.string.error_prefix, error)
@@ -184,29 +246,27 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
                         }
                         // commitText replaces our composing span; it is not an
                         // additional insertion after the live text.
-                        boolean inserted = eligible && sameEditor() && draft.commit(text);
+                        InputConnection editor = draftEditor;
+                        status.setText(R.string.voice_input);
+                        VoiceEditorActions.Result inserted = VoiceEditorActions.finish(
+                                eligible && sameEditor() ? draft : null, text, shouldSend,
+                                () -> sendEditorAction(editor));
                         releaseDraft(false);
-                        if (inserted) {
-                            showPreview("");
-                            returnToKeyboard();
-                        } else {
-                            showPreview(text);
+                        if (inserted == VoiceEditorActions.Result.INSERT_FAILED) {
                             status.setText(R.string.voice_insert_failed);
+                            return;
                         }
+                        if (inserted == VoiceEditorActions.Result.SEND_FAILED) return;
+                        if (!fullKeyboard()) returnToKeyboard();
                     }
                 });
         active = holder[0];
         active.start();
+        updateActions();
     }
 
     private boolean sameEditor() {
         return draft != null && draftEditor != null && getCurrentInputConnection() == draftEditor;
-    }
-
-    private void showPreview(String text) {
-        if (preview == null) return;
-        preview.setText(text);
-        preview.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void releaseDraft(boolean remove) {
@@ -221,10 +281,12 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
     private void cancelDictation(boolean explicit) {
         if (active != null) active.cancel();
         active = null;
+        sendWhenDone = false;
+        finishing = false;
         releaseDraft(explicit);
         if (record != null) {
             record.setText(R.string.voice_start);
-            record.setEnabled(eligible);
+            updateActions();
         }
     }
 
@@ -253,7 +315,7 @@ public final class TinyAsrVoiceInputService extends InputMethodService {
     }
 
     @SuppressWarnings("deprecation")
-    private void returnToKeyboard() {
+    protected void returnToKeyboard() {
         InputMethodManager manager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         boolean switched = false;
         try {
