@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">tinyasr</string>
-    <string name="app_tagline">Offline speech recognition, on device</string>
+    <string name="app_name">Koba Speech</string>
+    <string name="app_tagline">Private offline speech recognition</string>
 
     <!-- sections -->
     <string name="section_models">Models</string>
@@ -17,7 +17,7 @@
     <string name="voice_back">Keyboard / Cancel</string>
     <string name="voice_setup">Enable keyboards</string>
     <string name="voice_setup_hint">Enable Koba Speech voice input or Koba Speech keyboard in Android keyboard settings. Use the system keyboard switcher to choose one.</string>
-    <string name="voice_permission">Open tinyasr and enable keyboards to grant microphone permission.</string>
+    <string name="voice_permission">Open Koba Speech and enable keyboards to grant microphone permission.</string>
     <string name="voice_unavailable_editor">Voice input is unavailable in this field.</string>
     <string name="voice_insert_failed">Could not finish inserting text into this editor.</string>
     <string name="voice_inline_unavailable">Live editing is unavailable in this field. Final text will be inserted when possible.</string>
@@ -95,10 +95,10 @@
         <b>Audio file</b> — pick any file the phone can decode (m4a, mp3, ogg, wav, flac…).\n
         <b>Record</b> — capture a note, then transcribe it in full context.\n
         <b>Live</b> — captions as you speak; final words stay, the rest is replaced as it settles.\n
-        <b>Share audio</b> — send an audio file to tinyasr from any app.\n
-        <b>Phone speech engine</b> — select tinyasr in Settings → System → Languages → Speech, and every app that dictates uses it offline.\n\n
+        <b>Share audio</b> — send an audio file to Koba Speech from any app.\n
+        <b>Phone speech engine</b> — select Koba Speech in Settings → System → Languages → Speech, and every app that dictates uses it offline.\n\n
         Audio and text never leave this device. Models live in the app\'s private folder and survive updates.
     </string>
-    <string name="stt_hint">Choose tinyasr in the list. Being installed is not enough — it has to be selected.</string>
-    <string name="stt_manual">Open Settings → System → Languages → Speech and choose tinyasr</string>
+    <string name="stt_hint">Choose Koba Speech in the list. Being installed is not enough — it has to be selected.</string>
+    <string name="stt_manual">Open Settings → System → Languages → Speech and choose Koba Speech</string>
 </resources>

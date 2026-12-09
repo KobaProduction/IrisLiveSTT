@@ -1,14 +1,14 @@
 <div align="center">
 
-# tinyasr
+# Koba Speech (tinyasr Android fork)
 
 **Offline, on-device speech recognition for Android — no account, no network, nothing uploaded.**
 
 Captions while you speak · transcribe any audio file · be the phone's dictation engine
 
-[![build](https://github.com/ampl0/tinyasr/actions/workflows/build.yml/badge.svg)](https://github.com/ampl0/tinyasr/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/ampl0/tinyasr?label=release&color=2a6fdb)](https://github.com/ampl0/tinyasr/releases/latest)
-[![downloads](https://img.shields.io/github/downloads/ampl0/tinyasr/total?color=2a6fdb)](https://github.com/ampl0/tinyasr/releases)
+[![build](https://github.com/KobaProduction/tinyasr/actions/workflows/build.yml/badge.svg)](https://github.com/KobaProduction/tinyasr/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/KobaProduction/tinyasr?include_prereleases&label=preview&color=2a6fdb)](https://github.com/KobaProduction/tinyasr/releases)
+[![downloads](https://img.shields.io/github/downloads/KobaProduction/tinyasr/total?color=2a6fdb)](https://github.com/ampl0/tinyasr/releases)
 ![platform](https://img.shields.io/badge/platform-Android%2023%2B%20arm64-3ddc84)
 ![engine](https://img.shields.io/badge/engine-tinyasr%20(Zipformer%20RNN--T)-b45)
 ![license](https://img.shields.io/badge/engine%20license-GPL--3.0-blue)
@@ -20,7 +20,7 @@ Captions while you speak · transcribe any audio file · be the phone's dictatio
 
 ## Download
 
-Grab a signed APK from [**Releases**](https://github.com/ampl0/tinyasr/releases/latest):
+Get a signed Koba Speech preview APK from [**KobaProduction Releases**](https://github.com/KobaProduction/tinyasr/releases) (tagged `koba-v*`):
 
 | Build | Size | Models | For |
 |---|---|---|---|
@@ -47,7 +47,7 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 
 ## Set up voice typing
 
-1. Open tinyasr, select the desired model, and tap **Recognition languages**.
+1. Open Koba Speech, select the desired model, and tap **Recognition languages**.
    Choose Auto for all model languages, or Manual to enable the language
    selector (for example English + Russian, without Ukrainian). Auto clears
    and disables that selector. One language pins recognition; several let
@@ -142,7 +142,7 @@ guarded by `scripts/check-layout.sh` and Android Lint (0 errors) in CI —
 ## Getting the models
 
 Every pack Telegram currently serves is attached to
-[**Releases**](https://github.com/ampl0/tinyasr/releases/latest) — `en`, `es`,
+[**Releases**](https://github.com/KobaProduction/tinyasr/releases) — `en`, `es`,
 `fa`, `uz`, `km`, plus `silero_vad.onnx` and `tinylid.bin`. A `core` install
 needs just one `*.tzf` and `silero_vad.onnx`.
 
