@@ -19,6 +19,9 @@ assert 'LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_C
 assert 'collapseVoiceSettings()' in source
 assert 'settingsScroll.setVisibility(View.GONE)' in source
 assert 'onStartInput(EditorInfo attribute, boolean restarting)' in source
+assert 'onViewClicked(boolean focusChanged)' in source
+assert 'super.onViewClicked(focusChanged);' in source
+assert 'collapseVoiceSettings();' in source.split('onViewClicked(boolean focusChanged)',1)[1].split('onUpdateSelection',1)[0]
 assert 'onFinishInputView(boolean finishingInput)' in source
 assert 'onUpdateSelection(' in source
 assert 'if (moved && settingsScroll != null' in source

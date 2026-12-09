@@ -17,6 +17,7 @@ assert 'onStartInputView(EditorInfo info, boolean restarting)' in s
 assert 'onFinishInputView(boolean finishingInput)' in s
 assert 'onFinishInput()' in s
 assert 'onUpdateSelection(' in s
+assert 'onViewClicked(boolean focusChanged)' in s
 assert 'handoffDraft' in s
 assert 'lifecycle.postDelayed' in s
 assert 'lifecycle.removeCallbacks' in s

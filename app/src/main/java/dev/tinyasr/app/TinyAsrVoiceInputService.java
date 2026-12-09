@@ -681,6 +681,15 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         updateActions();
     }
 
+    /** A tap on an already-focused editor often leaves the selection unchanged.
+     * Listen for direct editor-click notifications as well as cursor/focus
+     * changes. Some WebView editors do not emit this optional legacy callback. */
+    @SuppressWarnings("deprecation")
+    @Override public void onViewClicked(boolean focusChanged) {
+        super.onViewClicked(focusChanged);
+        collapseVoiceSettings();
+    }
+
     @Override public void onUpdateSelection(int oldSelStart, int oldSelEnd,
             int newSelStart, int newSelEnd, int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd,

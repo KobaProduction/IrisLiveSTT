@@ -85,8 +85,10 @@
   meter reserves its layout slot even when disabled so controls never jump.
   The settings panel wraps its contents (with a scrollable maximum height)
   instead of leaving a fixed-height empty strip. It collapses when a new
-  editor receives focus, when its cursor moves out of the panel, or when the
-  user taps a main IME action. Clear is on
+  editor receives focus, when its cursor moves out of the panel, when the
+  Android editor reports a click even without a cursor move, or when the
+  user taps a main IME action. Some custom WebView editors may not report
+  same-cursor clicks through Android's optional onViewClicked callback. Clear is on
   the left, Pause/Resume in the middle, and Close (×) and Settings (sliders)
   on the right. Every control uses the same fixed 48dp footprint, including
   vector icons rather than system-font symbols. The action row is last in the
