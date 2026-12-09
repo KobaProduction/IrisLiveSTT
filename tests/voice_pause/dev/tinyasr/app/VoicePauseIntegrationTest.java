@@ -113,6 +113,47 @@ public final class VoicePauseIntegrationTest {
         ok(errors.get() == 0, "no errors when stopping a parked session");
         ok(mutedEvents.get() == 1 && restoredEvents.get() == 1,
                 "one muted/restored cycle despite pause and resume");
+
+        // Activity -> IME: the first session is stopping but still owns the
+        // single engine thread. Its replacement queues behind it, not rejected.
+        CountDownLatch activityReady = new CountDownLatch(1);
+        CountDownLatch activityStopped = new CountDownLatch(1);
+        CountDownLatch keyboardReady = new CountDownLatch(1);
+        CountDownLatch keyboardDone = new CountDownLatch(1);
+        AtomicInteger keyboardErrors = new AtomicInteger();
+        LiveRecognition activity = new LiveRecognition(app, new File("fake.tzf"),
+                "en", 0, 0, new LiveRecognition.Listener() {
+            public boolean incremental() { return true; }
+            public void ready(String langs) { activityReady.countDown(); }
+            public void text(String delta, String part) { }
+            public void done(String text, String error, String diagnostic) {
+                if (error != null) errors.incrementAndGet();
+                activityStopped.countDown();
+            }
+        });
+        activity.start();
+        ok(activityReady.await(5, TimeUnit.SECONDS), "activity live starts");
+        activity.stop();
+        LiveRecognition keyboard = new LiveRecognition(app, new File("fake.tzf"),
+                "en", 0, 0, new LiveRecognition.Listener() {
+            public boolean incremental() { return true; }
+            public void ready(String langs) { keyboardReady.countDown(); }
+            public void text(String delta, String part) { }
+            public void done(String text, String error, String diagnostic) {
+                if (error != null) keyboardErrors.incrementAndGet();
+                keyboardDone.countDown();
+            }
+        });
+        keyboard.start();
+        ok(activityStopped.await(5, TimeUnit.SECONDS), "activity releases engine");
+        ok(keyboardReady.await(5, TimeUnit.SECONDS), "keyboard starts after activity stops");
+        ok(keyboardErrors.get() == 0, "keyboard not rejected as competing session");
+        keyboard.cancel();
+        ok(keyboardDone.await(5, TimeUnit.SECONDS), "keyboard cancellation finishes");
+        ok(!MicCapture.recording.get(), "microphone released after handoff");
+        ok(TinyAsr.created.get() == TinyAsr.freed.get(), "native handles released after handoff");
+        ok(errors.get() == 0, "no activity error during handoff");
+
         System.out.println("VoicePauseIntegrationTest: " + checked + " checks passed");
     }
 }

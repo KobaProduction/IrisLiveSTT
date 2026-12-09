@@ -76,6 +76,9 @@
     <string name="copying_audio">Копирование аудио…</string>
     <string name="transcribing">Распознавание…</string>
     <string name="recording">Запись…</string>
+    <string name="recording_interrupted_title">Запись остановлена</string>
+    <string name="recording_interrupted_message">При сворачивании Koba Speech освободил микрофон. Распознать сохранённую запись?</string>
+    <string name="recording_interrupted_status">Запись остановлена при сворачивании. Аудио сохранено локально.</string>
     <string name="recording_empty">запись пустая</string>
     <string name="live_starting">Начало распознавания…</string>
     <string name="live_running">Распознавание · %1$s</string>

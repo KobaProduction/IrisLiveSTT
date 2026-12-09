@@ -82,20 +82,19 @@ public final class WavRecorder {
     /** Stops, patches the WAV header and returns the finished file. */
     public File stop() {
         running = false;
+        // Stop AudioRecord first: its blocking read must unblock before join.
+        // Joining before stop used to hold the UI thread for up to 3 seconds
+        // when the user switched to another app.
+        if (record != null) {
+            try { record.stop(); }
+            catch (IllegalStateException ignored) { /* already stopped */ }
+        }
         if (thread != null) {
-            try {
-                thread.join(3000);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
+            try { thread.join(1000); }
+            catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
             thread = null;
         }
         if (record != null) {
-            try {
-                record.stop();
-            } catch (IllegalStateException ignored) {
-                // already stopped
-            }
             record.release();
             record = null;
         }

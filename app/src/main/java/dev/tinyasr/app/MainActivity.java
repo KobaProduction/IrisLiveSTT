@@ -18,6 +18,7 @@ import android.text.TextUtils;
 import android.text.method.LinkMovementMethod;
 import android.util.Log;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -88,6 +89,8 @@ public class MainActivity extends Activity {
     private volatile boolean live;
     private LiveRecognition liveRecognition;
     private boolean liveStopping;
+    private boolean activityVisible;
+    private File interruptedWav;
 
     private Prefs prefs;
 
@@ -185,6 +188,55 @@ public class MainActivity extends Activity {
             ui.post(this::refreshModels);
         });
         handleShareIntent(getIntent());
+    }
+
+    /** Live in the activity owns the mic only while this Activity is visible.
+     * When another app opens, release both the mic and native session so the
+     * voice keyboard can acquire the same engine without competing streams. */
+    @Override protected void onStart() {
+        super.onStart();
+        activityVisible = true;
+        updateScreenAwake();
+        File pending = interruptedWav;
+        if (pending != null) {
+            interruptedWav = null;
+            if (pending.exists() && pending.length() > 44) {
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.recording_interrupted_title)
+                        .setMessage(R.string.recording_interrupted_message)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.transcribing, (dialog, button) -> transcribe(pending))
+                        .show();
+            }
+        }
+    }
+
+    @Override protected void onStop() {
+        activityVisible = false;
+        if (live && liveRecognition != null) {
+            // Persist completed words even if process is killed before final
+            // decoder callback. Never keep a microphone session in background.
+            String committed = outView.getText().toString();
+            if (!committed.isEmpty()) prefs.setLastResult(committed, getString(R.string.meta_live));
+            stopLive();
+        }
+        if (recorder.isRecording()) {
+            File wav = recorder.stop();
+            if (wav != null && wav.exists() && wav.length() > 44) interruptedWav = wav;
+            statusView.setText(R.string.recording_interrupted_status);
+            updateButtons();
+        }
+        updateScreenAwake();
+        super.onStop();
+    }
+
+    /** Activity-only Android FLAG_KEEP_SCREEN_ON; no service or global power
+     * permission is requested. The flag is cleared promptly on Stop/exit. */
+    private void updateScreenAwake() {
+        boolean awake = ScreenAwakePolicy.activity(activityVisible, live, liveStopping,
+                recorder.isRecording());
+        if (awake) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override
@@ -402,6 +454,7 @@ public class MainActivity extends Activity {
     private void toggleRecording() {
         if (recorder.isRecording()) {
             File wav = recorder.stop();
+            updateScreenAwake();
             updateButtons();
             if (wav != null && wav.length() > 44) {
                 transcribe(wav);
@@ -424,6 +477,7 @@ public class MainActivity extends Activity {
             partialView.setText("");
             metaView.setText("");
             statusView.setText(R.string.recording);
+            updateScreenAwake();
             updateButtons();
         } catch (Throwable t) {
             Log.e(TAG, "record failed", t);
@@ -490,6 +544,7 @@ public class MainActivity extends Activity {
         partialView.setText("");
         live = true;
         liveStopping = false;
+        updateScreenAwake();
         setBusy(true, getString(R.string.live_starting));
         prefs.setSystemPack(pack);
         liveRecognition = new LiveRecognition(this, pack, wanted, 0, 0,
@@ -508,6 +563,7 @@ public class MainActivity extends Activity {
                         live = false;
                         liveStopping = false;
                         liveRecognition = null;
+                        updateScreenAwake();
                         if (isDestroyed()) return;
                         if (error != null) {
                             fail(error);
@@ -525,6 +581,7 @@ public class MainActivity extends Activity {
         if (liveRecognition != null && !liveStopping) {
             liveStopping = true;
             liveRecognition.stop();
+            updateScreenAwake();
             updateButtons();
         }
     }

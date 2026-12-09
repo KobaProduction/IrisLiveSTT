@@ -65,7 +65,11 @@ final class LiveRecognition {
             ui.post(() -> listener.done("", "Configure and enable a model in tinyasr first", ""));
             return;
         }
-        if (!ACTIVE.compareAndSet(null, this)) {
+        // The native engine has one worker and cannot process two model
+        // sessions concurrently. A stopping owner's replacement may reserve
+        // the next slot: its Engine.submit runs after the old owner finishes.
+        // Never preempt an owner that is still actively recording.
+        if (!claimSlot()) {
             ui.post(() -> listener.done("", "Another recognition session is active", ""));
             return;
         }
@@ -81,6 +85,14 @@ final class LiveRecognition {
             ui.post(() -> listener.done(cancelled ? "" : result,
                     cancelled ? null : error, diagnostic));
         });
+    }
+
+    private boolean claimSlot() {
+        for (;;) {
+            LiveRecognition previous = ACTIVE.get();
+            if (previous != null && (!previous.stopping || previous == this)) return false;
+            if (ACTIVE.compareAndSet(previous, this)) return true;
+        }
     }
 
     void stop() { stopping = true; }

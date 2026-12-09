@@ -82,6 +82,9 @@
     <string name="copying_audio">Copying audio…</string>
     <string name="transcribing">Transcribing…</string>
     <string name="recording">Recording…</string>
+    <string name="recording_interrupted_title">Recording stopped</string>
+    <string name="recording_interrupted_message">The microphone was released when Koba Speech left the screen. Transcribe the saved audio now?</string>
+    <string name="recording_interrupted_status">Recording stopped on app exit. Audio saved locally.</string>
     <string name="recording_empty">the recording was empty</string>
     <string name="live_starting">Starting live…</string>
     <string name="live_running">live — %1$s</string>

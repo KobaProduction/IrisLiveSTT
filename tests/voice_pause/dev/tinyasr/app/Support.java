@@ -31,9 +31,16 @@ final class Engine {
         String[] langs();
     }
     interface Callback { void done(String error); }
-    static Engine get() { return new Engine(); }
+    private static final Engine SINGLETON = new Engine();
+    private static final java.util.concurrent.ExecutorService WORKER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+                Thread t = new Thread(task, "test-single-native-engine");
+                t.setDaemon(true);
+                return t;
+            });
+    static Engine get() { return SINGLETON; }
     void submit(String path, Job job, Callback callback) {
-        Thread worker = new Thread(() -> {
+        WORKER.execute(() -> {
             String error = null;
             try {
                 job.run(new Handle() {
@@ -44,9 +51,7 @@ final class Engine {
                 error = ex.getMessage() == null ? ex.toString() : ex.getMessage();
             }
             callback.done(error);
-        }, "test-recognition-engine");
-        worker.setDaemon(true);
-        worker.start();
+        });
     }
     static float[] pcm16ToFloat(byte[] pcm16, int length) { return new float[]{0.1f}; }
 }

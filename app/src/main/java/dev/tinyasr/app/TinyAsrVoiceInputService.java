@@ -35,6 +35,7 @@ import java.util.Locale;
  * controls never create a second text field or a physical keyboard. */
 public class TinyAsrVoiceInputService extends InputMethodService {
     private TextView errorView;
+    private View inputRoot;
     private TextView record;
     private TextView clear;
     private ImageButton cancel;
@@ -71,6 +72,7 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         // navigation/inset area, including at high display font scaling.
         panel.setPadding(dp(7), dp(2), dp(7), dp(7));
         panel.setBackgroundColor(background);
+        inputRoot = panel;
 
         // Microphone level is above the controls, never below them. Its
         // visibility does not change action button heights or margins.
@@ -413,6 +415,11 @@ public class TinyAsrVoiceInputService extends InputMethodService {
         settings.setEnabled(true);
         showMeterState();
         updateSelectionAction();
+        if (inputRoot != null) {
+            inputRoot.setKeepScreenOn(ScreenAwakePolicy.keyboard(
+                    visible, eligible, active != null,
+                    active != null && active.isPaused()));
+        }
     }
 
     /** Unlike the old Stop action, Pause never returns to the previous IME.
