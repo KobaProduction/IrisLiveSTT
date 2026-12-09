@@ -17,6 +17,14 @@ TAG="v$VERSION"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
+# The fork's persistent certificate and monotonic version codes are enforced
+# by tagged CI. Do not let the historical upstream release path bypass them.
+repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+if [[ "${repo,,}" == "kobaproduction/tinyasr" ]]; then
+    echo "Use a koba-v* tag and the persistent signing CI for KobaProduction/tinyasr." >&2
+    exit 1
+fi
+
 build_tools="${ANDROID_HOME:?ANDROID_HOME is not set}/build-tools/34.0.0"
 assets="$root/release/assets-$VERSION"
 mkdir -p "$assets"
@@ -63,7 +71,7 @@ echo "==> checksums"
 ( cd "$assets" && sha256sum ./* > checksums.txt && cat checksums.txt )
 
 echo "==> release $TAG"
-gh release create "$TAG" \
+gh release create "$TAG" --repo "$repo" \
     --title "tinyasr $VERSION" \
     --notes "Offline speech recognition for Android (arm64).
 

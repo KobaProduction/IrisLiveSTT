@@ -4,7 +4,7 @@ The scripts under `release/` build and attach a release. Nothing here is needed
 to build the app.
 
 ```
-release/make-release.sh    # builds both APKs, signs them, uploads assets
+release/make-release.sh    # historical upstream helper; blocked for KobaProduction
 release/checksums.txt      # SHA-256 of every published file (generated)
 ```
 
@@ -29,7 +29,11 @@ private local directory (default ~/.config/tinyasr/signing), uploads a bundle
 to the repository Actions secret `TINYASR_SIGNING_BUNDLE`, and pins its public
 certificate SHA-256 in Actions variable `TINYASR_SIGNING_CERT_SHA256`. Back up
 the keystore and password securely; do not commit them. Existing signing
-configuration is never overwritten by the helper. It needs repository
+configuration is never overwritten by the helper. A remote secret without a
+certificate pin must be recovered manually; the helper will not guess its
+identity. An existing local PKCS12 key (alias tinyasr) and password can be
+activated using TINYASR_SIGNING_DIR to select its directory; KEYTOOL can
+select an installed keytool executable. It needs repository
 permissions to read and configure Actions secrets and variables.
 
 After the setup, an explicit `koba-v*` tag in the KobaProduction fork triggers

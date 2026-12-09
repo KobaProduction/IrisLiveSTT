@@ -11,8 +11,18 @@ variable=TINYASR_SIGNING_CERT_SHA256
 # Check permissions and existing configuration before generating anything.
 secrets="$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq '.secrets[].name')"
 variables="$(gh api --paginate "repos/$repo/actions/variables?per_page=100" --jq '.variables[] | select(.name=="TINYASR_SIGNING_CERT_SHA256") | .value')"
-if printf '%s\n' "$secrets" | grep -Fxq "$secret" && [ -n "$variables" ]; then
-    echo "Signing is already configured. Refusing to replace the existing key."
+has_secret=false
+if printf '%s\n' "$secrets" | grep -Fxq "$secret"; then
+    has_secret=true
+fi
+# A secret without a public pin cannot be verified against a candidate.
+# Recover the original signing configuration instead of guessing its identity.
+if [ "$has_secret" = true ] && [ -z "$variables" ]; then
+    echo "Signing secret exists without a certificate pin; recover the original configuration." >&2
+    exit 1
+fi
+if [ "$has_secret" = true ] && [ -n "$variables" ] && [ ! -f "$dir/tinyasr.p12" ]; then
+    echo "Signing is already configured remotely; recover the original key before local activation."
     exit 0
 fi
 mkdir -p "$dir"
@@ -26,13 +36,13 @@ if [ ! -f "$key" ]; then
         exit 1
     fi
     python3 -c 'import secrets; print(secrets.token_hex(32))' > "$password"
-    keytool -genkeypair -storetype PKCS12 -keystore "$key" \
+    "${KEYTOOL:-keytool}" -genkeypair -storetype PKCS12 -keystore "$key" \
         -storepass:file "$password" -keypass:file "$password" \
         -alias tinyasr -keyalg RSA -keysize 3072 -validity 10000 \
         -dname "CN=TinyASR Preview, O=KobaProduction" >&2
 fi
 test -s "$password"
-keytool -exportcert -alias tinyasr -keystore "$key" \
+"${KEYTOOL:-keytool}" -exportcert -alias tinyasr -keystore "$key" \
     -storepass:file "$password" -file "$cert" >&2
 digest="$(sha256sum "$cert" | cut -d' ' -f1)"
 if [ -n "$variables" ] && [ "$variables" != "$digest" ]; then
@@ -40,7 +50,7 @@ if [ -n "$variables" ] && [ "$variables" != "$digest" ]; then
     exit 1
 fi
 # Do not replace an existing secret, even after a partially completed setup.
-if ! printf '%s\n' "$secrets" | grep -Fxq "$secret"; then
+if [ "$has_secret" = false ]; then
     python3 - "$key" "$password" <<'PY' | gh secret set "$secret" --repo "$repo"
 import base64, json, pathlib, sys
 key, password = map(pathlib.Path, sys.argv[1:])
