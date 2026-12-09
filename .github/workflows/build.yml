@@ -33,9 +33,10 @@ jobs:
           rustup target add aarch64-linux-android
           scripts/build-engine.sh
 
-      - name: Check language policy and layouts
+      - name: Check language policy, dictation and layouts
         run: |
           scripts/check-language-policy.sh
+          scripts/check-dictation-draft.sh
           scripts/check-layout.sh
 
       - name: Assemble debug APKs

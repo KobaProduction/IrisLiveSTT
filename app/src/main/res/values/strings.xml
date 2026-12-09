@@ -18,7 +18,8 @@
     <string name="voice_setup_hint">Enable tinyasr voice input in the keyboard settings. Use the keyboard microphone button or the system keyboard switcher.</string>
     <string name="voice_permission">Open tinyasr and enable the voice keyboard to grant microphone permission.</string>
     <string name="voice_unavailable_editor">Voice input is unavailable in this field.</string>
-    <string name="voice_insert_failed">Could not insert text. The transcript is shown above.</string>
+    <string name="voice_insert_failed">Could not finish inserting text. The transcript is shown above.</string>
+    <string name="voice_editor_changed">Editor changed. Dictation stopped; existing text was kept.</string>
 
     <!-- actions -->
     <string name="audio_file">Audio file</string>

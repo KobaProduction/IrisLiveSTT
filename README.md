@@ -40,7 +40,7 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 | ⚡ **Live captions** | Engines' streaming mode: committed words stay, the not-yet-final tail is shown in the accent colour and replaced as it firms up. |
 | 📤 **Share to tinyasr** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
 | 🗣️ **Phone speech engine** | Registers an `android.speech.RecognitionService` for apps that use Android's speech API. |
-| ⌨️ **Voice keyboard** | Auxiliary voice IME for compatible keyboards and the Android IME switcher; previews live text and inserts the final transcript. |
+| ⌨️ **Voice keyboard** | Auxiliary voice IME for compatible keyboards and the Android IME switcher; shows live text directly in the editor and commits the final transcript. |
 | 🌐 **Allowed languages** | Select the languages to recognize within each model pack, including automatic detection among just the checked languages. |
 | 🔒 **Private by construction** | No `INTERNET` permission. Audio and text never leave the device. |
 | 💾 **Portable results** | Copy, save a `.txt`, or share through the system sheet. |
@@ -55,9 +55,11 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 3. Tap **Enable voice keyboard**, grant microphone access, and enable
    **tinyasr voice input** in Android's input-method settings.
 4. Switch to it using your keyboard's microphone button if it supports an
-   auxiliary voice IME, or use Android's input-method switcher. Speak, then
-   tap **Stop live** to insert the final text and return to the previous IME.
-   Cancel returns without inserting text.
+   auxiliary voice IME, or use Android's input-method switcher. Speak; live text
+   appears in the active field, then
+   tap **Stop live** to finalize it and return to the previous IME.
+   Cancel removes the uncommitted dictation. Editors without composing support
+   show a fallback preview.
 
 This is not a digital assistant. Some keyboards (including Gboard) use a
 private voice-input implementation rather than the standard voice IME shortcut;

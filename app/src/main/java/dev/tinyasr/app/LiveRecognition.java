@@ -170,7 +170,11 @@ final class LiveRecognition {
         String partial = "";
         String longestPartial = "";
 
-        boolean apply(String json) throws Exception { return Transcript.dispatch(json, this); }
+        boolean apply(String json) throws Exception {
+            String previous = partial;
+            boolean textActivity = Transcript.dispatch(json, this);
+            return textActivity || !previous.equals(partial);
+        }
 
         @Override public void commit(String text) {
             if (committed.length() > 0) committed.append(' ');

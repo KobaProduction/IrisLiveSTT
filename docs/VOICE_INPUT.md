@@ -19,14 +19,18 @@
   path. An empty/stale allowlist is rejected rather than being passed as
   native "all languages". RecognitionService honors the caller's language only
   if enabled; otherwise it uses the configured mode or enabled subset.
-- The auxiliary voice IME displays provisional text in its own panel, inserts
-  only the final transcript and switches back. Cancellation/focus changes
-  do not insert text. Password and non-text fields are excluded. API 31+
+- The auxiliary voice IME sends provisional text to the active editor using
+  `InputConnection.setComposingText`; Stop replaces that span using
+  `commitText` and returns to the previous keyboard. Explicit cancellation
+  clears only the composing draft. If the editor moves its cursor or loses
+  composition, the session stops or falls back to a preview without duplicating
+  already-inserted text. Password and non-text fields are excluded. API 31+
   RecognitionService capture uses the calling app's permission attribution.
 
 ## Host regression checks
 
-Run `scripts/check-language-policy.sh` (17 checks) and
+Run `scripts/check-language-policy.sh` (17 checks),
+`scripts/check-dictation-draft.sh` (11 simulated editor scenarios), and
 `scripts/check-layout.sh`. All Java sources were also compiled with the
 official Android API 34 SDK and the resources/manifest linked using AAPT2.
 This verifies Java/API and resource linkage, not device runtime behavior.
@@ -74,7 +78,8 @@ pinned TZF3 model is preferable for testing automatic bilingual dictation.
 - Repeat with Russian and English pinned separately. Stop immediately after
   starting, repeat start/stop, and switch apps while recording.
 - Enable the auxiliary voice keyboard; invoke it from HeliBoard or the system
-  IME switcher. Check insertion, return, cancellation, focus change, and
-  password fields. Check RecognitionService with a standard API client.
+  IME switcher. Check immediate in-field text, revision without duplication,
+  final insertion, return, cancellation, focus change, and password fields.
+  Check RecognitionService with a standard API client.
 - On a custom ROM, confirm microphone source and chunk counters in Copy log;
   if it is still empty, collect the model, Android/ROM version and log.
