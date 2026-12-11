@@ -2,7 +2,7 @@
 # Never signs, installs or publishes an installer. Reject dirty/fake release identities.
 param(
   [ValidateSet('stable','nightly')][string]$Channel = 'nightly',
-  [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '1.1.1',
+  [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '0.1.1',
   [ValidateRange(1,2100000000)][int]$Sequence = 1,
   [ValidateRange(0,2100000000)][int]$Revision = 0,
   [ValidatePattern('^[0-9a-f]{40}$')][string]$Commit,
@@ -77,7 +77,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows installation manifest generation faile
 & cargo run --quiet --locked --offline --manifest-path $manifest `
     -p iris-live-stt-windows-installer -- verify $staging
 if ($LASTEXITCODE -ne 0) { throw 'Windows staging hash verification failed.' }
-$releaseStem = if ($Channel -eq 'nightly') { "IrisLiveSTT-nightly-$Version.$Revision" } else { "IrisLiveSTT-$Version" }
+$releaseStem = if ($Channel -eq 'nightly') { "IrisLiveSTT-nightly-$Version" } else { "IrisLiveSTT-$Version" }
 $setupName = "$releaseStem-windows-x64-setup.exe"
 $destination = Join-Path $staging $setupName
 if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite existing installer.' }

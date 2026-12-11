@@ -133,7 +133,7 @@ jobs:
           name: iris-windows-${{ github.sha }}
           path: ${{ runner.temp }}/iris-windows-output/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
           compression-level: 0
 
   android:
@@ -201,7 +201,7 @@ jobs:
           name: iris-android-${{ github.sha }}
           path: dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
           compression-level: 0
 
   publish:
@@ -210,7 +210,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      actions: read
+      actions: write
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -250,3 +250,15 @@ jobs:
           RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
         run: bash release/publish-github.sh "$RELEASE_CHANNEL" "$RELEASE_TAG" "$GITHUB_SHA" dist
+      - name: Remove intermediate CI archives after successful release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOWS_ARTIFACT_ID: ${{ needs.windows.outputs.artifact_id }}
+          ANDROID_ARTIFACT_ID: ${{ needs.android.outputs.artifact_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for id in "$WINDOWS_ARTIFACT_ID" "$ANDROID_ARTIFACT_ID"; do
+            [[ "$id" =~ ^[0-9]+$ ]]
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+          done

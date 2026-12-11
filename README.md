@@ -22,27 +22,20 @@ Captions while you speak · transcribe any audio file · be the phone's dictatio
 
 ## Download
 
-The last already-published Android preview is available from
-[**Iris Live STT Releases**](https://github.com/KobaProduction/IrisLiveSTT/releases)
-(tagged `koba-v*`). That is the **historical** format, not a tag used for new
-builds. All further development is currently **local only**; no new APK is
-being published until release validation is authorized.
-The GitHub repository has been renamed to `KobaProduction/IrisLiveSTT`.
-Already installed Preview 9 clients hard-code the previous repository URL
-and may reject renamed release asset links. A safe signed in-app migration
-is not yet verified; manual installation with the same package ID and
-signing certificate is the fallback.
-The target version/update contract follows Blazer's `Nightly X.Y.Z.N` and
-immutable Stable `vX.Y.Z`, with an explicit publish action and verified manifest:
+Current Windows and Android installers are published through
+[**Iris Live STT Releases**](https://github.com/KobaProduction/IrisLiveSTT/releases).
+The product has one clean version line: **0.1** with the third number
+automatically assigned from Git (0.1.1, 0.1.2, ...).
 
-| Build | Size | Models | For |
-|---|---|---|---|
-| `tinyasr-core-debug.apk` | ~0.5 MB | import your own | a small install, or several packs |
-| `tinyasr-full-debug.apk` | ~73 MB | `en-fa` + `en-ru-uk` + VAD bundled | just work |
+Stable releases have permanent tags such as `v0.1.1` and permanent binary
+downloads. Each push to `main` replaces the single rolling `nightly` release
+with the latest Windows Setup and signed Android Full/Core APKs. Older
+Nightly assets are removed. Prior Preview releases and update-compatibility
+bridges have been retired; perform a fresh installation.
 
-*Android 6.0+ (API 23), **arm64-v8a**.* Install, grant the microphone when asked,
-and either use the bundled packs (`full`) or tap **Import models** (`core`) and
-pick `*.tzf` files plus `silero_vad.onnx`.
+*Android 6.0+ (API 23), **arm64-v8a**.* Install, grant the microphone when
+asked, and use the bundled packs (Full) or import a TZF model and
+`silero_vad.onnx` (Core).
 
 ## What it does
 
@@ -58,26 +51,22 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 | 🔒 **Offline by default** | Audio and text stay on device. Internet permission is used only when you explicitly check or download an update from GitHub Releases. |
 | 💾 **Portable results** | Copy, save a `.txt`, share through the system sheet, or clear the transcript without stopping live capture. The main screen uses compact two-column actions so labels stay readable at larger Android font sizes. |
 
-## Optional GitHub updates
+## Stable and Nightly releases
 
-The existing published Preview 9 uses the legacy `koba-v*` update lookup.
-The **local, not-yet-released** replacement follows Blazer: a signed/hashed
-`release-manifest.json`, a rolling `nightly` channel and immutable `vX.Y.Z`
-Stable releases. It compares release channel, full Git commit identity,
-versionCode, exact APK metadata, SHA-256 and the installed Android signature.
-The user still initiates checking/downloading and Android confirms installation.
-No automatic checks, audio uploads or release publication are enabled.
-See [release/update contract](docs/releases.md), including the explicit
-Preview 9-to-Stable compatibility limitation.
+The current release manifest binds version `0.1.N`, release channel, full
+Git SHA, package identity, SHA-256 and exact installer bytes. Android checks
+for updates only on user request. The public Nightly is one rolling release;
+Stable releases retain all published installer versions. No legacy updater
+migration is provided. See [release policy](docs/releases.md).
 
 ## Windows desktop preview
 
 The local Rust/egui Windows x64 client uses pinned tinyasr TZF3 models with
 Silero VAD. The on-device default microphone is captured through WASAPI and
 normalized to 16kHz mono. See [`rust/README.md`](rust/README.md) for verified
-model staging and Stable/Nightly model directories. The native Windows EXE and
-installer were compiled locally, but are **not yet published or production
-accepted**; spoken-word recognition remains to be verified end to end.
+model staging and Stable/Nightly model directories. The native Windows EXE and installer are built on GitHub Actions for
+each release; GUI installation and real spoken-word recognition still
+require hands-on Windows acceptance.
 
 ## Windows global dictation prototype
 

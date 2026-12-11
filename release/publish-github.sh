@@ -72,8 +72,7 @@ fi
 if [[ ${GITHUB_REF:-} != refs/heads/main ]]; then
   echo 'Nightly publication is restricted to the main branch' >&2; exit 1
 fi
-# Nightly is one rolling GitHub release; old signed APKs are retained so
-# clients that already fetched an earlier manifest can still finish download.
+# Nightly is one rolling GitHub release containing exactly one newest bundle.
 remote_head=$(gh api "repos/$repo/git/ref/heads/main" --jq '.object.sha')
 if [[ "$remote_head" != "$commit" ]]; then
   echo 'Nightly requires the current main HEAD; another commit superseded it' >&2
@@ -119,7 +118,6 @@ previous_sequence=0
 previous_commit=''
 previous_version=''
 previous_manifest_digest=''
-previous_names=()
 if [[ -n "$active" ]]; then
   nightly_read_active "$active" "$dist"
   if (( previous_sequence > $(jq -er '.sequence' "$manifest") )); then
@@ -127,15 +125,10 @@ if [[ -n "$active" ]]; then
     exit 0
   fi
   new_version=$(jq -er '.version' "$manifest")
-  if [[ "$previous_version" != "$new_version" ]]; then
-    if [[ "$previous_version" == 2.2 && "$new_version" == 1.1.1 ]]; then
-      # Explicit operator-requested first SemVer baseline reset. Android
-      # versionCode and global sequence still increase monotonically.
-      echo 'Migrating Nightly from legacy 2.2 to 1.1.1'
-    elif [[ "$(printf '%s\n%s\n' "$new_version" "$previous_version" | sort -V | head -n 1)" == "$new_version" ]]; then
-      echo 'Nightly version would be downgraded' >&2
-      exit 1
-    fi
+  if [[ "$previous_version" != "$new_version" ]] &&
+     [[ "$(printf '%s\n%s\n' "$new_version" "$previous_version" | sort -V | head -n 1)" == "$new_version" ]]; then
+    echo 'Nightly version would be downgraded' >&2
+    exit 1
   fi
   if (( previous_sequence == $(jq -er '.sequence' "$manifest") )); then
     current_digest="sha256:$(sha256sum "$manifest" | cut -d' ' -f1)"
@@ -193,6 +186,5 @@ nightly_version=${nightly_version%-android.apk}
 gh release edit nightly --repo "$repo" --latest=false --prerelease \
   --title "Iris Live STT Nightly $nightly_version" \
   --notes "Iris Live STT Nightly: Windows x64 Setup, two signed Android APKs and verified release-manifest.json."
-# Drop stale Nightly assets only after the current manifest and tag
-# are both verified and publicly promoted. Preserve one prior complete set.
-nightly_cleanup_old_assets "$old_name" "${previous_names[@]}"
+# One current Nightly only: prune all old binaries, backups, and pending assets.
+nightly_cleanup_old_assets

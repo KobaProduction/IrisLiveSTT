@@ -48,12 +48,12 @@ impl InstalledIdentity {
         if !matches!(self.channel.as_str(), "stable" | "nightly") {
             return Err("Unsupported Windows update channel".into());
         }
-        if (self.version.parse::<Version>().is_err() && self.version != "2.2") || self.sequence == 0
-        {
-            return Err("Invalid Windows release version or sequence".into());
+        let version: Version = self.version.parse().map_err(|e: &str| e.to_owned())?;
+        if self.sequence == 0 || u32::from(version.patch) != self.sequence {
+            return Err("Windows build number does not match product version".into());
         }
         if (self.channel == "stable" && self.revision != 0)
-            || (self.channel == "nightly" && (self.revision == 0 || self.revision > self.sequence))
+            || (self.channel == "nightly" && self.revision != self.sequence)
         {
             return Err("Invalid Windows channel revision".into());
         }
@@ -228,8 +228,8 @@ mod tests {
             product: PRODUCT.into(),
             target: TARGET.into(),
             channel: "nightly".into(),
-            version: "1.1.1".into(),
-            sequence: 31,
+            version: "0.1.1".into(),
+            sequence: 1,
             revision: 1,
             commit: "a".repeat(40),
         }
@@ -328,10 +328,7 @@ impl WindowsUpdateFeed {
         let expected = if self.channel == "stable" {
             format!("IrisLiveSTT-{}-windows-x64-setup.exe", self.version)
         } else {
-            format!(
-                "IrisLiveSTT-nightly-{}.{}-windows-x64-setup.exe",
-                self.version, self.revision
-            )
+            format!("IrisLiveSTT-nightly-{}-windows-x64-setup.exe", self.version)
         };
         let valid_name = self.installer.name == expected;
         if !valid_name {
@@ -396,15 +393,6 @@ pub fn compare_identities(
     if offered.channel != installed.channel {
         return Err("Cross-channel update is forbidden".into());
     }
-    // The operator reset the public version from legacy 2.2 to 1.1.1.
-    // Preserve in-place Windows upgrades by checking a newer build sequence.
-    if installed.version == "2.2" && offered.version == "1.1.1" {
-        return if offered.sequence > installed.sequence {
-            Ok(UpdateDecision::Newer)
-        } else {
-            Err("Reset-line Windows update requires a later build".into())
-        };
-    }
     let current: Version = installed.version.parse().map_err(|e: &str| e.to_owned())?;
     let next: Version = offered.version.parse().map_err(|e: &str| e.to_owned())?;
     if next < current || offered.sequence < installed.sequence {
@@ -420,7 +408,7 @@ pub fn compare_identities(
         return Ok(UpdateDecision::Current);
     }
     if offered.channel == "stable" && next == current {
-        return Err("Stable release cannot be replaced within the same base version".into());
+        return Err("Stable release cannot be republished for the same version".into());
     }
     Ok(UpdateDecision::Newer)
 }
@@ -439,14 +427,14 @@ mod update_tests {
             channel: channel.into(),
             version: version.into(),
             sequence,
-            revision: u32::from(channel == "nightly"),
+            revision: if channel == "nightly" { sequence } else { 0 },
             commit: commit.into(),
             installer: DownloadedInstaller {
-                name: if channel == "nightly" {
-                    format!("IrisLiveSTT-nightly-{version}.1-windows-x64-setup.exe")
-                } else {
-                    format!("IrisLiveSTT-{version}-windows-x64-setup.exe")
-                },
+                name: format!(
+                    "IrisLiveSTT-{}{}-windows-x64-setup.exe",
+                    if channel == "nightly" { "nightly-" } else { "" },
+                    version
+                ),
                 size: 10,
                 sha256: "a".repeat(64),
             },
@@ -454,59 +442,28 @@ mod update_tests {
     }
 
     #[test]
-    fn reset_from_legacy_22_accepts_only_newer_111() -> Result<(), String> {
+    fn correct_three_digit_versions_update_only_forward() -> Result<(), String> {
         let installed = InstalledIdentity {
             schema: 1,
             product: PRODUCT.into(),
             target: TARGET.into(),
             channel: "nightly".into(),
-            version: "2.2".into(),
-            sequence: 30,
-            revision: 3,
-            commit: "a".repeat(40),
-        };
-        let next = fixture("nightly", "1.1.1", 31, &"b".repeat(40));
-        assert_eq!(next.compare(&installed)?, UpdateDecision::Newer);
-        let old_sequence = fixture("nightly", "1.1.1", 30, &"b".repeat(40));
-        assert!(old_sequence.compare(&installed).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn comparison_never_downgrades_or_mixes_channels() -> Result<(), String> {
-        let installed = InstalledIdentity {
-            schema: 1,
-            product: PRODUCT.into(),
-            target: TARGET.into(),
-            channel: "nightly".into(),
-            version: "1.1.1".into(),
-            sequence: 31,
+            version: "0.1.1".into(),
+            sequence: 1,
             revision: 1,
             commit: "a".repeat(40),
         };
-        let current = fixture("nightly", "1.1.1", 31, &installed.commit);
+        let current = fixture("nightly", "0.1.1", 1, &installed.commit);
         assert_eq!(current.compare(&installed)?, UpdateDecision::Current);
-        let newer = fixture("nightly", "1.1.1", 32, &"b".repeat(40));
+        let newer = fixture("nightly", "0.1.2", 2, &"b".repeat(40));
         assert_eq!(newer.compare(&installed)?, UpdateDecision::Newer);
-        let mut advanced = installed.clone();
-        advanced.revision = 2;
-        assert!(newer.compare(&advanced).is_err());
-        let mut conflicting = fixture("nightly", "1.1.1", 31, &installed.commit);
-        conflicting.revision = 2;
-        conflicting.installer.name = "IrisLiveSTT-nightly-1.1.1.2-windows-x64-setup.exe".into();
-        assert!(conflicting.compare(&installed).is_err());
         assert!(
-            fixture("nightly", "1.1.1", 30, &installed.commit)
+            fixture("nightly", "0.1.1", 2, &"b".repeat(40))
                 .compare(&installed)
                 .is_err()
         );
         assert!(
-            fixture("stable", "1.1.2", 34, &installed.commit)
-                .compare(&installed)
-                .is_err()
-        );
-        assert!(
-            fixture("nightly", "1.1.0", 33, &installed.commit)
+            fixture("stable", "0.1.2", 2, &"b".repeat(40))
                 .compare(&installed)
                 .is_err()
         );
@@ -514,11 +471,12 @@ mod update_tests {
     }
 
     #[test]
-    fn invalid_update_feed_fails_closed() {
-        let mut feed = fixture("stable", "1.1.2", 44, &"b".repeat(40));
+    fn invalid_feeds_fail_closed() {
+        let mut feed = fixture("stable", "0.1.1", 1, &"b".repeat(40));
+        assert!(feed.validate().is_ok());
         feed.installer.name = "..\\Windows\\explorer.exe".into();
         assert!(feed.validate().is_err());
-        feed.installer.name = "IrisLiveSTT-stable-1.1.2-windows-x64-setup.exe".into();
+        feed.installer.name = "IrisLiveSTT-0.1.1-windows-x64-setup.exe".into();
         feed.installer.sha256 = "a".repeat(63);
         assert!(feed.validate().is_err());
     }

@@ -63,19 +63,6 @@ final class LanguagePolicy {
         return csv(selected);
     }
 
-    /** Preserve old explicit restrictions when migrating the two-control UI. */
-    static String migrate(String oldChoice, String oldAllowed) {
-        List<String> fixed = codes(oldChoice);
-        List<String> allowed = codes(oldAllowed);
-        if (oldAllowed != null && allowed.isEmpty()) {
-            throw new IllegalArgumentException("Previous language selection is empty; select languages again");
-        }
-        if (!fixed.isEmpty() && !fixed.contains(AUTO)) {
-            if (oldAllowed == null || allowed.containsAll(fixed)) return csv(fixed);
-        }
-        return oldAllowed == null ? AUTO : normalizeSelection(csv(allowed));
-    }
-
     static String resolve(String[] supported, String selection) {
         String mode = normalizeSelection(selection);
         if (AUTO.equals(mode)) return csv(allowed(supported, null));

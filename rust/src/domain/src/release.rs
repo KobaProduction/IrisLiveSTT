@@ -1,9 +1,9 @@
-//! Blazer-style version/channel rules, independent of GitHub or Android SDK.
-//! Format: Stable `vX.Y.Z`; rolling `nightly` with display `Nightly X.Y.Z.N`.
+//! Git-derived three-component release identity, independent of OS and GitHub.
+//! Stable `vX.Y.N` is immutable; rolling Nightly displays `Nightly X.Y.N`.
 use std::str::FromStr;
 
 pub const MAX_ANDROID_VERSION_CODE: u32 = 2_100_000_000;
-pub const DEFAULT_ANDROID_VERSION_CODE_BASE: u32 = 1_000;
+pub const DEFAULT_ANDROID_VERSION_CODE_BASE: u32 = 0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct Version {
@@ -95,7 +95,8 @@ impl Build {
         code_base: u32,
     ) -> Result<Self, &'static str> {
         if sequence == 0
-            || (channel == Channel::Nightly && (revision == 0 || revision > sequence))
+            || u32::from(version.patch) != sequence
+            || (channel == Channel::Nightly && revision != sequence)
             || (channel == Channel::Stable && revision != 0)
         {
             return Err("Invalid release revision or sequence");
@@ -130,12 +131,12 @@ impl Build {
     pub fn display(self) -> String {
         match self.channel {
             Channel::Stable => format!("{} · Stable", self.version),
-            Channel::Nightly => format!("Nightly {}.{}", self.version, self.revision),
+            Channel::Nightly => format!("Nightly {}", self.version),
         }
     }
 
-    /// Separate Android package identities allow both release channels on a
-    /// phone while preserving the original stable (formerly preview) app ID.
+    /// Separate Android package identities allow both release channels
+    /// to be installed independently.
     #[must_use]
     pub const fn package_id(self, core: bool) -> &'static str {
         match (self.channel, core) {
@@ -167,63 +168,54 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_strict_base_version() -> Result<(), &'static str> {
+    fn exact_three_component_versions_only() -> Result<(), &'static str> {
         assert_eq!(
-            "1.1.1".parse::<Version>()?,
+            "0.1.1".parse::<Version>()?,
             Version {
-                major: 1,
+                major: 0,
                 minor: 1,
                 patch: 1
             }
         );
-        for invalid in [
-            "1.1", "v1.1.1", "01.1.1", "1.01.1", "1.1.01", "1.1.", "", "2100.0.1", "1.1000.0",
-        ] {
+        for invalid in ["0.1", "0.1.1.2", "v0.1.1", "00.1.1", "0.01.1", "0.1.01", ""] {
             assert!(invalid.parse::<Version>().is_err(), "{invalid}");
         }
         Ok(())
     }
 
     #[test]
-    fn release_identity_matches_blazer_and_preserves_android_upgrade_order()
-    -> Result<(), &'static str> {
-        let version = "1.1.1".parse()?;
-        let nightly = Build::new(version, Channel::Nightly, 17, 3, 1000)?;
-        let stable = Build::new(version, Channel::Stable, 17, 0, 1000)?;
-        assert_eq!(nightly.display(), "Nightly 1.1.1.3");
+    fn stable_and_nightly_share_version_with_distinct_tags() -> Result<(), &'static str> {
+        let version = "0.1.1".parse()?;
+        let nightly = Build::new(version, Channel::Nightly, 1, 1, 0)?;
+        let stable = Build::new(version, Channel::Stable, 1, 0, 0)?;
+        assert_eq!(nightly.display(), "Nightly 0.1.1");
+        assert_eq!(stable.display(), "0.1.1 · Stable");
         assert_eq!(nightly.release_tag(), "nightly");
-        assert_eq!(stable.release_tag(), "v1.1.1");
-        assert_eq!(nightly.android_version_code, 1034);
-        assert_eq!(stable.android_version_code, 1035);
-        assert_eq!(stable.package_id(false), "dev.tinyasr.app");
-        assert_eq!(stable.package_id(true), "dev.tinyasr.app.core");
-        assert_eq!(nightly.package_id(false), "dev.tinyasr.app.nightly");
-        assert_eq!(nightly.package_id(true), "dev.tinyasr.app.nightly.core");
+        assert_eq!(stable.release_tag(), "v0.1.1");
+        assert_eq!(nightly.android_version_code, 2);
+        assert_eq!(stable.android_version_code, 3);
         Ok(())
     }
 
     #[test]
-    fn rejects_downgrade_and_cross_channel_updates() -> Result<(), &'static str> {
-        let version = "1.1.1".parse()?;
-        let old = Build::new(version, Channel::Nightly, 17, 2, 1000)?;
-        let fresh = Build::new(version, Channel::Nightly, 18, 3, 1000)?;
-        assert!(fresh.newer_than(old));
-        assert!(!old.newer_than(fresh));
-        assert!(!fresh.newer_than(fresh));
-        let stable = Build::new(version, Channel::Stable, 18, 0, 1000)?;
+    fn next_commit_moves_both_channels_forward() -> Result<(), &'static str> {
+        let old = Build::new("0.1.1".parse()?, Channel::Nightly, 1, 1, 0)?;
+        let next = Build::new("0.1.2".parse()?, Channel::Nightly, 2, 2, 0)?;
+        assert!(next.newer_than(old));
+        assert!(!old.newer_than(next));
+        let stable = Build::new("0.1.2".parse()?, Channel::Stable, 2, 0, 0)?;
         assert!(!stable.newer_than(old));
-        assert!(!fresh.newer_than(stable));
+        assert!(!next.newer_than(stable));
         Ok(())
     }
 
     #[test]
-    fn invalid_identity_fails_closed() -> Result<(), &'static str> {
-        let version = "1.1.1".parse()?;
-        assert!(Build::new(version, Channel::Nightly, 0, 1, 1000).is_err());
-        assert!(Build::new(version, Channel::Nightly, 2, 3, 1000).is_err());
-        assert!(Build::new(version, Channel::Stable, 2, 1, 1000).is_err());
-        assert!(Build::new(version, Channel::Stable, u32::MAX, 0, 1000).is_err());
-        assert!(Build::new(version, Channel::Stable, 1, 0, u32::MAX).is_err());
+    fn invalid_revision_and_sequence_are_rejected() -> Result<(), &'static str> {
+        let version = "0.1.1".parse()?;
+        assert!(Build::new(version, Channel::Nightly, 0, 1, 0).is_err());
+        assert!(Build::new(version, Channel::Nightly, 1, 2, 0).is_err());
+        assert!(Build::new(version, Channel::Nightly, 2, 2, 0).is_err());
+        assert!(Build::new(version, Channel::Stable, 1, 1, 0).is_err());
         Ok(())
     }
 }

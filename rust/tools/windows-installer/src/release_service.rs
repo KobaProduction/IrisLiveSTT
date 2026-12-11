@@ -104,14 +104,14 @@ mod tests {
 
     fn fixture(bytes: &[u8]) -> Result<(MockTransport, InstalledIdentity), String> {
         let repo = "https://github.com/KobaProduction/IrisLiveSTT/releases/download/nightly/";
-        let apk = "IrisLiveSTT-nightly-1.1.1.3-android.apk".to_owned();
-        let core = "IrisLiveSTT-nightly-1.1.1.3-android-core.apk".to_owned();
-        let setup = "IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe".to_owned();
+        let apk = "IrisLiveSTT-nightly-0.1.2-android.apk".to_owned();
+        let core = "IrisLiveSTT-nightly-0.1.2-android-core.apk".to_owned();
+        let setup = "IrisLiveSTT-nightly-0.1.2-windows-x64-setup.exe".to_owned();
         let filehash = digest(bytes);
         let mut packages = serde_json::Map::new();
         for (key, name, code) in [
-            ("android", apk, Some(1090)),
-            ("android-core", core, Some(1090)),
+            ("android", apk, Some(4)),
+            ("android-core", core, Some(4)),
             ("windows-x86_64", setup, None),
         ] {
             let mut item = json!({"name":name,"size":bytes.len(),"sha256":filehash});
@@ -121,8 +121,8 @@ mod tests {
             packages.insert(key.into(), item);
         }
         let manifest = json!({
-            "schema":3,"version":"1.1.1","channel":"nightly",
-            "sequence":45,"commit":"b".repeat(40),"packages":packages
+            "schema":3,"version":"0.1.2","channel":"nightly",
+            "sequence":2,"commit":"b".repeat(40),"packages":packages
         });
         let manifest_bytes = serde_json::to_vec(&manifest).map_err(|e| e.to_string())?;
         let mut assets = Vec::new();
@@ -154,9 +154,9 @@ mod tests {
             product: PRODUCT.into(),
             target: TARGET.into(),
             channel: "nightly".into(),
-            version: "1.1.1".into(),
-            sequence: 44,
-            revision: 2,
+            version: "0.1.1".into(),
+            sequence: 1,
+            revision: 1,
             commit: "a".repeat(40),
         };
         Ok((
@@ -174,7 +174,7 @@ mod tests {
         let (transport, installed) = fixture(bytes)?;
         let client = WindowsUpdateService::new(transport);
         let candidate = client.check(&installed)?.ok_or("Expected newer build")?;
-        assert_eq!(candidate.sequence, 45);
+        assert_eq!(candidate.sequence, 2);
         let time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|e| e.to_string())?

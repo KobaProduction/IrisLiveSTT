@@ -57,15 +57,13 @@ final class ReleaseUpdater {
         final String channel, version, commit;
         final int sequence;
         final long versionCode;
-        final boolean legacyBridge;
-        Installed(String channel, String version, int sequence, String commit, long code,
-                  boolean legacyBridge) {
+        Installed(String channel, String version, int sequence, String commit, long code) {
             this.channel = channel;
             this.version = version;
             this.sequence = sequence;
             this.commit = commit;
             this.versionCode = code;
-            this.legacyBridge = legacyBridge;
+
         }
     }
 
@@ -105,9 +103,8 @@ final class ReleaseUpdater {
         PackageInfo info = context.getPackageManager().getPackageInfo(
                 context.getPackageName(), PackageManager.GET_META_DATA);
         Bundle metadata = info.applicationInfo == null ? null : info.applicationInfo.metaData;
-        // Preview 9 predates channel metadata, but shares the Stable package ID.
-        String channel = metadata == null ? "stable"
-                : metadata.getString("dev.tinyasr.app.release_channel", "stable");
+        if (metadata == null) throw new IllegalStateException("Release metadata is missing");
+        String channel = metadata.getString("dev.tinyasr.app.release_channel", "");
         if (!UpdateRules.validChannel(channel)
                 || !UpdateRules.validPackage(channel, context.getPackageName())) {
             throw new IllegalStateException("Update channel is not configured in this build");
@@ -121,17 +118,11 @@ final class ReleaseUpdater {
                 : metadata.getString("dev.tinyasr.app.release_commit", "");
         if (commit.startsWith("git:")) commit = commit.substring(4);
         long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-        if (sequence > 0 && (!UpdateRules.validIdentity(channel, name,
-                sequence, revision, commit)
-                || code != UpdateRules.versionCode(channel, sequence))) {
+        if (!UpdateRules.validIdentity(channel, name, sequence, revision, commit)
+                || code != UpdateRules.versionCode(channel, sequence)) {
             throw new IllegalStateException("Installed release identity is inconsistent");
         }
-        boolean legacyBridge = UpdateRules.legacyBridgeTag(
-                context.getString(R.string.built_release_tag));
-        if (legacyBridge && (!"stable".equals(channel) || sequence <= 0)) {
-            throw new IllegalStateException("Legacy bridge identity is inconsistent");
-        }
-        return new Installed(channel, name, sequence, commit, code, legacyBridge);
+        return new Installed(channel, name, sequence, commit, code);
     }
 
     /** Only explicit user interaction calls this method; no network on startup. */
@@ -166,7 +157,7 @@ final class ReleaseUpdater {
         String version = data.getString("version");
         String commit = data.getString("commit");
         int sequence = data.getInt("sequence");
-        int revision = "nightly".equals(channel) ? parseRevision(data, assets) : 0;
+        int revision = "nightly".equals(channel) ? UpdateRules.revision(version) : 0;
         if (!channel.equals(current.channel)
                 || !UpdateRules.releaseTag(tag, channel, version)
                 || !UpdateRules.validIdentity(channel, version, sequence, revision, commit)) {
@@ -190,7 +181,7 @@ final class ReleaseUpdater {
         validateWindowsPackage(packages.getJSONObject("windows-x86_64"), assets,
                 UpdateRules.windowsAssetName(channel, version, revision), tag);
         if (!UpdateRules.newer(current.channel, current.version, current.sequence,
-                current.versionCode, current.legacyBridge, channel, version, sequence, expectedCode)) {
+                current.versionCode, channel, version, sequence, expectedCode)) {
             return null;
         }
         if (!commit.equals(current.commit) && expectedCode > current.versionCode) {
@@ -198,20 +189,6 @@ final class ReleaseUpdater {
                     selected.url, selected.sha256, selected.size, expectedCode);
         }
         return null;
-    }
-
-    /** The revision is encoded in the published nightly package name, as in Blazer. */
-    private static int parseRevision(JSONObject manifest, JSONArray assets) throws Exception {
-        String version = manifest.getString("version");
-        String prefix = "IrisLiveSTT-nightly-" + version + ".";
-        for (int i = 0; i < assets.length(); i++) {
-            String name = assets.getJSONObject(i).optString("name");
-            if (name.startsWith(prefix) && name.endsWith("-android.apk")) {
-                String revision = name.substring(prefix.length(), name.length() - "-android.apk".length());
-                if (revision.matches("[1-9][0-9]{0,8}")) return Integer.parseInt(revision);
-            }
-        }
-        throw new IOException("Nightly revision missing from signed asset identity");
     }
 
     private static Asset validatePackage(JSONObject metadata, JSONArray assets, String name,

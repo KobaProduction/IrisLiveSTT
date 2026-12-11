@@ -1,15 +1,10 @@
 # Iris Live STT — mandatory project map
 
 The product is **Iris Live STT**, published by **Koba Production**.
-The GitHub organization remains `KobaProduction`, and the repository rename
-to `KobaProduction/IrisLiveSTT` has been verified through GitHub.
-Android Preview 9 still enforces the historical `KobaProduction/tinyasr`
-release URL, tag pattern and APK filenames. The rename has already happened,
-so its old in-app updater may no longer locate valid packages. Manual
-installation of a signed APK with the original package ID is the fallback
-until the device migration path is accepted.
-The current Android app is a working Java/JNI integration; the Rust migration
-must retain existing features and signing identity until device acceptance.
+The GitHub repository is `KobaProduction/IrisLiveSTT`.
+The release history and compatibility bridge were reset by operator decision.
+Only fresh Stable/Nightly installations are supported. Android signing remains
+the configured original release certificate, without any Preview updater path.
 
 ## Mandatory engineering authority
 
@@ -67,36 +62,37 @@ remain unchanged until a separately validated Rust replacement exists.
 - No baseline exception list or weakened rules to make gates pass. Reduce
   complexity by extracting meaningful units with one owner each.
 
-## Current delivery policy
+## Current delivery policy — operator decision, 2026-12-11
 
-**Branch policy (operator decision 2026-12-11):** develop directly on `main`
-and maintain a separate `stable` promotion branch. A validated push to
-`main` is intended to publish one rolling Nightly; promotion of an accepted
-new `X.Y.Z` on `stable` publishes immutable Stable `vX.Y.Z`. Do not create
-short-lived feature branches for ordinary solo development. An existing
-`fix/offline-voice-input` branch remains a recovery pointer until its
-unpublished work is safely incorporated.
-**Updated operator authorization (2026-12-11): publish now.** Push on
-`main` directly builds and publishes the rolling Nightly; promotion on
-`stable` builds and publishes immutable Stable releases. No separate
-`IRIS_RELEASES_ENABLED`, `publish`, or manual approval flag is needed.
-Correct concrete build and packaging failures from GitHub Actions. Keep
-original signing identities and ensure new Stable versions are not overwritten. Preserve the original Android
-signing certificate (the active release secret is
-`ANDROID_RELEASE_SIGNING_BUNDLE`, reported configured by the operator).
-Do not regenerate the keystore, rename its internal `tinyasr` alias or
-change the installed Android application IDs. The historical
-`KOBA_SPEECH_ANDROID_SIGNING_KEY` must not be required by new releases.
+Develop directly on `main`. Promote a chosen tested commit to `stable`.
+No feature branches, approvals, or release publication switches are needed.
 
-Adopt semantic base `1.1.1` with `Nightly X.Y.Z.N` on the single rolling
-`nightly` release and immutable Stable `vX.Y.Z` from `stable`. Every cross-platform release
-must contain verified Windows x64 Setup, two originally signed Android APKs
-and a common `release-manifest.json`. `build.yml` is manual debug-only.
-**Operator reset decision (2026-12-11):** the product version is `1.1.1`;
-obsolete `koba-v*` Preview releases and their tags are to be removed after
-the replacement release becomes available. Old Preview 9 clients cannot
-automatically discover the new feed; manual reinstall with the original
-Android signer and unchanged package IDs is the expected migration route.
-Do not reset Android `versionCode` below already installed builds. Public
-Nightly assets necessarily appear as a GitHub Release; GitHub does not offer
-a hidden, publicly downloadable release channel.
+Canonical Rust Cargo baseline is `0.1.0`: the first release build after
+introducing the baseline is `0.1.1`, then `0.1.2`, `0.1.3`, etc. The
+third component is the first-parent Git commit count since the baseline,
+starting at 1. Every release has exactly THREE dot-separated numbers.
+
+- Pushing to `main` builds and publishes the latest rolling Nightly under
+  GitHub release/tag `nightly`. That release has exactly four current assets:
+  Windows x64 Setup, two signed Android APKs and `release-manifest.json`.
+  Older Nightly assets and staging files are deleted after promotion.
+  No previous Nightly packages should be retained in GitHub Releases.
+- Pushing a selected commit to `stable` builds both platforms and publishes
+  one permanent Stable release/tag `vX.Y.N`; each Stable has its own binary
+  downloads and never gets replaced.
+- Release `0.1.N` always uses `sequence=N` and `revision=N` for Nightly
+  (Stable has revision 0 internally). Android signed `versionCode` is
+  `2*N` for Nightly, `2*N+1` for Stable; these counts were deliberately
+  reset for fresh installs. Stable and Nightly Android app IDs are separate.
+- Remove old Preview and old test release tags. Do not retain or restore
+  legacy update bridges. Reinstallation is expected; no prior app version
+  migration or downgrade exceptions are supported.
+- Preserve the original configured signing certificate
+  `ANDROID_RELEASE_SIGNING_BUNDLE`; do not generate or replace its key,
+  certificate, or internal alias. The original signer fingerprint is pinned.
+- The release workflow compiles and publishes after successful push without
+  manual flags. The default local test workflow never publishes.
+
+GitHub Actions build archives are transient and deleted after successful
+publication; the intended durable downloads are Stable releases and the
+single most recent Nightly release.

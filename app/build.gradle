@@ -8,21 +8,23 @@ def releaseChannel = System.getenv('APP_RELEASE_CHANNEL') ?: 'development'
 if (!(releaseChannel in ['development', 'nightly', 'stable'])) {
     throw new GradleException('APP_RELEASE_CHANNEL must be development, nightly or stable')
 }
-def baseVersion = System.getenv('APP_RELEASE_VERSION') ?: '1.1.1'
+def baseVersion = System.getenv('APP_RELEASE_VERSION') ?: '0.1.1'
 if (!(baseVersion ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)/)) {
     throw new GradleException('APP_RELEASE_VERSION must be X.Y.Z')
 }
 def releaseSequence = (System.getenv('APP_RELEASE_SEQUENCE') ?: '0').toInteger()
 def releaseRevision = (System.getenv('APP_RELEASE_REVISION') ?: '0').toInteger()
 def releaseCommit = System.getenv('APP_RELEASE_COMMIT') ?: '0000000000000000000000000000000000000000'
-def code = (System.getenv('APP_ANDROID_VERSION_CODE') ?: '34').toInteger()
+def code = (System.getenv('APP_ANDROID_VERSION_CODE') ?: '1').toInteger()
 if (releaseChannel != 'development') {
-    def expected = 1000 + 2 * releaseSequence + (releaseChannel == 'stable' ? 1 : 0)
-    if (releaseSequence <= 0 || code != expected || code > 2100000000 ||
+    def patch = baseVersion.tokenize('.').last().toInteger()
+    def expected = 2 * releaseSequence + (releaseChannel == 'stable' ? 1 : 0)
+    if (releaseSequence <= 0 || releaseSequence != patch ||
+            code != expected || code > 2100000000 ||
             (releaseChannel == 'stable' && releaseRevision != 0) ||
-            (releaseChannel == 'nightly' && (releaseRevision <= 0 || releaseRevision > releaseSequence)) ||
+            (releaseChannel == 'nightly' && releaseRevision != releaseSequence) ||
             !(releaseCommit ==~ /[0-9a-f]{40}/)) {
-        throw new GradleException('Inconsistent signed release identity')
+        throw new GradleException('Inconsistent numbered X.Y.N release')
     }
 }
 

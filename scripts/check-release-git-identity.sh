@@ -25,22 +25,34 @@ GIT_AUTHOR_NAME='Local Release Fixture' \
 GIT_AUTHOR_EMAIL='fixture@example.invalid' \
 GIT_COMMITTER_NAME='Local Release Fixture' \
 GIT_COMMITTER_EMAIL='fixture@example.invalid' \
-  git commit --quiet -m 'synthetic base 1.1.1'
+  git commit --quiet -m 'synthetic base 0.1.0'
 nightly=$(bash scripts/release-identity.sh nightly)
 grep -Fxq 'APP_RELEASE_TAG=nightly' <<< "$nightly"
 grep -Fxq 'APP_RELEASE_REVISION=1' <<< "$nightly"
-grep -Fxq 'APP_ANDROID_VERSION_CODE=1002' <<< "$nightly"
+grep -Fxq 'APP_ANDROID_VERSION_CODE=2' <<< "$nightly"
 # Stable uses its own promotion branch. It must not depend on a precreated tag.
 git branch stable
 git switch --quiet stable
 stable=$(bash scripts/release-identity.sh stable)
-grep -Fxq 'APP_RELEASE_TAG=v1.1.1' <<< "$stable"
+grep -Fxq 'APP_RELEASE_TAG=v0.1.1' <<< "$stable"
 grep -Fxq 'APP_RELEASE_REVISION=0' <<< "$stable"
-grep -Fxq 'APP_ANDROID_VERSION_CODE=1003' <<< "$stable"
+grep -Fxq 'APP_ANDROID_VERSION_CODE=3' <<< "$stable"
 git switch --quiet main
+# A new main commit increments the third displayed number exactly once.
+printf '# next nightly commit\n' >> rust/Cargo.toml
+git add rust/Cargo.toml
+GIT_AUTHOR_NAME='Local Release Fixture' GIT_AUTHOR_EMAIL='fixture@example.invalid' \
+GIT_COMMITTER_NAME='Local Release Fixture' GIT_COMMITTER_EMAIL='fixture@example.invalid' \
+  git commit --quiet -m 'next Nightly automatically 0.1.2'
+next=$(bash scripts/release-identity.sh nightly)
+grep -Fxq 'APP_RELEASE_VERSION=0.1.2' <<< "$next"
+grep -Fxq 'APP_RELEASE_REVISION=2' <<< "$next"
+grep -Fxq 'APP_ANDROID_VERSION_CODE=4' <<< "$next"
 # The immutable tag is still an accepted input for a tag-based manual fixture.
-git tag v1.1.1
-grep -Fxq 'APP_RELEASE_TAG=v1.1.1' <<< "$(bash scripts/release-identity.sh stable)"
+git switch --quiet stable
+git tag v0.1.1
+grep -Fxq 'APP_RELEASE_TAG=v0.1.1' <<< "$(bash scripts/release-identity.sh stable)"
+git switch --quiet main
 printf '# unfinished change\n' >> rust/Cargo.toml
 if bash scripts/release-identity.sh nightly >/dev/null 2>&1; then
   echo 'Dirty working tree was accepted for release identity' >&2

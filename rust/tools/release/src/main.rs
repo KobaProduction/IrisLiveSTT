@@ -1,5 +1,5 @@
 //! Offline release identity / manifest generator; never calls GitHub or signs.
-//! Semantic `vX.Y.Z`, rolling `Nightly X.Y.Z.N` and schema 3 manifest.
+//! Automatically numbered `vX.Y.N` Stable and rolling `Nightly X.Y.N`.
 use std::{
     collections::BTreeMap,
     env,
@@ -68,7 +68,7 @@ fn release_build(args: &[String]) -> Result<(Build, &str), Error> {
     {
         return Err("Commit must be a lowercase 40-hex Git SHA".into());
     }
-    // A fixed Android code base preserves monotonicity of installed updates.
+    // A clean install starts Android versionCode at 2 (Nightly) or 3 (Stable).
     let build = Build::new(
         version,
         channel,
@@ -88,7 +88,7 @@ fn filename(build: Build, core: bool) -> String {
     let version = build.version.to_string();
     match build.channel {
         Channel::Stable => format!("IrisLiveSTT-{version}{suffix}"),
-        Channel::Nightly => format!("IrisLiveSTT-nightly-{version}.{}{suffix}", build.revision),
+        Channel::Nightly => format!("IrisLiveSTT-nightly-{version}{suffix}"),
     }
 }
 
@@ -153,12 +153,7 @@ fn windows_package(build: Build, path: &str) -> Result<Package, Error> {
     let version = build.version.to_string();
     let expected = match build.channel {
         Channel::Stable => format!("IrisLiveSTT-{version}-windows-x64-setup.exe"),
-        Channel::Nightly => {
-            format!(
-                "IrisLiveSTT-nightly-{version}.{}-windows-x64-setup.exe",
-                build.revision
-            )
-        }
+        Channel::Nightly => format!("IrisLiveSTT-nightly-{version}-windows-x64-setup.exe"),
     };
     if Path::new(path).file_name().and_then(|name| name.to_str()) != Some(&expected) {
         return Err("Windows installer name differs from the release identity".into());
@@ -237,32 +232,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn produces_expected_asset_names() -> Result<(), &'static str> {
-        let v = "1.1.1".parse()?;
-        let nightly = Build::new(
-            v,
-            Channel::Nightly,
-            100,
-            4,
-            DEFAULT_ANDROID_VERSION_CODE_BASE,
-        )?;
-        let stable = Build::new(
-            v,
-            Channel::Stable,
-            100,
-            0,
-            DEFAULT_ANDROID_VERSION_CODE_BASE,
-        )?;
+    fn both_channels_produce_three_part_versioned_assets() -> Result<(), &'static str> {
+        let version = "0.1.1".parse()?;
+        let nightly = Build::new(version, Channel::Nightly, 1, 1, 0)?;
+        let stable = Build::new(version, Channel::Stable, 1, 0, 0)?;
         assert_eq!(
             filename(nightly, false),
-            "IrisLiveSTT-nightly-1.1.1.4-android.apk"
+            "IrisLiveSTT-nightly-0.1.1-android.apk"
         );
         assert_eq!(
             filename(nightly, true),
-            "IrisLiveSTT-nightly-1.1.1.4-android-core.apk"
+            "IrisLiveSTT-nightly-0.1.1-android-core.apk"
         );
-        assert_eq!(filename(stable, false), "IrisLiveSTT-1.1.1-android.apk");
-        assert_eq!(filename(stable, true), "IrisLiveSTT-1.1.1-android-core.apk");
+        assert_eq!(filename(stable, false), "IrisLiveSTT-0.1.1-android.apk");
+        assert_eq!(filename(stable, true), "IrisLiveSTT-0.1.1-android-core.apk");
         Ok(())
     }
 }

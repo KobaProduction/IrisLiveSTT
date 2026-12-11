@@ -9,7 +9,6 @@ bash scripts/check-release-contract.sh
 bash scripts/check-release-git-identity.sh
 bash scripts/check-release-workflows.sh
 bash scripts/check-nightly-assets.sh
-bash scripts/check-legacy-bridge.sh
 bash scripts/check-product-identity.sh
 scripts/check-language-policy.sh
 scripts/check-dictation-draft.sh

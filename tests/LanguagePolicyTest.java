@@ -38,16 +38,6 @@ public final class LanguagePolicyTest {
         rejects(() -> LanguagePolicy.resolve(pack, "auto,ru"));
         rejects(() -> LanguagePolicy.resolve(new String[0], "auto"));
 
-        // The old Auto + allowlist becomes an explicit subset, not all languages.
-        equal("auto", LanguagePolicy.migrate(null, null));
-        equal("auto", LanguagePolicy.migrate("auto", null));
-        equal("en,ru", LanguagePolicy.migrate("auto", "en,ru"));
-        equal("ru", LanguagePolicy.migrate("ru", "en,ru"));
-        equal("en", LanguagePolicy.migrate("en", null));
-        equal("en,ru", LanguagePolicy.migrate("uk", "en,ru"));
-        equal("ru", LanguagePolicy.migrate(null, "ru"));
-        rejects(() -> LanguagePolicy.migrate("auto", ""));
-
         equal("auto", LanguagePolicy.selectionForMode(true, Collections.emptyList()));
         equal("auto", LanguagePolicy.selectionForMode(true, Arrays.asList("en", "ru")));
         equal("ru", LanguagePolicy.selectionForMode(false, Arrays.asList("ru")));

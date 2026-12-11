@@ -28,7 +28,7 @@ ManifestDPIAware true
 !define PRODUCT_NAME "Iris Live STT Nightly"
 !define INSTALL_SUBDIR "Iris Live STT Nightly"
 !define UNINSTALL_KEY "KobaProduction.ASR.Windows.Nightly"
-!define DISPLAY_VERSION "${VERSION}.${REVISION}"
+!define DISPLAY_VERSION "${VERSION}"
 !else if "${CHANNEL}" == "stable"
 !define PRODUCT_NAME "Iris Live STT"
 !define INSTALL_SUBDIR "Iris Live STT"

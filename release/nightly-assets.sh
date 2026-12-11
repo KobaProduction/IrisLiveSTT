@@ -7,7 +7,7 @@
 
 nightly_owned_asset() {
   local name=$1
-  [[ "$name" =~ ^IrisLiveSTT-nightly-[0-9]+(\.[0-9]+){2,3}-(android(-core)?\.apk|windows-x64-setup\.exe)$ ]] ||
+  [[ "$name" =~ ^IrisLiveSTT-nightly-[0-9]+\.[0-9]+\.[0-9]+-(android(-core)?\.apk|windows-x64-setup\.exe)$ ]] ||
     [[ "$name" =~ ^release-manifest\.(previous\.[a-f0-9]{64}|[a-f0-9]{40}\.pending)\.json$ ]]
 }
 
@@ -100,35 +100,25 @@ nightly_read_active() {
   rmdir "$folder"
 }
 
+# Exactly one published Nightly bundle: Windows Setup, two APKs, manifest.
+# Historical packages and staging backups never survive promotion.
 nightly_cleanup_old_assets() {
-  local backup=$1
-  shift
-  local keep=("release-manifest.json" "${filenames[@]}" "$backup" "$@")
-  local id name _digest state created_at target used created_epoch
-  local cutoff
-  cutoff=$(date -u -d '1 hour ago' +%s)
-  while IFS=$'\t' read -r id name _digest state created_at; do
-    nightly_owned_asset "$name" || continue
-    used=false
-    for target in "${keep[@]}"; do
-      if [[ "$name" == "$target" ]]; then
-        used=true
-        break
-      fi
+  local keep=("release-manifest.json" "${filenames[@]}")
+  local id name _digest _state _created item retained
+  while IFS=$'\t' read -r id name _digest _state _created; do
+    retained=false
+    for item in "${keep[@]}"; do
+      if [[ "$name" == "$item" ]]; then retained=true; break; fi
     done
-    [[ "$used" == true ]] && continue
-    [[ "$id" =~ ^[0-9]+$ && "$state" == uploaded ]] || continue
-    # Keep recently uploaded assets even if a newer Nightly superseded
-    # them twice in an hour: a client may still be downloading that build.
-    # Unknown provider timestamps fail closed and retain the asset.
-    if [[ -z "$created_at" ]] ||
-       ! created_epoch=$(date -u -d "$created_at" +%s 2>/dev/null); then
-      continue
-    fi
-    if (( created_epoch > cutoff )); then
-      continue
-    fi
-    gh api -X DELETE "repos/$repo/releases/assets/$id" >/dev/null ||
-      echo "Nightly cleanup warning: could not delete stale $name" >&2
+    [[ "$retained" == true ]] && continue
+    [[ "$id" =~ ^[0-9]+$ ]] || return 1
+    gh api -X DELETE "repos/$repo/releases/assets/$id" >/dev/null
   done < <(nightly_asset_rows)
+  local actual expected
+  actual=$(nightly_asset_rows | cut -f2 | sort)
+  expected=$(printf '%s\n' "${keep[@]}" | sort)
+  if [[ "$actual" != "$expected" ]]; then
+    echo 'Rolling Nightly still contains unexpected assets' >&2
+    return 1
+  fi
 }

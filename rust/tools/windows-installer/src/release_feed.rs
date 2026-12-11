@@ -184,27 +184,9 @@ fn check_package(
     Ok(())
 }
 
-fn expected_name(channel: &str, version: &str, revision: u32, suffix: &str) -> String {
-    let base = if channel == "nightly" {
-        format!("IrisLiveSTT-nightly-{version}.{revision}")
-    } else {
-        format!("IrisLiveSTT-{version}")
-    };
-    format!("{base}-{suffix}")
-}
-
-fn nightly_revision(name: &str, version: &str, sequence: u32) -> Result<u32, String> {
-    let prefix = format!("IrisLiveSTT-nightly-{version}.");
-    let suffix = "-windows-x64-setup.exe";
-    let rev = name
-        .strip_prefix(&prefix)
-        .and_then(|name| name.strip_suffix(suffix))
-        .ok_or("Windows Setup does not encode the Nightly revision")?;
-    let number: u32 = rev.parse().map_err(|_| "Invalid Nightly revision")?;
-    if number == 0 || number > sequence || rev != number.to_string() {
-        return Err("Nightly revision must be canonical and increasing".into());
-    }
-    Ok(number)
+fn expected_name(channel: &str, version: &str, suffix: &str) -> String {
+    let prefix = if channel == "nightly" { "nightly-" } else { "" };
+    format!("IrisLiveSTT-{prefix}{version}-{suffix}")
 }
 
 fn validate_manifest(
@@ -231,12 +213,8 @@ fn validate_manifest(
     if release.draft || !valid_channel {
         return Err("Draft or mismatched release channel".into());
     }
-    let windows = manifest
-        .packages
-        .get("windows-x86_64")
-        .ok_or("Windows Setup missing from manifest")?;
     let revision = if manifest.channel == "nightly" {
-        nightly_revision(&windows.name, &manifest.version, manifest.sequence)?
+        u32::from(version.patch)
     } else {
         0
     };
@@ -257,12 +235,10 @@ fn validate_manifest(
 fn validate_all_packages(
     release: &GitHubRelease,
     manifest: &ReleaseManifest,
-    revision: u32,
 ) -> Result<(), String> {
-    let code = u32::try_from(
-        1000u64 + 2 * u64::from(manifest.sequence) + u64::from(manifest.channel == "stable"),
-    )
-    .map_err(|_| "Android version code exceeds its range")?;
+    let code =
+        u32::try_from(2 * u64::from(manifest.sequence) + u64::from(manifest.channel == "stable"))
+            .map_err(|_| "Android version code exceeds its range")?;
     if code > 2_100_000_000 {
         return Err("Android versionCode exceeds its release limit".into());
     }
@@ -275,7 +251,7 @@ fn validate_all_packages(
             .packages
             .get(key)
             .ok_or("Missing required release package")?;
-        let expected = expected_name(&manifest.channel, &manifest.version, revision, suffix);
+        let expected = expected_name(&manifest.channel, &manifest.version, suffix);
         let (version_code, limit) = if key == "windows-x86_64" {
             (None, MAX_SETUP)
         } else {
@@ -311,7 +287,7 @@ pub fn evaluate(
     let manifest: ReleaseManifest =
         serde_json::from_slice(manifest_bytes).map_err(|_| "Invalid schema-3 release manifest")?;
     let (identity, revision) = validate_manifest(&release, &manifest)?;
-    validate_all_packages(&release, &manifest, revision)?;
+    validate_all_packages(&release, &manifest)?;
     if compare_identities(&identity, installed)? == UpdateDecision::Current {
         return Ok(None);
     }
@@ -344,9 +320,9 @@ mod tests {
             product: PRODUCT.into(),
             target: TARGET.into(),
             channel: "nightly".into(),
-            version: "1.1.1".into(),
-            sequence: 44,
-            revision: 2,
+            version: "0.1.1".into(),
+            sequence: 1,
+            revision: 1,
             commit: "a".repeat(40),
         }
     }
@@ -354,11 +330,11 @@ mod tests {
     fn fixture() -> Result<(Value, Vec<u8>), String> {
         let mut packages = serde_json::Map::new();
         for (key, suffix, code) in [
-            ("android", "android.apk", Some(1090)),
-            ("android-core", "android-core.apk", Some(1090)),
+            ("android", "android.apk", Some(4)),
+            ("android-core", "android-core.apk", Some(4)),
             ("windows-x86_64", "windows-x64-setup.exe", None),
         ] {
-            let name = format!("IrisLiveSTT-nightly-1.1.1.3-{suffix}");
+            let name = format!("IrisLiveSTT-nightly-0.1.2-{suffix}");
             let mut item = json!({"name":name,"size":128,"sha256":"b".repeat(64)});
             if let Some(value) = code {
                 item["version_code"] = json!(value);
@@ -366,8 +342,8 @@ mod tests {
             packages.insert(key.into(), item);
         }
         let manifest = json!({
-            "schema":3,"version":"1.1.1","channel":"nightly",
-            "sequence":45,"commit":"b".repeat(40),"packages":packages,
+            "schema":3,"version":"0.1.2","channel":"nightly",
+            "sequence":2,"commit":"b".repeat(40),"packages":packages,
         });
         let bytes = serde_json::to_vec(&manifest).map_err(error)?;
         let mut assets = Vec::new();
@@ -412,15 +388,13 @@ mod tests {
     fn full_release_checks_all_three_signed_packages() -> Result<(), String> {
         let (release, bytes) = fixture()?;
         let next = check(&release, &bytes, &installed())?.ok_or("Expected update")?;
-        assert_eq!(next.revision, 3);
-        assert_eq!(next.sequence, 45);
-        assert_eq!(
-            next.name,
-            "IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe"
-        );
+        assert_eq!(next.revision, 2);
+        assert_eq!(next.sequence, 2);
+        assert_eq!(next.name, "IrisLiveSTT-nightly-0.1.2-windows-x64-setup.exe");
         let mut current = installed();
-        current.sequence = 45;
-        current.revision = 3;
+        current.sequence = 2;
+        current.version = "0.1.2".into();
+        current.revision = 2;
         current.commit = "b".repeat(40);
         assert!(check(&release, &bytes, &current)?.is_none());
         Ok(())
@@ -433,7 +407,7 @@ mod tests {
         assert!(check(&release, &bytes, &installed()).is_err());
         let (_, valid) = fixture()?;
         let list = release["assets"].as_array_mut().ok_or("Expected assets")?;
-        list.retain(|a| a["name"] != "IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe");
+        list.retain(|a| a["name"] != "IrisLiveSTT-nightly-0.1.2-windows-x64-setup.exe");
         assert!(check(&release, &valid, &installed()).is_err());
         Ok(())
     }
@@ -478,8 +452,9 @@ mod tests {
         other.revision = 0;
         assert!(check(&release, &bytes, &other).is_err());
         let mut newer = installed();
-        newer.sequence = 46;
-        newer.revision = 4;
+        newer.sequence = 3;
+        newer.version = "0.1.3".into();
+        newer.revision = 3;
         assert!(check(&release, &bytes, &newer).is_err());
         Ok(())
     }

@@ -147,8 +147,8 @@ bash scripts/verify-local.sh
 New Rust functions must satisfy Clippy cognitive complexity ≤20, pedantic,
 nursery, no unwrap/panic/expect and the **Briareus V1** AST limits (20
 production / 35 test scores). The gate checks only first-party Iris Live STT
-crates, never reformats the pinned GPL tinyasr vendor. All development remains
-local without tags, commits, pushes or releases.
+crates, never reformats the pinned GPL tinyasr vendor. Development uses direct main commits and rolling Nightly releases;
+selected commits are promoted to stable for immutable downloads.
 
 ## Next migration gates
 
@@ -167,16 +167,16 @@ local without tags, commits, pushes or releases.
    model import and platform update installer. Retain the
    Android voice-only IME shell until accessibility, cursor/composition and
    keyboard switching pass device acceptance.
-4. **Updates and releases** — local Stable `vX.Y.Z`, Nightly `X.Y.Z.N`, release
+4. **Updates and releases** — local Stable `vX.Y.N`, Nightly `X.Y.N`, release
    manifest and verified Android installer identity have initial contracts and
    workflow source. Keep Android Stable package IDs (`dev.tinyasr.app`,
    `.core`), **original persistent signing certificate** (active neutral secret
    `ANDROID_RELEASE_SIGNING_BUNDLE`; the historical secret is no longer used), and
    strictly increasing `versionCode`. Nightly uses separate package IDs.
-   A one-time old-preview updater bridge remains a release acceptance task.
-   Local Android Core Debug and Rust Preview APKs have been built and
-   debug-signed, but no production-signed upgrade, device installation or
-   GitHub release has been performed.
+   The release system has been reset to the 0.1.N version line; no old
+   updater bridge or installed-client migration is maintained. Stable packages
+   and rolling Nightly are published as separate GitHub Releases after CI
+   builds. Native device installation remains a separate acceptance task.
    Future Windows installers have separate signing and OS acceptance.
 5. **Desktop** — add a Windows recording adapter, file/clipboard APIs and
    offline model packaging, sharing the same session coordinator and UI state.

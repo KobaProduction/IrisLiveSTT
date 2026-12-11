@@ -1374,7 +1374,7 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "iris-live-stt-android"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "egui",
  "iris-live-stt-application",
@@ -1389,14 +1389,14 @@ dependencies = [
 
 [[package]]
 name = "iris-live-stt-application"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "iris-live-stt-domain",
 ]
 
 [[package]]
 name = "iris-live-stt-client-core"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "iris-live-stt-application",
  "iris-live-stt-domain",
@@ -1404,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "iris-live-stt-client-ui"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "egui",
  "iris-live-stt-application",
@@ -1414,11 +1414,11 @@ dependencies = [
 
 [[package]]
 name = "iris-live-stt-domain"
-version = "1.1.1"
+version = "0.1.0"
 
 [[package]]
 name = "iris-live-stt-infrastructure"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "iris-live-stt-application",
  "iris-live-stt-domain",
@@ -1432,7 +1432,7 @@ dependencies = [
 
 [[package]]
 name = "iris-live-stt-presentation"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "iris-live-stt-application",
  "iris-live-stt-domain",
@@ -1440,7 +1440,7 @@ dependencies = [
 
 [[package]]
 name = "iris-live-stt-quality"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
@@ -1449,7 +1449,7 @@ dependencies = [
 
 [[package]]
 name = "iris-live-stt-release"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "iris-live-stt-domain",
  "serde",
@@ -1459,7 +1459,7 @@ dependencies = [
 
 [[package]]
 name = "iris-live-stt-windows"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "cpal",
  "eframe",
@@ -1477,7 +1477,7 @@ dependencies = [
 
 [[package]]
 name = "iris-live-stt-windows-installer"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "iris-live-stt-domain",
  "serde",

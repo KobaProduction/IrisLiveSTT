@@ -20,8 +20,6 @@ public final class Prefs {
     private static final String KEY_LAST_CRASH = "last_crash";
     private static final String KEY_CRASHES = "crashes";
     private static final String KEY_SAFE_MODE = "safe_mode";
-    private static final String KEY_LANG_PREFIX = "lang:";
-    private static final String KEY_ALLOWED_PREFIX = "allowed:"; // legacy migration
     private static final String KEY_SELECTION_PREFIX = "selection:";
     private static final String KEY_MANUAL_PREFIX = "manual_selection:";
     private static final String KEY_SYSTEM_PACK = "system_pack";
@@ -102,19 +100,14 @@ public final class Prefs {
 
     public String languageSelectionFor(File pack) {
         String name = pack.getName();
-        String selected = prefs.getString(KEY_SELECTION_PREFIX + name, null);
-        return selected != null ? selected : LanguagePolicy.migrate(
-                prefs.getString(KEY_LANG_PREFIX + name, null),
-                prefs.getString(KEY_ALLOWED_PREFIX + name, null));
+        return prefs.getString(KEY_SELECTION_PREFIX + name, LanguagePolicy.AUTO);
     }
 
     public void setLanguageSelection(File pack, String selection) {
         String name = pack.getName();
         String normalized = LanguagePolicy.normalizeSelection(selection);
         SharedPreferences.Editor change = prefs.edit()
-                .putString(KEY_SELECTION_PREFIX + name, normalized)
-                .remove(KEY_LANG_PREFIX + name)
-                .remove(KEY_ALLOWED_PREFIX + name);
+                .putString(KEY_SELECTION_PREFIX + name, normalized);
         if (!LanguagePolicy.AUTO.equals(normalized)) {
             change.putString(KEY_MANUAL_PREFIX + name, normalized);
         }

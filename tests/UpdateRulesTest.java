@@ -2,69 +2,64 @@ package dev.tinyasr.app;
 
 public final class UpdateRulesTest {
     private static int checked;
-    private static void ok(boolean b, String reason) {
-        if (!b) throw new AssertionError(reason);
+    private static void ok(boolean value, String reason) {
+        if (!value) throw new AssertionError(reason);
         checked++;
     }
     private static void rejects(Runnable action) {
         boolean failed = false;
         try { action.run(); } catch (IllegalArgumentException expected) { failed = true; }
-        ok(failed, "expected argument rejection");
+        ok(failed, "Expected invalid version or package");
     }
     public static void main(String[] args) {
-        ok(UpdateRules.validVersion("1.1.1"), "base version");
-        ok(UpdateRules.validVersion("2099.999.999"), "maximum base");
-        for (String invalid : new String[]{"v1.1.1", "1.1.1.1", "01.1.1", "2.02", "2100.0", "", "2.-1"}) {
+        ok(UpdateRules.validVersion("0.1.1"), "first release");
+        ok(UpdateRules.validVersion("0.1.2"), "second release");
+        for (String invalid : new String[] {
+                "0.1", "0.1.0", "0.1.1.1", "00.1.1", "0.01.1",
+                "0.1.01", "v0.1.1", "", "2.2" }) {
             ok(!UpdateRules.validVersion(invalid), "invalid version " + invalid);
         }
-        ok(UpdateRules.releaseTag("v1.1.1", "stable", "1.1.1"), "stable tag");
-        ok(UpdateRules.releaseTag("nightly", "nightly", "1.1.1"), "nightly tag");
-        ok(!UpdateRules.releaseTag("koba-v2.2-voice-preview.9", "nightly", "2.2"), "legacy tags excluded");
-        ok(!UpdateRules.releaseTag("nightly", "stable", "1.1.1"), "cross-channel tag excluded");
-        ok(UpdateRules.validCommit("a".repeat(40)), "Git SHA");
-        ok(!UpdateRules.validCommit("z".repeat(40)), "invalid SHA");
-        ok(UpdateRules.versionCode("nightly", 17) == 1034, "nightly code");
-        ok(UpdateRules.versionCode("stable", 17) == 1035, "stable code");
+        ok(UpdateRules.revision("0.1.1") == 1, "first build number");
+        ok(UpdateRules.revision("0.1.2") == 2, "second build number");
+        ok(UpdateRules.versionOrder("0.1.2") > UpdateRules.versionOrder("0.1.1"), "ordered");
+        ok(UpdateRules.releaseTag("v0.1.1", "stable", "0.1.1"), "stable tag");
+        ok(UpdateRules.releaseTag("nightly", "nightly", "0.1.1"), "rolling nightly");
+        ok(!UpdateRules.releaseTag("nightly", "stable", "0.1.1"), "cross channel rejected");
+        ok(UpdateRules.validCommit("a".repeat(40)), "full commit");
+        ok(!UpdateRules.validCommit("z".repeat(40)), "bad commit");
+        ok(UpdateRules.versionCode("nightly", 1) == 2, "reset Nightly versionCode");
+        ok(UpdateRules.versionCode("stable", 1) == 3, "reset Stable versionCode");
+        ok(UpdateRules.versionCode("nightly", 2) == 4, "next Nightly versionCode");
         rejects(() -> UpdateRules.versionCode("nightly", 0));
         rejects(() -> UpdateRules.versionCode("nightly", Integer.MAX_VALUE));
-        ok(UpdateRules.validIdentity("stable", "1.1.1", 45, 0, "b".repeat(40)), "stable identity");
-        ok(UpdateRules.validIdentity("nightly", "1.1.1", 45, 3, "b".repeat(40)), "nightly identity");
-        ok(!UpdateRules.validIdentity("stable", "1.1.1", 45, 3, "b".repeat(40)), "stable no revision");
-        ok(!UpdateRules.validIdentity("nightly", "1.1.1", 45, 0, "b".repeat(40)), "nightly revision required");
-        ok("dev.tinyasr.app".equals(UpdateRules.packageName("stable", false)), "stable full package");
-        ok("dev.tinyasr.app.core".equals(UpdateRules.packageName("stable", true)), "stable core package");
-        ok("dev.tinyasr.app.nightly".equals(UpdateRules.packageName("nightly", false)), "nightly full package");
-        ok("dev.tinyasr.app.nightly.core".equals(UpdateRules.packageName("nightly", true)), "nightly core package");
-        ok("IrisLiveSTT-1.1.1-android.apk".equals(UpdateRules.assetName("stable", "1.1.1", 0, "dev.tinyasr.app")), "stable asset");
-        ok("IrisLiveSTT-nightly-1.1.1.3-android-core.apk".equals(UpdateRules.assetName("nightly", "1.1.1", 3, "dev.tinyasr.app.nightly.core")), "nightly asset");
-        rejects(() -> UpdateRules.assetName("nightly", "1.1.1", 3, "dev.tinyasr.app"));
-        ok("IrisLiveSTT-1.1.1-windows-x64-setup.exe".equals(
-                UpdateRules.windowsAssetName("stable", "1.1.1", 0)), "stable Windows Setup");
-        ok("IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe".equals(
-                UpdateRules.windowsAssetName("nightly", "1.1.1", 3)), "nightly Windows Setup");
-        rejects(() -> UpdateRules.windowsAssetName("stable", "1.1.1", 3));
-        rejects(() -> UpdateRules.windowsAssetName("nightly", "1.1.1", 0));
-        ok(UpdateRules.newer("nightly", "1.1.1", 44, 1088, false, "nightly", "1.1.1", 45, 1090), "new nightly");
-        ok(!UpdateRules.newer("nightly", "1.1.1", 45, 1090, false, "nightly", "1.1.1", 45, 1090), "no same nightly");
-        ok(!UpdateRules.newer("stable", "1.1.1", 44, 1089, false, "nightly", "1.1.1", 45, 1090), "no cross-channel");
-        ok(UpdateRules.newer("stable", "1.1.1", 44, 1089, false, "stable", "1.1.2", 46, 1093), "new stable");
-        ok(!UpdateRules.newer("stable", "1.1.1", 44, 1089, false, "stable", "1.1.1", 46, 1093), "same stable excluded");
-        ok(UpdateRules.legacyBridgeTag("koba-v2.2-voice-preview.10"), "first legacy bridge tag");
-        ok(UpdateRules.legacyBridgeTag("koba-v2.2-voice-preview.23"), "later legacy bridge tag");
-        ok(!UpdateRules.legacyBridgeTag("koba-v2.2-voice-preview.9"), "preview 9 not a bridge");
-        ok(!UpdateRules.legacyBridgeTag("v1.1.1"), "stable not a bridge");
-        ok(!UpdateRules.legacyBridgeTag("nightly"), "nightly not a bridge");
-        ok(UpdateRules.newer("stable", "1.1.1", 45, 1091, true,
-                "stable", "1.1.1", 46, 1093), "same-base bridge can upgrade to first Stable");
-        ok(!UpdateRules.newer("stable", "1.1.1", 45, 1091, false,
-                "stable", "1.1.1", 46, 1093), "ordinary Stable cannot be replaced");
-        ok(!UpdateRules.newer("stable", "1.1.1", 45, 1091, true,
-                "stable", "1.1.1", 45, 1091), "bridge cannot reinstall itself");
-        ok(!UpdateRules.newer("stable", "1.1.1", 45, 1091, true,
-                "nightly", "1.1.1", 46, 1092), "bridge cannot switch channels");
-        ok(!UpdateRules.newer("stable", "1.1.1", 45, 1091, true,
-                "stable", "1.1.0", 46, 1093), "bridge cannot downgrade base version");
-        ok(UpdateRules.sha256("sha256:" + "a".repeat(64)).equals("a".repeat(64)), "hash");
+        ok(UpdateRules.validIdentity("stable", "0.1.1", 1, 0, "b".repeat(40)), "stable identity");
+        ok(UpdateRules.validIdentity("nightly", "0.1.1", 1, 1, "b".repeat(40)), "nightly identity");
+        ok(!UpdateRules.validIdentity("nightly", "0.1.1", 1, 2, "b".repeat(40)), "no extra revision");
+        ok(!UpdateRules.validIdentity("stable", "0.1.1", 1, 1, "b".repeat(40)), "stable no nightly revision");
+        ok(!UpdateRules.validIdentity("nightly", "0.1.1", 2, 2, "b".repeat(40)), "sequence matches patch");
+        ok("dev.tinyasr.app".equals(UpdateRules.packageName("stable", false)), "stable full");
+        ok("dev.tinyasr.app.core".equals(UpdateRules.packageName("stable", true)), "stable core");
+        ok("dev.tinyasr.app.nightly".equals(UpdateRules.packageName("nightly", false)), "nightly full");
+        ok("dev.tinyasr.app.nightly.core".equals(UpdateRules.packageName("nightly", true)), "nightly core");
+        ok("IrisLiveSTT-0.1.1-android.apk".equals(
+                UpdateRules.assetName("stable", "0.1.1", 0, "dev.tinyasr.app")), "stable APK");
+        ok("IrisLiveSTT-nightly-0.1.1-android-core.apk".equals(
+                UpdateRules.assetName("nightly", "0.1.1", 1, "dev.tinyasr.app.nightly.core")), "Nightly APK");
+        ok("IrisLiveSTT-0.1.1-windows-x64-setup.exe".equals(
+                UpdateRules.windowsAssetName("stable", "0.1.1", 0)), "stable Setup");
+        ok("IrisLiveSTT-nightly-0.1.1-windows-x64-setup.exe".equals(
+                UpdateRules.windowsAssetName("nightly", "0.1.1", 1)), "nightly Setup");
+        rejects(() -> UpdateRules.assetName("nightly", "0.1.1", 0, "dev.tinyasr.app.nightly"));
+        rejects(() -> UpdateRules.windowsAssetName("stable", "0.1.1", 1));
+        ok(UpdateRules.newer("nightly", "0.1.1", 1, 2,
+                "nightly", "0.1.2", 2, 4), "new Nightly");
+        ok(UpdateRules.newer("stable", "0.1.1", 1, 3,
+                "stable", "0.1.2", 2, 5), "new Stable");
+        ok(!UpdateRules.newer("stable", "0.1.1", 1, 3,
+                "stable", "0.1.1", 1, 3), "stable immutable");
+        ok(!UpdateRules.newer("nightly", "0.1.1", 1, 2,
+                "stable", "0.1.2", 2, 5), "cross channel forbidden");
+        ok(UpdateRules.sha256("sha256:" + "a".repeat(64)).equals("a".repeat(64)), "digest");
         rejects(() -> UpdateRules.sha256("sha256:" + "A".repeat(64)));
         System.out.println("UpdateRules: " + checked + " checks passed");
     }
