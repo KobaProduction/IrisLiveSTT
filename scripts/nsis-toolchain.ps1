@@ -20,9 +20,27 @@ function Get-IrisNsisCompiler {
             if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
                 $temporary = Join-Path $cache ([Guid]::NewGuid().ToString('N') + '.download')
                 try {
-                    Invoke-WebRequest -Uri "https://downloads.sourceforge.net/project/nsis/NSIS%203/$version/$folder.zip" -OutFile $temporary -TimeoutSec 120
-                    if ((Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash -ine $expected) {
-                        throw 'Downloaded NSIS archive does not match the pinned SHA-256.'
+                    # SourceForge sometimes serves an HTML mirror-selection page
+                    # to Invoke-WebRequest. curl.exe follows actual file redirects.
+                    # Never accept a mirror response until its SHA-256 matches.
+                    $sources = @(
+                        "https://downloads.sourceforge.net/project/nsis/NSIS%203/$version/$folder.zip",
+                        "https://master.dl.sourceforge.net/project/nsis/NSIS%203/$version/$folder.zip",
+                        "https://sourceforge.net/projects/nsis/files/NSIS%203/$version/$folder.zip/download"
+                    )
+                    $verified = $false
+                    foreach ($url in $sources) {
+                        & curl.exe --fail --location --silent --show-error --retry 2 --max-time 120 --output $temporary $url
+                        if ($LASTEXITCODE -eq 0 -and
+                            (Test-Path -LiteralPath $temporary -PathType Leaf) -and
+                            (Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash -ieq $expected) {
+                            $verified = $true
+                            break
+                        }
+                        if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+                    }
+                    if (-not $verified) {
+                        throw 'Could not download an NSIS archive matching the pinned SHA-256.'
                     }
                     [IO.File]::Move($temporary, $archive)
                 } finally {
