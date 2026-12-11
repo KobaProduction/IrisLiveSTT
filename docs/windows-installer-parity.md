@@ -1,0 +1,72 @@
+# Windows installer: Blazer reference and Iris Live STT parity
+
+Reference checked on 2026-12-11: `blazer/scripts/installer/blazer.nsi`,
+`service.ps1`, `paths.ps1`, `provider.ps1`, `transaction.ps1`,
+`maintenance.ps1`, `security.nsh`, `uninstaller-branding.nsh`,
+`uninstall-user-data.ps1`, `test-installer.ps1`.
+Iris owns `installer/windows/iris-live-stt.nsi`,
+`close-iris.ps1` and its Rust maintenance transaction in
+`rust/tools/windows-installer`.
+
+| Behavior | Blazer reference | Iris decision / implementation |
+| --- | --- | --- |
+| Setup pages | Welcome, license, progress, finish | Same pages **plus explicit directory selection** before file copy. |
+| Default path | Fixed `Program Files\Blazer` | Channel-specific `Program Files\Koba Production\Iris Live STT` or `Iris Live STT Nightly`; operator may select a different folder. |
+| Remember installation directory | Fixed product path and protected registration | The actually selected `InstallLocation` is stored in HKLM and reused on upgrades. The directory cannot be silently changed during an upgrade. |
+| Uninstaller target | Product-owned fixed path | NSIS `$INSTDIR` from the installed uninstaller, compared with registered `InstallLocation`. No forced default path in `un.onInit`. |
+| Running application | Filter by exact full executable path, Windows session and creation time; send `CloseMainWindow` and wait, no forced kill | Same policy adapted to `IrisLiveSTT.exe` via `close-iris.ps1`; invoked before install/update and uninstall, with abort on failure. |
+| Concurrent operations | One globally named maintenance mutex | Named per-channel NSIS mutex held by setup/uninstall for its lifetime. |
+| Platform checks | x64 Windows 10+ | x64 Windows 10+. |
+| Start Menu | Common Start Menu | Common Start Menu for both channels, distinct shortcuts. |
+| Installed file ownership | Product inventory, checked file hashes, no symlink traversal | Rust product-owned manifest, SHA-256, path checks; untracked files cannot be overwritten. |
+| Interrupted operation | Protected journal with rollback / recovery | Rust transaction stages, backs up and restores managed product files. NSIS registers after file stage, then commits. |
+| Windows registration | HKLM uninstall key, display, version, path, icon and silent uninstaller | HKLM uninstall key with chosen path, display version/icon, normal and silent uninstall commands. |
+| Source/certificate identity | Verified release metadata and pinned toolchain | Exact commit, three-component version, SHA-256, pinned installer toolchain/model bytes. |
+| Native CI | Blazer has an isolated installer fixture | Iris adds Windows PowerShell shutdown-case checks and real silent setup/uninstall in a nested custom destination on a disposable Windows GitHub runner. |
+
+## Intentional product differences
+
+- Blazer manages a VPN tunnel service and Wintun; Iris has no VPN service.
+- Blazer's installer never asks for a destination because its privileged
+  tunnel service assumes the fixed directory. Iris is a standalone speech
+  client and explicitly allows the user to select a directory.
+- Blazer has a consent-based optional removal of its local VPN data. Iris
+  currently **preserves** user models, recordings and settings on uninstall,
+  because data deletion was not requested. No implicit profile deletion.
+- Blazer's Finish page may request a non-elevated app launch through its
+  original user-token bootstrap. Iris does not auto-launch a GUI from its
+  elevated setup process.
+
+## Remaining architecture/security differences
+
+These are not claimed as equivalent to Blazer:
+
+- Blazer has a dual-process original-user / elevated-child bootstrap, with
+  operator SID validation. Iris still runs the NSIS wizard with
+  `RequestExecutionLevel admin`. Do not auto-launch the GUI using that token.
+- Blazer has a specially ACL-protected ProgramData staging directory,
+  registry ACL validation and comprehensive journal recovery for registry,
+  service state, shortcuts and executable files. Iris has strong owned-file
+  verification and a Rust journal **for managed files**, but still stages its
+  elevated maintenance executable in the NSIS plugin temporary directory.
+  Iris's NSIS registry/shortcut rollback is narrower than Blazer's.
+- Blazer supports local data removal with explicit user consent; Iris does not.
+
+## Validation scope
+
+- Source audit checks the selected destination, registry, undo policy,
+  directory page, graceful close and OS/session/identity matching.
+- Offline NSIS 3.08 mock-payload compilation checks both Stable and Nightly.
+  This is **syntax/packaging verification**, not user-visible runtime behavior.
+- The release workflow's Windows 2025 runner checks compiled NSIS 3.13,
+  runs the graceful-close fixture and attempts real silent install/uninstall
+  with a directory containing spaces and a missing intermediate parent.
+  Do not report that as passing until the workflow run actually succeeds.
+- Native GUI acceptance on the operator's Windows machine is distinct:
+  visible directory selection and browsing, existing-path reuse, process
+  shutdown during live dictation, cancellation and UAC prompt behavior.
+
+Do not copy Blazer's service lifecycle or its VPN-specific privilege policies
+into Iris as placeholder code. Close remaining security gaps through a
+separate verified design rather than pretending file-hash checks alone are
+an equivalent protected installation bootstrap.

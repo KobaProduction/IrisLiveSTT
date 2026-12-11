@@ -102,6 +102,11 @@ jobs:
       - name: Stage pinned offline speech models for Windows Setup
         shell: pwsh
         run: ./scripts/stage-android-models.ps1
+      - name: Verify the Blazer-style graceful shutdown contract
+        shell: pwsh
+        run: |
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./installer/windows/test-close-iris.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Iris process shutdown contract failed.' }
       - name: Build native Windows executable
         shell: pwsh
         run: ./scripts/build-windows.ps1
@@ -115,6 +120,14 @@ jobs:
           COMMIT: ${{ needs.preflight.outputs.commit }}
         run: |
           ./scripts/package-windows.ps1 -Channel $env:CHANNEL -Version $env:VERSION -Revision ([int]$env:REVISION) -Sequence ([int]$env:SEQUENCE) -Commit $env:COMMIT
+      - name: Exercise Windows setup and uninstall from a chosen directory
+        shell: pwsh
+        env:
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./installer/windows/test-setup-native.ps1 -Channel $env:CHANNEL -Version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Native installer path/uninstall smoke failed.' }
       - name: Stage verified installer and update metadata
         shell: pwsh
         env:

@@ -274,7 +274,10 @@ fn begin_with_hook(
         if require_existing {
             return Err("Update requires an existing managed installation".into());
         }
-        fs::create_dir(root).map_err(error)?;
+        // The user may select a nested custom folder whose parents do not
+        // exist yet (for example D:\\Apps\\Iris Live STT).
+        fs::create_dir_all(root).map_err(error)?;
+        no_symlink_ancestors(root)?;
     }
     recover(root)?;
     let previous = current(root)?;
@@ -435,6 +438,21 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[test]
+    fn new_install_creates_nested_user_selected_directory() -> Result<(), String> {
+        let fixture = Fixture::new()?;
+        let root = fixture
+            .root
+            .join("Chosen Location")
+            .join("Apps")
+            .join("Iris Live STT");
+        let first = fixture.payload("first", "0.1.1", 1, 1)?;
+        assert_eq!(apply(&first, &root, false)?, ApplyOutcome::Installed);
+        assert!(root.join("IrisLiveSTT.exe").exists());
+        assert_eq!(owned(&root)?.identity.version, "0.1.1");
+        Ok(())
     }
 
     #[test]

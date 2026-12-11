@@ -68,6 +68,15 @@ model staging and Stable/Nightly model directories. The native Windows EXE and i
 each release; GUI installation and real spoken-word recognition still
 require hands-on Windows acceptance.
 
+## Windows installation
+
+The Windows installer now has a Welcome, License, destination-folder selection,
+copying, and Finish wizard. You choose the installation directory before any
+program files are replaced; subsequent versions reuse the registered folder.
+Uninstall and updates request a graceful shutdown of the installed Iris Live
+STT window before changing files. Models, settings and recordings in user data
+are preserved by uninstall. See [the Blazer installer parity audit](docs/windows-installer-parity.md).
+
 ## Windows global dictation prototype
 
 The Windows-only source is being extended with a **Ctrl+Alt+Space** voice

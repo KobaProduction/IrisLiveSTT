@@ -91,6 +91,16 @@ The Android signing secret is `ANDROID_RELEASE_SIGNING_BUNDLE`, containing
 the original signing certificate. The signing script validates its pinned
 certificate fingerprint. The keystore is not regenerated or disclosed.
 
+Windows Setup uses the NSIS Welcome → License → Directory → Install → Finish
+wizard. Installation begins only after the user selects/confirms a folder.
+The chosen folder is recorded under the channel-specific Windows uninstall key;
+manual upgrades reuse it. Uninstall closes the exact running Iris executable
+in its Windows session before removing verified owned files. If a process
+cannot close normally, neither installation nor removal forcibly kills it.
+The uninstall command is bound to the original registered directory.
+See [the full Blazer installer comparison](windows-installer-parity.md),
+including intentional differences and remaining native acceptance boundaries.
+
 Windows Setup includes the Rust maintenance helper and pinned
 `en-ru-uk.tzf` plus `silero_vad.onnx` models. Windows installs Stable and
 Nightly in separate Program Files directories. User-imported models and

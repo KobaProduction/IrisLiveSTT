@@ -5,6 +5,7 @@ Unicode true
 ManifestDPIAware true
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "WinVer.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 
@@ -22,6 +23,9 @@ ManifestDPIAware true
 !endif
 !ifndef SETUP_OUT
 !error "Pass -DSETUP_OUT=<new exe filename>"
+!endif
+!ifndef CLOSE_HELPER
+!error "Pass -DCLOSE_HELPER=<absolute path to close-iris.ps1>"
 !endif
 
 !if "${CHANNEL}" == "nightly"
@@ -54,36 +58,120 @@ ShowInstDetails show
 ShowUninstDetails show
 
 !define PRODUCT_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}"
+; Prefer the actual registered folder for manual upgrades.
+InstallDirRegKey HKLM "${PRODUCT_REG}" "InstallLocation"
+Var ExistingInstallDir
+Var SetupMutex
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE"
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryChosen
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_UNPAGE_FINISH
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Russian"
 
+LangString ExistingDirectoryLocked ${LANG_ENGLISH} "This channel is already installed at $ExistingInstallDir. Choose that folder or uninstall it before changing the location."
+LangString ExistingDirectoryLocked ${LANG_RUSSIAN} "Эта версия уже установлена в $ExistingInstallDir. Выберите ту же папку либо сначала удалите приложение."
+LangString ShutdownFailed ${LANG_ENGLISH} "Could not close the installed Iris Live STT application. $R5 No program files were changed."
+LangString ShutdownFailed ${LANG_RUSSIAN} "Не удалось закрыть Iris Live STT. $R5 Файлы программы не изменены."
+LangString SetupAlreadyRunning ${LANG_ENGLISH} "Another Iris Live STT setup or uninstaller is already running."
+LangString SetupAlreadyRunning ${LANG_RUSSIAN} "Установка или удаление Iris Live STT уже выполняется."
+LangString WrongPlatform ${LANG_ENGLISH} "Iris Live STT requires Windows 10 x64 or newer."
+LangString WrongPlatform ${LANG_RUSSIAN} "Для Iris Live STT нужна Windows 10 x64 или новее."
+LangString InvalidUninstallLocation ${LANG_ENGLISH} "Uninstaller is not running from its registered installation directory. No files were removed."
+LangString InvalidUninstallLocation ${LANG_RUSSIAN} "Программа удаления запущена не из зарегистрированной папки. Файлы не удалены."
+
+; Both install and uninstall hold one channel-specific mutex for their lifetime.
+!macro GuardSetupMutex
+  System::Call 'kernel32::CreateMutexW(p0,i0,w"Global\KobaProduction.IrisLiveSTT.${CHANNEL}.Setup")p.r0 ?e'
+  StrCpy $SetupMutex $0
+  Pop $R4
+  ${If} $SetupMutex == 0
+    MessageBox MB_ICONSTOP "$(SetupAlreadyRunning)" /SD IDOK
+    Abort
+  ${EndIf}
+  ${If} $R4 == 183
+    MessageBox MB_ICONSTOP "$(SetupAlreadyRunning)" /SD IDOK
+    Abort
+  ${EndIf}
+!macroend
+
+; Blazer's process policy: match the full installed executable path and
+; Windows logon session, request WM_CLOSE, and wait rather than killing it.
+!macro CloseOwnedIris
+  SetDetailsPrint none
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=CloseIris.ps1" "${CLOSE_HELPER}"
+  SetDetailsPrint both
+  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\CloseIris.ps1" -InstallDirectory "$INSTDIR"'
+  Pop $R4
+  Pop $R5
+  ${If} $R4 != "0"
+    MessageBox MB_ICONSTOP "$(ShutdownFailed)" /SD IDOK
+    Abort
+  ${EndIf}
+!macroend
+
+Function DirectoryChosen
+  ; An update must not silently orphan the previously registered install.
+  ${If} $ExistingInstallDir != ""
+  ${AndIf} $INSTDIR != $ExistingInstallDir
+    MessageBox MB_ICONSTOP "$(ExistingDirectoryLocked)" /SD IDOK
+    Abort
+  ${EndIf}
+FunctionEnd
+
 Function .onInit
   SetRegView 64
-  StrCpy $INSTDIR "$PROGRAMFILES64\Koba Production\${INSTALL_SUBDIR}"
+  SetShellVarContext all
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Iris Live STT requires Windows x64."
+  ${OrIfNot} ${AtLeastWin10}
+    MessageBox MB_ICONSTOP "$(WrongPlatform)" /SD IDOK
     Abort
+  ${EndIf}
+  !insertmacro GuardSetupMutex
+  ; Never replace the user's chosen installation directory with a default.
+  StrCpy $ExistingInstallDir ""
+  ReadRegStr $R0 HKLM "${PRODUCT_REG}" "InstallLocation"
+  ${If} $R0 != ""
+    IfFileExists "$R0\app-installation.json" 0 no_registered_install
+      StrCpy $ExistingInstallDir "$R0"
+      StrCpy $INSTDIR "$R0"
+    no_registered_install:
   ${EndIf}
 FunctionEnd
 
 Function un.onInit
   SetRegView 64
-  StrCpy $INSTDIR "$PROGRAMFILES64\Koba Production\${INSTALL_SUBDIR}"
+  SetShellVarContext all
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Iris Live STT requires Windows x64."
+  ${OrIfNot} ${AtLeastWin10}
+    MessageBox MB_ICONSTOP "$(WrongPlatform)" /SD IDOK
+    Abort
+  ${EndIf}
+  !insertmacro GuardSetupMutex
+  ; NSIS supplies $INSTDIR from the original uninstaller location.
+  ; Never overwrite it with Program Files (custom installations are valid).
+  ReadRegStr $R0 HKLM "${PRODUCT_REG}" "InstallLocation"
+  ${If} $R0 == ""
+  ${OrIf} $INSTDIR != $R0
+    MessageBox MB_ICONSTOP "$(InvalidUninstallLocation)" /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
 
 Section "Install" MainSection
   SetRegView 64
-  InitPluginsDir
+  ; After the user confirmed the destination, close only this installed app.
+  !insertmacro CloseOwnedIris
+  DetailPrint "Installation destination: $INSTDIR"
+  SetDetailsPrint none
   CreateDirectory "$PLUGINSDIR\iris-payload"
   SetOutPath "$PLUGINSDIR\iris-payload"
   File "${STAGE}\IrisLiveSTT.exe"
@@ -97,6 +185,8 @@ Section "Install" MainSection
   File "${STAGE}\app-owned-files.json"
   SetOutPath "$PLUGINSDIR"
   File "/oname=IrisMaintenance.exe" "${STAGE}\IrisMaintenance.exe"
+  SetDetailsPrint both
+  DetailPrint "Installing Iris Live STT to: $INSTDIR"
 
   ; Never rename or delete another program just because it has the same name.
   ; The Rust owner rejects a running/locked executable and restores old files.
@@ -145,6 +235,12 @@ Section "Install" MainSection
   IfErrors rollback
   WriteRegStr HKLM "${PRODUCT_REG}" "UninstallString" '$\"$INSTDIR\uninstall.exe$\"'
   IfErrors rollback
+  WriteRegStr HKLM "${PRODUCT_REG}" "QuietUninstallString" '$\"$INSTDIR\uninstall.exe$\" /S'
+  IfErrors rollback
+  WriteRegStr HKLM "${PRODUCT_REG}" "DisplayIcon" "$INSTDIR\IrisLiveSTT.exe"
+  IfErrors rollback
+  WriteRegStr HKLM "${PRODUCT_REG}" "URLInfoAbout" "https://github.com/KobaProduction/IrisLiveSTT"
+  IfErrors rollback
   WriteRegDWORD HKLM "${PRODUCT_REG}" "NoModify" 1
   IfErrors rollback
   WriteRegDWORD HKLM "${PRODUCT_REG}" "NoRepair" 1
@@ -177,17 +273,17 @@ Section "Install" MainSection
       WriteRegStr HKLM "${PRODUCT_REG}" "DisplayVersion" "$R8"
     ${EndIf}
     ${If} $R5 != 0
-      MessageBox MB_ICONSTOP "Iris Live STT setup failed. Automatic recovery also failed. Preserve the installation directory for repair."
+      MessageBox MB_ICONSTOP "Iris Live STT setup failed. Automatic recovery also failed. Preserve the installation directory for repair." /SD IDOK
       Abort
     ${EndIf}
     Goto install_failed
 
   backup_failed:
-    MessageBox MB_ICONSTOP "Could not back up the existing uninstaller. No application files were replaced."
+    MessageBox MB_ICONSTOP "Could not back up the existing uninstaller. No application files were replaced." /SD IDOK
     Abort
 
   install_failed:
-    MessageBox MB_ICONSTOP "Installation failed or the application is running. Close Iris Live STT and retry; existing user data was not deleted."
+    MessageBox MB_ICONSTOP "Installation failed or the application is running. Close Iris Live STT and retry; existing user data was not deleted." /SD IDOK
     Abort
 
   install_done:
@@ -195,14 +291,17 @@ SectionEnd
 
 Section "Uninstall"
   SetRegView 64
-  ; Use the same verifier before deleting an installation. Damaged or unknown
-  ; files are never erased merely because a folder name matches.
-  InitPluginsDir
+  ; A custom installation must be removed from its actual location.
+  ; Close that installation's GUI and microphone worker before deleting EXE.
+  !insertmacro CloseOwnedIris
+  ; Verify owned files before deleting. Never delete an unrelated program.
+  SetDetailsPrint none
   SetOutPath "$PLUGINSDIR"
   File "/oname=IrisMaintenance.exe" "${STAGE}\IrisMaintenance.exe"
+  SetDetailsPrint both
   ExecWait '"$PLUGINSDIR\IrisMaintenance.exe" verify "$INSTDIR" "${CHANNEL}"' $R4
   ${If} $R4 != 0
-    MessageBox MB_ICONSTOP "Installation verification failed. Files were preserved for repair."
+    MessageBox MB_ICONSTOP "Installation verification failed. Files were preserved for repair." /SD IDOK
     Abort
   ${EndIf}
   ClearErrors
@@ -225,7 +324,7 @@ Section "Uninstall"
   Goto uninstall_done
 
   uninstall_failed:
-    MessageBox MB_ICONSTOP "Iris Live STT is still running or locked. No other product files were removed."
+    MessageBox MB_ICONSTOP "Iris Live STT is still running or locked. No other product files were removed." /SD IDOK
     Abort
   uninstall_done:
 SectionEnd

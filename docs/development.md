@@ -44,6 +44,11 @@ Clean Architecture — самостоятельное обязательное �
 описанное в [architecture.md](architecture.md), со ссылкой на универсальный
 [AI Agent Workflow](https://github.com/ArthurKoba/ai-agent-workflow).
 
+Для поведения установщика Windows и полной сравнительной матрицы Blazer
+см. [windows-installer-parity.md](windows-installer-parity.md). GitHub Windows
+Runner проверяет NSIS 3.13, штатное закрытие процесса и установку/удаление
+в пользовательской вложенной папке; GUI на ноутбуке проверяется отдельно.
+
 ## Локальная проверка
 
 Из корня репозитория, без публикации:

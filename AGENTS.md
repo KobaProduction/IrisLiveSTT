@@ -28,6 +28,8 @@ or an owner.
 - Rust migration boundaries and known Android constraints: [`docs/RUST_MIGRATION.md`](docs/RUST_MIGRATION.md).
 - Release channels, immutable stable tags, Android signing and update manifest:
   [`docs/releases.md`](docs/releases.md).
+- Windows Setup/Uninstall parity with Blazer and native-acceptance differences:
+  [`docs/windows-installer-parity.md`](docs/windows-installer-parity.md).
 - Lint, complexity and local validation commands: [`docs/development.md`](docs/development.md).
 - IME/capture and Editor focus correctness: [`docs/VOICE_INPUT.md`](docs/VOICE_INPUT.md).
 - Android Gradle/JNI and model provisioning: `app/`, `third_party/tinyasr/`.
