@@ -4,7 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-ref='koba-v2.2-voice-preview.9'
+# The original Preview 9 commit remains in main history even after
+# deleting obsolete public Preview releases and tags.
+ref='c34f3eebfd95d309c4d771a77b2ab503361c445d'
 git show "$ref:app/src/main/java/dev/tinyasr/app/UpdateRules.java" > "$work/UpdateRules.java"
 git show "$ref:app/src/main/java/dev/tinyasr/app/ReleaseUpdater.java" > "$work/ReleaseUpdater.java"
 grep -Fq 'https://github.com/KobaProduction/tinyasr/releases/download/' "$work/ReleaseUpdater.java"

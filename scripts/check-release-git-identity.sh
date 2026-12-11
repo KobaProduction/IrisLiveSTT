@@ -16,6 +16,9 @@ cp third_party/tinyasr/Cargo.toml "$work/third_party/tinyasr/Cargo.toml"
 printf 'pub fn synthetic_fixture() {}\n' > "$work/third_party/tinyasr/src/lib.rs"
 cp scripts/release-identity.sh "$work/scripts/"
 cd "$work"
+# The disposable fixture has its own synthetic HEAD and branch. Never let
+# the calling GitHub Actions branch/SHA impersonate this test repository.
+unset GITHUB_REF GITHUB_SHA
 git init --quiet -b main
 git add .gitignore rust scripts third_party
 GIT_AUTHOR_NAME='Local Release Fixture' \
