@@ -28,27 +28,38 @@ stable_publish() {
       return 1
     fi
   done <<< "$published_tags"
-  if gh api "repos/$repo/git/ref/tags/$tag" >/dev/null 2>&1; then
-    [[ $(git rev-parse --verify "${tag}^{commit}") == "$commit" ]] || {
-      echo 'Stable tag does not match the built commit' >&2
+  local tag_sha
+  tag_sha=$(gh api "repos/$repo/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null || true)
+  if [[ -n "$tag_sha" ]]; then
+    [[ "$tag_sha" == "$commit" ]] || {
+      echo 'Stable remote tag does not match built commit' >&2
       return 1
     }
   else
     gh api -X POST "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$commit" >/dev/null
   fi
-  if gh api "repos/$repo/releases/tags/$tag" >/dev/null 2>&1; then
-    state=$(gh api "repos/$repo/releases/tags/$tag")
-    jq -e --arg tag "$tag" '.draft == true and .prerelease == false and .tag_name == $tag' \
-      <<< "$state" >/dev/null || {
-        echo 'Stable release already exists; refusing to mutate it' >&2
-        return 1
-      }
-  else
+  # The releases/tags endpoint omits unpublished drafts (GitHub HTTP 404).
+  # Search the authenticated releases list instead, including draft entries.
+  state=$(gh api --paginate "repos/$repo/releases?per_page=100" |
+    jq -sr --arg tag "$tag" '
+      [.[][] | select(.tag_name == $tag)] |
+      if length > 1 then error("Duplicate Stable releases")
+      elif length == 1 then .[0]
+      else empty end')
+  if [[ -z "$state" ]]; then
     gh release create "$tag" --repo "$repo" --verify-tag --draft \
       --title "Iris Live STT ${tag#v} · Stable" \
       --notes 'Iris Live STT Stable: Windows x64 Setup and signed Android APKs.'
-    state=$(gh api "repos/$repo/releases/tags/$tag")
+    state=$(gh api --paginate "repos/$repo/releases?per_page=100" |
+      jq -sr --arg tag "$tag" '
+        [.[][] | select(.tag_name == $tag)] |
+        if length == 1 then .[0] else error("Stable draft not found") end')
   fi
+  jq -e --arg tag "$tag" '.draft == true and .prerelease == false and .tag_name == $tag' \
+    <<< "$state" >/dev/null || {
+      echo 'Stable release already exists; refusing to mutate it' >&2
+      return 1
+    }
   id=$(jq -er '.id | select(type == "number")' <<< "$state")
   for asset in "$full" "$core" "$windows" "$manifest"; do
     name=$(basename "$asset")
