@@ -26,13 +26,18 @@ function Get-RegisteredTask {
     param($Folder, [string]$Name)
     try { return $Folder.GetTask($Name) }
     catch {
-        # Windows PowerShell 5 wraps ITaskFolder.GetTask COM failures in
-        # MethodInvocationException; a typed COMException catch misses them.
+        # Depending on Windows PowerShell's COM binder, GetTask's
+        # 0x80070002 may surface as FileNotFoundException, COMException,
+        # or a wrapped MethodInvocationException. Inspect HRESULT, not type.
         $cause = $_.Exception
-        while ($cause -and $cause -isnot [Runtime.InteropServices.COMException]) {
+        while ($cause) {
+            if ($cause.HResult -eq -2147024894) { return $null }
             $cause = $cause.InnerException
         }
-        if ($cause -and $cause.ErrorCode -eq -2147024894) { return $null }
+        # The Windows PowerShell COM method binder sometimes drops the
+        # HRESULT on the wrapped exception but includes it in the message.
+        # This fallback is limited to this one GetTask lookup.
+        if ($_.Exception.Message -match '0x80070002') { return $null }
         throw
     }
 }
