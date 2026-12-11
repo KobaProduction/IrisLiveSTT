@@ -109,7 +109,7 @@ if release/prepare-candidate.sh nightly 2.2 45 3 "$commit" \
 fi
 
 # Publisher must refuse when invoked outside the repository Actions context.
-if bash release/publish-github.sh nightly nightly "$commit" \
+if GITHUB_REPOSITORY= bash release/publish-github.sh nightly nightly "$commit" \
     "$work/package-nightly" >"$work/bad" 2>&1; then
   echo 'GitHub publishing was allowed outside the repository workflow' >&2
   exit 1
