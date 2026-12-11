@@ -125,8 +125,18 @@ try {
     try {
         $afterTask = $tasks.GetTask($taskName)
         $taskRemains = $null -ne $afterTask
-    } catch [Runtime.InteropServices.COMException] {
-        if ($_.Exception.ErrorCode -ne -2147024894) { throw }
+    } catch {
+        # ITaskFolder.GetTask raises 0x80070002 when uninstall removed the
+        # task. Windows PowerShell may wrap it as FileNotFoundException.
+        $missing = $false
+        $cause = $_.Exception
+        while ($cause) {
+            if ($cause.HResult -eq -2147024894) { $missing = $true; break }
+            $cause = $cause.InnerException
+        }
+        if (-not $missing -and $_.Exception.Message -notmatch '0x80070002') {
+            throw
+        }
     }
     if ($taskRemains) { throw 'Uninstall left the login task behind.' }
     Write-Output "Native $Channel $Version setup: GUI subsystem, logon task, custom folder and uninstall passed."
