@@ -16,12 +16,17 @@ impl EditorTarget {
         let element = automation
             .get_focused_element()
             .map_err(|error| error.to_string())?;
-        let acceptable = matches!(
-            element
-                .get_control_type()
-                .map_err(|error| error.to_string())?,
-            ControlType::Edit | ControlType::Document
-        );
+        let kind = element
+            .get_control_type()
+            .map_err(|error| error.to_string())?;
+        let acceptable = matches!(kind, ControlType::Edit | ControlType::Document)
+            || (kind == ControlType::Custom
+                && element
+                    .is_keyboard_focusable()
+                    .map_err(|error| error.to_string())?
+                && element
+                    .is_content_element()
+                    .map_err(|error| error.to_string())?);
         if !acceptable || !element.is_enabled().map_err(|error| error.to_string())? {
             return Err("Select an editable text field before using the hotkey".into());
         }
@@ -39,6 +44,12 @@ impl EditorTarget {
             automation,
             element,
         })
+    }
+
+    pub fn is_same_editor(&self, other: &Self) -> Result<bool, String> {
+        self.automation
+            .compare_elements(&self.element, &other.element)
+            .map_err(|error| error.to_string())
     }
 
     pub fn can_write(&self) -> Result<bool, String> {

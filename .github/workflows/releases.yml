@@ -92,11 +92,6 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify missing Task Scheduler entry before compiling
-        shell: pwsh
-        run: |
-          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./installer/windows/autostart.ps1 -Operation Snapshot -Channel nightly -InstallDirectory (Join-Path $env:RUNNER_TEMP 'NoIrisInstallationYet') -SnapshotPath (Join-Path $env:RUNNER_TEMP 'iris-absent-task.xml')
-          if ($LASTEXITCODE -ne 0) { throw 'Clean machine must allow missing Iris logon task.' }
       - name: Install pinned Rust/MSVC toolchain
         shell: pwsh
         run: |
@@ -107,11 +102,6 @@ jobs:
       - name: Stage pinned offline speech models for Windows Setup
         shell: pwsh
         run: ./scripts/stage-android-models.ps1
-      - name: Verify the Blazer-style graceful shutdown contract
-        shell: pwsh
-        run: |
-          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./installer/windows/test-close-iris.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Iris process shutdown contract failed.' }
       - name: Build native Windows executable
         shell: pwsh
         run: ./scripts/build-windows.ps1

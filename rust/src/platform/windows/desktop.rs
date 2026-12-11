@@ -17,12 +17,13 @@ use iris_live_stt_presentation::Controller;
 use iris_live_stt_presentation::Screen;
 use iris_live_stt_windows_installer::{InstalledIdentity, META, load};
 use std::{
+    collections::VecDeque,
     env,
     path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicU32, AtomicU64, Ordering},
-        mpsc::{self, Receiver},
+        mpsc::{self, Receiver, Sender},
     },
 };
 
@@ -116,6 +117,12 @@ struct DesktopApp {
     editor: Option<EditorTarget>,
     text_cursor: TextCursor,
     voice_palette: bool,
+    pending_start: bool,
+    pending_stop: bool,
+    stop_after_start: bool,
+    palette_tx: Sender<dictation_panel::Action>,
+    palette_rx: Receiver<dictation_panel::Action>,
+    waveform: VecDeque<f32>,
     tray: Tray,
     exit_requested: bool,
     close_signal: PathBuf,
@@ -131,11 +138,13 @@ impl DesktopApp {
     ) -> Result<Self, String> {
         let tray = Tray::new(&repaint).map_err(|error| error.to_string())?;
         let (errors_tx, errors) = mpsc::channel();
+        let (palette_tx, palette_rx) = mpsc::channel();
         let hotkey = HotkeyListener::register(repaint.clone());
         let (hotkey, hotkey_error) = match hotkey {
             Ok(listener) => (Some(listener), None),
             Err(problem) => (None, Some(problem)),
         };
+        let show_initial_error = hotkey_error.is_some();
         Ok(Self {
             view,
             client,
@@ -155,7 +164,13 @@ impl DesktopApp {
             hotkey_error,
             editor: None,
             text_cursor: TextCursor::default(),
-            voice_palette: false,
+            voice_palette: show_initial_error,
+            pending_start: false,
+            pending_stop: false,
+            stop_after_start: false,
+            palette_tx,
+            palette_rx,
+            waveform: VecDeque::from(vec![0.0; 40]),
             tray,
             exit_requested: false,
             close_signal,
@@ -204,9 +219,12 @@ impl DesktopApp {
             return;
         }
         self.poll_hotkey();
+        self.process_palette_actions();
         self.update_capture();
-        self.check_editor_focus();
+        self.reconcile_voice_session();
         self.insert_committed_text();
+        self.update_waveform();
+        self.show_palette(ctx);
         // Installer requests are stored in the protected installation
         // directory, including while the main window is hidden in the tray.
         ctx.request_repaint_after(std::time::Duration::from_millis(
@@ -218,6 +236,98 @@ impl DesktopApp {
         ));
         if self.voice_palette {
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        }
+    }
+
+    fn show_palette(&mut self, ctx: &egui::Context) {
+        if let (true, Some(snapshot)) = (self.voice_palette, self.client.snapshot()) {
+            dictation_panel::show(
+                ctx,
+                &snapshot,
+                self.waveform.make_contiguous(),
+                self.hotkey_error.as_deref(),
+                &self.palette_tx,
+            );
+        }
+    }
+
+    fn update_waveform(&mut self) {
+        if !self.voice_palette {
+            return;
+        }
+        let active = self
+            .client
+            .snapshot()
+            .is_some_and(|snapshot| snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard));
+        let level = if active {
+            f32::from_bits(self.microphone_level.load(Ordering::Acquire))
+        } else {
+            0.0
+        };
+        let _ = self.waveform.pop_front();
+        self.waveform.push_back(level);
+    }
+
+    fn reconcile_voice_session(&mut self) {
+        let Some(snapshot) = self.client.snapshot() else {
+            return;
+        };
+        if self.pending_start && snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard) {
+            self.pending_start = false;
+            if self.stop_after_start {
+                self.stop_after_start = false;
+                self.pending_stop = self.client.send(Intent::Stop(Owner::VoiceKeyboard)).is_ok();
+            }
+        }
+        if self.pending_start && snapshot.phase == Phase::Idle && snapshot.last_error.is_some() {
+            self.pending_start = false;
+            self.stop_after_start = false;
+            self.hotkey_error = snapshot.last_error;
+        }
+        if self.pending_stop && snapshot.phase == Phase::Idle {
+            self.pending_stop = false;
+            self.stop_after_start = false;
+            self.voice_palette = false;
+            self.editor = None;
+            self.hotkey_error = None;
+        }
+    }
+
+    fn process_palette_actions(&mut self) {
+        let commands: Vec<_> = self.palette_rx.try_iter().collect();
+        for action in commands {
+            self.handle_palette_action(action);
+        }
+    }
+
+    fn handle_palette_action(&mut self, action: dictation_panel::Action) {
+        let phase = self.client.snapshot().map(|state| state.phase);
+        match (action, phase) {
+            (dictation_panel::Action::Pause, Some(Phase::Capturing(Owner::VoiceKeyboard))) => {
+                let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
+            }
+            (dictation_panel::Action::Resume, Some(Phase::Paused(Owner::VoiceKeyboard))) => {
+                let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
+            }
+            (
+                dictation_panel::Action::Stop,
+                Some(Phase::Capturing(Owner::VoiceKeyboard) | Phase::Paused(Owner::VoiceKeyboard)),
+            ) => {
+                self.pending_stop = self.client.send(Intent::Stop(Owner::VoiceKeyboard)).is_ok();
+            }
+            (dictation_panel::Action::Stop, Some(Phase::Idle)) if self.pending_start => {
+                self.stop_after_start = true;
+            }
+            (dictation_panel::Action::Stop, Some(Phase::Idle)) => {
+                self.voice_palette = false;
+                self.editor = None;
+                self.hotkey_error = None;
+            }
+            (dictation_panel::Action::DismissError, _) => {
+                self.hotkey_error = None;
+                let _ = self.client.send(Intent::DismissError);
+            }
+            _ => {}
         }
     }
 
@@ -275,19 +385,23 @@ impl DesktopApp {
             .map(|listener| listener.events.try_iter().collect())
             .unwrap_or_default();
         for () in events {
+            if self.pending_start || self.pending_stop {
+                continue;
+            }
             let target = match self.client.snapshot().map(|state| state.phase) {
                 Some(Phase::Idle) => EditorTarget::capture(),
                 Some(
                     Phase::Capturing(Owner::VoiceKeyboard) | Phase::Paused(Owner::VoiceKeyboard),
-                ) => self
-                    .editor
-                    .clone()
-                    .ok_or_else(|| "Voice-keyboard editor was lost".into()),
+                ) => EditorTarget::capture()
+                    .or_else(|_| self.editor.clone().ok_or("Select a text field".into())),
                 _ => Err("Stop the current dictation before using the global hotkey".into()),
             };
             match target {
                 Ok(target) => self.toggle_dictation(target),
-                Err(problem) => self.hotkey_error = Some(problem),
+                Err(problem) => {
+                    self.hotkey_error = Some(problem);
+                    self.voice_palette = true;
+                }
             }
         }
     }
@@ -298,40 +412,52 @@ impl DesktopApp {
         };
         match snapshot.phase {
             Phase::Idle if snapshot.selected_model.is_some() => {
-                self.text_cursor.begin(
-                    snapshot.transcript.committed(),
-                    snapshot.transcript.generation(),
-                );
-                self.editor = Some(target);
-                self.hotkey_error = None;
-                self.voice_palette = true;
-                if let Err(problem) = self.client.send(Intent::Start(Owner::VoiceKeyboard)) {
-                    self.hotkey_error = Some(format!("Cannot start dictation: {problem:?}"));
+                match self.client.send(Intent::Start(Owner::VoiceKeyboard)) {
+                    Ok(_) => {
+                        self.text_cursor.begin(
+                            snapshot.transcript.committed(),
+                            snapshot.transcript.generation(),
+                        );
+                        self.editor = Some(target);
+                        self.hotkey_error = None;
+                        self.voice_palette = true;
+                        self.pending_start = true;
+                    }
+                    Err(problem) => {
+                        self.hotkey_error = Some(format!("Cannot start dictation: {problem:?}"))
+                    }
                 }
             }
             Phase::Capturing(Owner::VoiceKeyboard) => {
+                self.retarget_editor(&target, &snapshot);
                 let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
             }
             Phase::Paused(Owner::VoiceKeyboard) => {
+                self.retarget_editor(&target, &snapshot);
                 let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
             }
             _ => {
-                self.hotkey_error =
-                    Some("Stop the current dictation before using the global hotkey".into());
+                self.hotkey_error = Some("Выберите модель или завершите текущую запись".into());
+                self.voice_palette = true;
             }
         }
     }
 
-    fn check_editor_focus(&mut self) {
-        let Some(editor) = self.editor.clone() else {
-            return;
-        };
-        let active = self
-            .client
-            .snapshot()
-            .is_some_and(|snapshot| snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard));
-        if active && let Err(problem) = editor.can_write() {
-            self.pause_for_editor_error(problem);
+    fn retarget_editor(
+        &mut self,
+        candidate: &EditorTarget,
+        snapshot: &iris_live_stt_application::Snapshot,
+    ) {
+        let changed = self
+            .editor
+            .as_ref()
+            .is_none_or(|old| !old.is_same_editor(candidate).unwrap_or(false));
+        if changed {
+            self.editor = Some(candidate.clone());
+            self.text_cursor.begin(
+                snapshot.transcript.committed(),
+                snapshot.transcript.generation(),
+            );
         }
     }
 
@@ -350,10 +476,6 @@ impl DesktopApp {
             Ok("") => {}
             Ok(delta) => self.inject_delta(&target, delta, committed),
             Err(problem) => self.pause_for_editor_error(problem),
-        }
-        if snapshot.phase == Phase::Idle {
-            self.voice_palette = false;
-            self.editor = None;
         }
     }
 
@@ -506,14 +628,6 @@ impl eframe::App for DesktopApp {
             ui.colored_label(egui::Color32::from_rgb(240, 110, 110), error);
         }
         self.view.ui(ui);
-        if self.voice_palette {
-            dictation_panel::show(
-                ui.ctx(),
-                &self.client,
-                &self.microphone_level,
-                self.hotkey_error.as_deref(),
-            );
-        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

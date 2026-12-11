@@ -1,4 +1,6 @@
 //! Offline installation metadata generator. Never downloads or installs software.
+#[cfg(windows)]
+mod native;
 use iris_live_stt_windows_installer::{
     DownloadedInstaller, InstalledIdentity, META, OWNED, OwnedManifest, PRODUCT, TARGET,
     WindowsUpdateFeed, digest, load, save, stage,
@@ -24,25 +26,7 @@ fn run() -> Result<(), Error> {
     let operation = argument(&args, 1)?;
     let root = PathBuf::from(argument(&args, 2)?);
     match operation {
-        "stage" if args.len() == 8 => {
-            let identity = InstalledIdentity {
-                schema: 1,
-                product: PRODUCT.to_owned(),
-                target: TARGET.to_owned(),
-                channel: argument(&args, 3)?.to_owned(),
-                version: argument(&args, 4)?.to_owned(),
-                sequence: argument(&args, 5)?.parse()?,
-                revision: argument(&args, 6)?.parse()?,
-                commit: argument(&args, 7)?.to_owned(),
-            };
-            let manifest = stage(&root, identity)?;
-            save(&root.join(META), &manifest.identity)?;
-            save(&root.join(OWNED), &manifest)?;
-            writeln!(
-                io::stdout(),
-                "Windows installation metadata staged without publishing"
-            )?;
-        }
+        "stage" if args.len() == 8 => stage_identity(&args, &root)?,
         "verify" if matches!(args.len(), 3 | 4) => {
             let identity = verify_managed(&root)?;
             if let Some(expected_channel) = args.get(3)
@@ -55,26 +39,15 @@ fn run() -> Result<(), Error> {
                 "Windows installation checksums match manifest"
             )?;
         }
-        "install" if args.len() == 6 => {
-            let destination = PathBuf::from(argument(&args, 3)?);
-            let channel = argument(&args, 4)?;
-            let mode = argument(&args, 5)?;
-            let manifest: OwnedManifest = load(&root.join(OWNED))?;
-            if !matches!(channel, "stable" | "nightly") || manifest.identity.channel != channel {
-                return Err("Installer channel does not match the setup payload".into());
+        "install" if args.len() == 6 => install_payload(&args, &root)?,
+        "close" if args.len() == 3 => {
+            #[cfg(windows)]
+            {
+                native::close_installed(&root)?;
+                writeln!(io::stdout(), "IRIS_APP_CLOSED")?;
             }
-            let update = match mode {
-                "update" => true,
-                "install" => false,
-                _ => return Err("Installer mode must be install or update".into()),
-            };
-            let status = begin(&root, &destination, update)?;
-            let text = if status == ApplyOutcome::Installed {
-                "IRIS_SETUP_PENDING_COMMIT"
-            } else {
-                "IRIS_SETUP_ALREADY_INSTALLED"
-            };
-            writeln!(io::stdout(), "{text}")?;
+            #[cfg(not(windows))]
+            return Err("Process shutdown is available only on Windows".into());
         }
         "commit" if args.len() == 3 => {
             if root.join(".iris-install-transaction").exists() {
@@ -92,10 +65,53 @@ fn run() -> Result<(), Error> {
         "verify-feed" if args.len() == 4 => verify_feed(&root, argument(&args, 3)?)?,
         _ => {
             return Err(
-                "Usage: stage <dir> <channel> <X.Y.Z> <sequence> <revision> <commit>; verify <dir>; feed <dir> <setup.exe>; verify-feed <dir> <setup.exe>; install <payload> <destination> <channel> <install|update>; commit <destination>; recover <destination>".into(),
+                "Usage: stage <dir> <channel> <X.Y.Z> <sequence> <revision> <commit>; verify <dir>; feed <dir> <setup.exe>; verify-feed <dir> <setup.exe>; install <payload> <destination> <channel> <install|update>; close <destination>; commit <destination>; recover <destination>".into(),
             );
         }
     }
+    Ok(())
+}
+
+fn install_payload(args: &[String], root: &std::path::Path) -> Result<(), Error> {
+    let destination = PathBuf::from(argument(args, 3)?);
+    let channel = argument(args, 4)?;
+    let manifest: OwnedManifest = load(&root.join(OWNED))?;
+    if !matches!(channel, "stable" | "nightly") || manifest.identity.channel != channel {
+        return Err("Installer channel does not match the setup payload".into());
+    }
+    let update = match argument(args, 5)? {
+        "update" => true,
+        "install" => false,
+        _ => return Err("Installer mode must be install or update".into()),
+    };
+    let status = begin(root, &destination, update)?;
+    let text = if status == ApplyOutcome::Installed {
+        "IRIS_SETUP_PENDING_COMMIT"
+    } else {
+        "IRIS_SETUP_ALREADY_INSTALLED"
+    };
+    writeln!(io::stdout(), "{text}")?;
+    Ok(())
+}
+
+fn stage_identity(args: &[String], root: &std::path::Path) -> Result<(), Error> {
+    let identity = InstalledIdentity {
+        schema: 1,
+        product: PRODUCT.to_owned(),
+        target: TARGET.to_owned(),
+        channel: argument(args, 3)?.to_owned(),
+        version: argument(args, 4)?.to_owned(),
+        sequence: argument(args, 5)?.parse()?,
+        revision: argument(args, 6)?.parse()?,
+        commit: argument(args, 7)?.to_owned(),
+    };
+    let manifest = stage(root, identity)?;
+    save(&root.join(META), &manifest.identity)?;
+    save(&root.join(OWNED), &manifest)?;
+    writeln!(
+        io::stdout(),
+        "Windows installation metadata staged without publishing"
+    )?;
     Ok(())
 }
 

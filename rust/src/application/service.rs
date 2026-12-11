@@ -248,8 +248,10 @@ impl SpeechApplication {
     }
 
     fn audio(&mut self, generation: u64, pcm: &[f32]) -> Result<(), PortError> {
+        // WASAPI/CPAL may deliver already-queued PCM after a Pause/Stop
+        // was acknowledged. It is not a user-visible error: discard it.
         if !matches!(self.session.snapshot().phase, Phase::Capturing(_)) {
-            return Err(PortError::new("No active microphone session"));
+            return Ok(());
         }
         if pcm.len() > 64_000
             || pcm

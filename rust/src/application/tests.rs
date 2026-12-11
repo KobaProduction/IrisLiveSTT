@@ -187,6 +187,30 @@ fn pause_resume_does_not_transfer_microphone_ownership() -> Result<(), String> {
 }
 
 #[test]
+fn stale_wasapi_audio_after_pause_and_stop_is_not_an_error() -> Result<(), String> {
+    let (mut app, stats) = fixture(false)?;
+    app.dispatch(Intent::SelectModel("multilingual".into()));
+    app.dispatch(Intent::Start(Owner::VoiceKeyboard));
+    let generation = app.snapshot().transcript.generation();
+    app.dispatch(Intent::Pause(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Audio {
+        generation,
+        pcm: vec![0.4],
+    });
+    assert_eq!(app.snapshot().phase, Phase::Paused(Owner::VoiceKeyboard));
+    assert!(app.snapshot().last_error.is_none());
+    app.dispatch(Intent::Stop(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Audio {
+        generation,
+        pcm: vec![0.4],
+    });
+    assert_eq!(app.snapshot().phase, Phase::Idle);
+    assert!(app.snapshot().last_error.is_none());
+    assert_eq!(stats.lock().map_err(|error| error.to_string())?.pushes, 0);
+    Ok(())
+}
+
+#[test]
 fn rejected_settings_write_does_not_change_live_configuration() -> Result<(), String> {
     let (mut app, _) = fixture(true)?;
     app.dispatch(Intent::SetAppearance(Appearance::Light));

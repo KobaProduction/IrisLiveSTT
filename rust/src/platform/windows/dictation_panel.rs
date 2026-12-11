@@ -1,118 +1,176 @@
-//! Compact egui dictation palette, configured nonactivating via viewport API.
-//! No clear/settings controls: the focused editor owns its existing text.
-//! UI Automation restores the editor focus after palette-button clicks.
+//! Windows always-on-top dictation OSD. A separate egui viewport projects the
+//! core snapshot; its actions return to the desktop owner over a typed queue.
 use eframe::egui::{self, ViewportBuilder, ViewportId};
-use iris_live_stt_application::Intent;
-use iris_live_stt_client_core::ClientHandle;
+use iris_live_stt_application::Snapshot;
 use iris_live_stt_domain::{Owner, Phase, settings::Locale};
-use std::sync::{
-    Arc,
-    atomic::{AtomicU32, Ordering},
-};
-const TITLE: &str = "Iris Live — диктовка";
+use std::sync::mpsc::Sender;
+
+const TITLE: &str = "Iris Live · Диктовка";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
+    Pause,
+    Resume,
+    Stop,
+    DismissError,
+}
 
 pub fn show(
     ctx: &egui::Context,
-    client: &ClientHandle,
-    level: &Arc<AtomicU32>,
+    snapshot: &Snapshot,
+    levels: &[f32],
     problem: Option<&str>,
+    sender: &Sender<Action>,
 ) {
-    let id = ViewportId::from_hash_of("iris-voice-toolbar");
     let builder = ViewportBuilder::default()
         .with_title(TITLE)
-        .with_inner_size([420.0, 144.0])
-        .with_min_inner_size([380.0, 128.0])
+        .with_inner_size([500.0, 182.0])
+        .with_min_inner_size([420.0, 170.0])
+        .with_position([24.0, 36.0])
+        .with_taskbar(false)
         .with_resizable(false)
         .with_decorations(false)
         .with_active(false)
         .with_always_on_top();
-    let client = client.clone();
-    let level = Arc::clone(level);
+    let snapshot = snapshot.clone();
+    let levels = levels.to_vec();
     let problem = problem.map(str::to_owned);
-    ctx.show_viewport_deferred(id, builder, move |ui, _| {
-        panel(ui, &client, &level, problem.as_deref());
-    });
-    ctx.request_repaint_after(std::time::Duration::from_millis(70));
+    let sender = sender.clone();
+    ctx.show_viewport_deferred(
+        ViewportId::from_hash_of("iris-voice-osd"),
+        builder,
+        move |ui, _| panel(ui, &snapshot, &levels, problem.as_deref(), &sender),
+    );
 }
 
-fn panel(ui: &mut egui::Ui, client: &ClientHandle, level: &AtomicU32, problem: Option<&str>) {
-    let Some(snapshot) = client.snapshot() else {
-        ui.colored_label(egui::Color32::RED, "ASR service unavailable");
-        return;
-    };
+fn panel(
+    ui: &mut egui::Ui,
+    snapshot: &Snapshot,
+    levels: &[f32],
+    problem: Option<&str>,
+    sender: &Sender<Action>,
+) {
     let russian = snapshot.settings.locale == Locale::Russian;
-    let listening = matches!(snapshot.phase, Phase::Capturing(Owner::VoiceKeyboard));
-    let paused = matches!(snapshot.phase, Phase::Paused(Owner::VoiceKeyboard));
-    let caption = if listening { "●" } else { "Ⅱ" };
-    let message = if listening {
-        if russian {
-            "Слушаю · Ctrl+Alt+Пробел"
-        } else {
-            "Listening · Ctrl+Alt+Space"
-        }
-    } else if russian {
-        "На паузе · Ctrl+Alt+Пробел"
+    let active = snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard);
+    let paused = snapshot.phase == Phase::Paused(Owner::VoiceKeyboard);
+    let color = if active {
+        egui::Color32::from_rgb(25, 197, 149)
     } else {
-        "Paused · Ctrl+Alt+Space"
+        egui::Color32::from_rgb(176, 178, 191)
     };
-    ui.add_space(8.0);
-    ui.horizontal(|row| {
-        row.heading(caption);
-        row.label(message);
-    });
+    egui::Frame::new()
+        .fill(egui::Color32::from_rgb(25, 29, 42))
+        .corner_radius(egui::CornerRadius::same(12))
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            header(ui, active, russian, color, sender);
+            draw_levels(ui, levels, color);
+            status(ui, snapshot, problem);
+            controls(ui, active, paused, russian, sender);
+        });
     if let Some(error) = problem.or(snapshot.last_error.as_deref()) {
-        ui.colored_label(egui::Color32::from_rgb(240, 110, 110), error);
+        show_error(ui.ctx(), error, russian, sender);
+    }
+    if ui.ctx().input(|input| input.viewport().close_requested()) {
+        let _ = sender.send(Action::Stop);
+    }
+}
+
+fn header(
+    ui: &mut egui::Ui,
+    active: bool,
+    russian: bool,
+    color: egui::Color32,
+    sender: &Sender<Action>,
+) {
+    ui.horizontal(|ui| {
+        ui.colored_label(color, if active { "● REC" } else { "●" });
+        ui.strong(if russian {
+            "Iris Live · Диктовка"
+        } else {
+            "Iris Live · Dictation"
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button("✕").clicked() {
+                let _ = sender.send(Action::Stop);
+            }
+        });
+    });
+}
+
+fn status(ui: &mut egui::Ui, snapshot: &Snapshot, problem: Option<&str>) {
+    if let Some(error) = problem.or(snapshot.last_error.as_deref()) {
+        ui.colored_label(egui::Color32::from_rgb(250, 124, 114), error);
     } else {
         let partial = snapshot.transcript.partial();
-        ui.label(if partial.is_empty() { "…" } else { partial });
-    }
-    let peak = f32::from_bits(level.load(Ordering::Acquire)).clamp(0.0, 1.0);
-    ui.add(egui::ProgressBar::new(peak).desired_width(ui.available_width()));
-    panel_buttons(ui, client, listening, paused, russian);
-    if ui.ctx().input(|input| input.viewport().close_requested()) {
-        let _ = client.send(Intent::Stop(Owner::VoiceKeyboard));
+        ui.label(if partial.is_empty() {
+            "Ctrl+Alt+Space"
+        } else {
+            partial
+        });
     }
 }
 
-fn panel_buttons(
-    ui: &mut egui::Ui,
-    client: &ClientHandle,
-    listening: bool,
-    paused: bool,
-    russian: bool,
-) {
-    ui.horizontal(|row| {
-        let toggle = if listening {
-            if russian { "Пауза" } else { "Pause" }
-        } else if russian {
-            "Продолжить"
-        } else {
-            "Resume"
+fn controls(ui: &mut egui::Ui, active: bool, paused: bool, russian: bool, sender: &Sender<Action>) {
+    ui.horizontal(|ui| {
+        let toggle = match (active, russian) {
+            (true, true) => "Пауза",
+            (true, false) => "Pause",
+            (false, true) => "Продолжить",
+            (false, false) => "Resume",
         };
-        let intent = if listening {
-            Intent::Pause(Owner::VoiceKeyboard)
-        } else {
-            Intent::Resume(Owner::VoiceKeyboard)
-        };
-        if row
-            .add_enabled(
-                listening || paused,
-                egui::Button::new(toggle).min_size(egui::vec2(154.0, 31.0)),
-            )
+        if ui
+            .add_enabled(active || paused, egui::Button::new(toggle))
             .clicked()
         {
-            let _ = client.send(intent);
+            let _ = sender.send(if active {
+                Action::Pause
+            } else {
+                Action::Resume
+            });
         }
         let stop = if russian {
             "Остановить"
         } else {
             "Stop"
         };
-        if row
-            .add(egui::Button::new(stop).min_size(egui::vec2(125.0, 31.0)))
-            .clicked()
-        {
-            let _ = client.send(Intent::Stop(Owner::VoiceKeyboard));
+        if ui.button(stop).clicked() {
+            let _ = sender.send(Action::Stop);
         }
     });
+}
+
+fn show_error(ctx: &egui::Context, error: &str, russian: bool, sender: &Sender<Action>) {
+    egui::Modal::new(egui::Id::new("iris-voice-error"))
+        .backdrop_color(egui::Color32::from_black_alpha(185))
+        .show(ctx, |ui| {
+            ui.set_min_width(390.0);
+            ui.heading(if russian {
+                "Ошибка диктовки"
+            } else {
+                "Dictation error"
+            });
+            ui.separator();
+            ui.label(error);
+            if ui.button(if russian { "Понятно" } else { "OK" }).clicked() {
+                let _ = sender.send(Action::DismissError);
+            }
+        });
+}
+
+fn draw_levels(ui: &mut egui::Ui, values: &[f32], color: egui::Color32) {
+    let width = ui.available_width();
+    let (rectangle, _) = ui.allocate_exact_size(egui::vec2(width, 42.0), egui::Sense::hover());
+    let count = values.len().max(1);
+    let bar_width = (width / count as f32 - 3.0).max(1.0);
+    for (index, amplitude) in values.iter().enumerate() {
+        let height = 3.0 + amplitude.clamp(0.0, 1.0) * 35.0;
+        let x = rectangle.left() + index as f32 * width / count as f32;
+        let y = rectangle.center().y;
+        ui.painter().rect_filled(
+            egui::Rect::from_center_size(egui::pos2(x, y), egui::vec2(bar_width, height)),
+            2.0,
+            color,
+        );
+    }
 }

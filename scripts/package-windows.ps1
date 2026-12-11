@@ -81,20 +81,15 @@ $releaseStem = if ($Channel -eq 'nightly') { "IrisLive-nightly-$Version" } else 
 $setupName = "$releaseStem-windows-x64-setup.exe"
 $destination = Join-Path $staging $setupName
 if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite existing installer.' }
-$closeHelper = Join-Path $project 'installer\windows\close-iris.ps1'
-if (-not (Test-Path -LiteralPath $closeHelper -PathType Leaf)) { throw 'Iris shutdown helper is missing.' }
-$startupHelper = Join-Path $project 'installer\windows\autostart.ps1'
-if (-not (Test-Path -LiteralPath $startupHelper -PathType Leaf)) { throw 'Iris logon-task helper is missing.' }
 # NSIS 3 on Windows defaults BOM-less .nsi input to ACP. Without an explicit
 # UTF-8 input codepage, all Russian LangString labels become mojibake.
 $nsisArgs = @('-INPUTCHARSET', 'UTF8', "/DSTAGE=$staging", "/DCHANNEL=$Channel",
-    "/DVERSION=$Version", "/DREVISION=$Revision", "/DCLOSE_HELPER=$closeHelper",
-    "/DSTARTUP_HELPER=$startupHelper", "/DSETUP_OUT=$destination")
+    "/DVERSION=$Version", "/DREVISION=$Revision", "/DSETUP_OUT=$destination")
 # Decode the script through makensis itself and verify both Russian controls.
 # This is a compilation acceptance gate, not a check of the source file encoding.
 $preprocessed = & $nsisExe -INPUTCHARSET UTF8 -OUTPUTCHARSET UTF8 -PPO `
     "/DSTAGE=$staging" "/DCHANNEL=$Channel" "/DVERSION=$Version" "/DREVISION=$Revision" `
-    "/DCLOSE_HELPER=$closeHelper" "/DSTARTUP_HELPER=$startupHelper" `
+    `
     "/DSETUP_OUT=$destination" $installer
 if ($LASTEXITCODE -ne 0) { throw 'NSIS UTF-8 preprocessor verification failed.' }
 $decoded = $preprocessed -join "`n"

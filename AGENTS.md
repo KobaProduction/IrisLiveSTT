@@ -102,8 +102,9 @@ single most recent Nightly release.
 Windows GUI is a non-console subsystem app. Its user-session tray owns the
 background lifetime: closing the window hides it, tray Exit terminates it,
 and Ctrl+Alt+Space remains active while hidden. The NSIS wizard offers
-autostart and immediate launch via a Task Scheduler Users-group principal
-with LeastPrivilege, never an elevated GUI. Before upgrades or removal,
-the exact installed process (including hidden tray mode) receives an owned
-maintenance-close signal and is awaited. See
+autostart through the channel-specific HKLM Run value and optional first launch
+delegated through Explorer. The installer executes **no PowerShell scripts**.
+Before upgrades/removal, the existing Rust maintenance helper verifies the
+exact installed process (including hidden tray mode) and session, sends a
+shutdown marker and waits without killing. See
 [`docs/windows-installer-parity.md`](docs/windows-installer-parity.md).

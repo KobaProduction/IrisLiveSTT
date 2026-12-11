@@ -71,7 +71,9 @@ require hands-on Windows acceptance.
 ## Windows installation
 
 The Windows installer has a Welcome, License, destination-folder selection,
-autostart/launch options, copying, and Finish wizard. You choose the
+autostart/launch options, copying, and Finish wizard. NSIS writes the
+channel-specific Windows Run key directly and uses only the native Rust
+maintenance helper: **no PowerShell interpreters in setup or uninstall**. You choose the
 installation directory before any files are replaced; updates reuse it.
 Iris runs as a native GUI program without opening a terminal. Closing the
 main window leaves the tray and global dictation hotkey resident; choose

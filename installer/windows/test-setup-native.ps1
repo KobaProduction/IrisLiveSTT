@@ -50,6 +50,9 @@ try {
         throw "Silent install failed ($($installation.ExitCode))."
     }
 
+    $helper = Join-Path $stage 'IrisMaintenance.exe'
+    $closing = Start-Process -FilePath $helper -ArgumentList ('close "' + $directory + '"') -Wait -PassThru
+    if ($closing.ExitCode -ne 0) { throw 'Native shutdown helper failed on a fresh install.' }
     $identityPath = Join-Path $directory 'app-installation.json'
     $exe = Join-Path $directory 'IrisLive.exe'
     $uninstaller = Join-Path $directory 'uninstall.exe'
@@ -72,39 +75,23 @@ try {
         }
     } finally { $reader.Dispose() }
 
-    $scheduler = New-Object -ComObject Schedule.Service
-    $scheduler.Connect()
-    $tasks = $scheduler.GetFolder('\')
-    $taskName = if ($Channel -eq 'stable') {
-        'KobaProduction.IrisLive.Stable'
+    # NSIS owns login via HKLM Run; Windows launches the value in the
+    # signed-in user's ordinary session. No PowerShell or Task Scheduler.
+    $runName = if ($Channel -eq 'stable') {
+        'KobaProduction.IrisLive.stable'
     } else {
-        'KobaProduction.IrisLive.Nightly'
+        'KobaProduction.IrisLive.nightly'
     }
-    $task = $tasks.GetTask($taskName)
-    # Task Scheduler canonicalizes its stored XML (notably GroupId). Check
-    # actual COM task properties, as Koba PC Manager does, rather than raw XML.
-    $definition = $task.Definition
-    $taskAction = $definition.Actions.Item(1)
-    $taskPrincipal = $definition.Principal
-    $usersSid = 'S-1-5-32-545'
-    $groupSid = [string]$taskPrincipal.GroupId
-    if ($groupSid -and $groupSid -ne $usersSid) {
-        try {
-            $account = [Security.Principal.NTAccount]::new($groupSid)
-            $groupSid = $account.Translate([Security.Principal.SecurityIdentifier]).Value
-        } catch { }
-    }
-    $actual = "exe=$($taskAction.Path), args=$($taskAction.Arguments), " +
-              "group=$($taskPrincipal.GroupId), resolved=$groupSid, " +
-              "logonType=$($taskPrincipal.LogonType), runLevel=$($taskPrincipal.RunLevel)"
-    Write-Output "Registered Iris task: $actual"
-    if ($taskAction.Path -ine $exe -or
-        $taskAction.Arguments -cne '--background' -or
-        $groupSid -ne $usersSid -or
-        [int]$taskPrincipal.LogonType -ne 4 -or
-        [int]$taskPrincipal.RunLevel -ne 0) {
-        throw "Iris sign-in task has unexpected identity or elevation: $actual"
-    }
+    $runRegistry = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run')
+    if (-not $runRegistry) { throw 'Windows Run registry key missing' }
+    try {
+        $command = $runRegistry.GetValue($runName)
+        $expectedCommand = '"' + $exe + '" --background'
+        if ($command -cne $expectedCommand) {
+            throw "Unexpected Iris Live login command: $command"
+        }
+    } finally { $runRegistry.Dispose() }
+    Write-Output "Iris Live login uses HKLM Run: $command"
     $registration = $registry.OpenSubKey($registryPath)
     if (-not $registration) { throw 'Windows uninstall registration is missing.' }
     try {
@@ -121,25 +108,15 @@ try {
     }
     $after = $registry.OpenSubKey($registryPath)
     if ($after) { $after.Dispose(); throw 'Uninstall left the application registry key behind.' }
-    $taskRemains = $false
-    try {
-        $afterTask = $tasks.GetTask($taskName)
-        $taskRemains = $null -ne $afterTask
-    } catch {
-        # ITaskFolder.GetTask raises 0x80070002 when uninstall removed the
-        # task. Windows PowerShell may wrap it as FileNotFoundException.
-        $missing = $false
-        $cause = $_.Exception
-        while ($cause) {
-            if ($cause.HResult -eq -2147024894) { $missing = $true; break }
-            $cause = $cause.InnerException
-        }
-        if (-not $missing -and $_.Exception.Message -notmatch '0x80070002') {
-            throw
-        }
+    $runRegistry = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Run')
+    if ($runRegistry) {
+        try {
+            if ($null -ne $runRegistry.GetValue($runName)) {
+                throw 'Uninstall left Iris Live autostart in the registry.'
+            }
+        } finally { $runRegistry.Dispose() }
     }
-    if ($taskRemains) { throw 'Uninstall left the login task behind.' }
-    Write-Output "Native $Channel $Version setup: GUI subsystem, logon task, custom folder and uninstall passed."
+    Write-Output "Native $Channel $Version setup: GUI, Run registry, custom folder and uninstall passed."
 } finally {
     $registry.Dispose()
     # Do not silently delete a failed installation: leave it for the CI log

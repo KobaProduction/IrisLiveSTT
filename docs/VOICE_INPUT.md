@@ -136,45 +136,43 @@
   current updater targets sideloaded GitHub APK distribution. A future Play
   Store build may need to delegate updates to the Play installer instead.
 
-## Windows desktop — global voice keyboard candidate
+## Windows desktop — global external-editor dictation
 
-The Windows-only Rust platform adapter owns a prototype **Ctrl+Alt+Space**
-global hotkey (`RegisterHotKey`, no low-level keyboard hook or keylogging).
-When invoked while a *different* app is active, it captures that app's focused
-HWND, starts the existing exclusive `VoiceKeyboard` session, and requests a
-compact egui viewport with **Pause/Resume** and **Stop**. Repeating the hotkey
-while this session is active toggles Pause/Resume; Stop finalizes and releases
-the mic. The palette requests a nonactivating viewport via egui/winit
-(`with_active(false)`). Clicking its controls can temporarily move focus;
-the UI Automation adapter restores focus to the original editor only while
-that editor remains the authorized target. Native Windows acceptance is still
-required.
+The Windows Rust platform uses a global **Ctrl+Alt+Space** shortcut and an
+always-on-top compact **OSD** that is independent of the main Iris Live window
+and the system tray. Starting while an external `Edit`/`Document` or
+keyboard-focusable custom editor is selected captures that UI Automation
+element and dispatches `Start(VoiceKeyboard)` to the serialized worker.
 
-The platform text adapter sends **only newly finalized** transcript characters
-through UI Automation's literal-text keyboard API, never the ever-changing
-partial hypothesis. It does not modify the clipboard, erase the field, replay
-old committed text, or send to an unrelated focused editor. It pauses when
-focus moves to a different application or editable element. The adapter
-requires a focusable `Edit` or `Document` UI Automation element and checks
-`IsPassword` before sending characters, including browser-exposed password
-inputs. Providers that do not report accurate UI Automation properties and
-elevated/UIPI-protected editors still require real-app acceptance.
+The command is asynchronous: the UI retains the editor during the pending
+Start phase, **never** treating a still-`Idle` snapshot as completed Stop.
+Only an acknowledged Stop clears the editor and dismisses OSD. Clicking
+Stop while Start is pending queues the stop after capture becomes active.
+The pause/resume/stop buttons and shortcut use the same command owner. The
+OSD displays the live WASAPI peak-level history (40 samples) and the interim
+ASR hypothesis, and presents errors as a modal overlay within its viewport.
+Closing the main window leaves OSD/hotkey/tray alive.
 
-Windows source-selection is persisted as an optional CPAL input-device name
-under the existing transactionally stored settings; the system default is the
-fallback. Changing a device is disabled during an active session. Main-page
-`Models` offers a native file picker for `.tzf` or `silero_vad.onnx` and an
-atomic import into the per-channel models folder, refusing collisions, unsafe
-names and unexpected TZF magic. A manual GitHub Releases link is available,
-but in-app verified updater downloads and installation are not yet integrated;
-there are no published Windows installers as of this local work.
+A finalized ASR text delta goes directly to the captured external Windows
+editor via UI Automation `send_text`, restoring that exact editor's focus
+only when necessary; no main-app transcript field is used as the output.
+Password editors, disabled controls and targets that move to unrelated
+applications are rejected. An explicit shortcut in another supported editor
+may retarget future segments without copying old finalized words. Uncommitted
+partial hypotheses are **never** inserted or replayed.
 
-**Validation boundary:** source/host Rust checks are not Windows hotkey, focus,
-input insertion, mic-switching or editor compatibility tests. Before claiming
-Windows completion, compile and run the new binary on KOBA-LAPTOP; verify
-Notepad/browser fields, modal overlay nonactivation, UTF-16 insertion, Stop,
-Pause/Resume, focus changes, password input and different DPI settings. Do
-not install, push, publish or enable autostart without explicit authorization.
+After Pause or Stop, in-flight WASAPI PCM already queued on the worker is
+discarded without generating a false `No active microphone session` error.
+Restarting resumes a serialized active capture; hotkey/OSD never takes
+microphone ownership directly from the UI.
+
+**Acceptance boundary:** source tests and Windows CI compile/installer tests
+do not establish full external-editor behavior. Validate in Notepad, Chrome
+input/textarea/contenteditable, different DPI, focus changes, sustained
+speech, Pause/Resume/Stop, accidental OSD activation, and password and
+elevated/UIPI-protected input fields on real Windows. Global shortcut
+registration may fail due to conflicts with other applications or IME and
+must report its cause rather than silently pretending to capture.
 
 ## Host regression checks
 

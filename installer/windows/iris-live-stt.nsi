@@ -25,12 +25,6 @@ ManifestDPIAware true
 !ifndef SETUP_OUT
 !error "Pass -DSETUP_OUT=<new exe filename>"
 !endif
-!ifndef CLOSE_HELPER
-!error "Pass -DCLOSE_HELPER=<absolute path to close-iris.ps1>"
-!endif
-!ifndef STARTUP_HELPER
-!error "Pass -DSTARTUP_HELPER=<absolute path to autostart.ps1>"
-!endif
 
 !if "${CHANNEL}" == "nightly"
 !define PRODUCT_NAME "Iris Live Nightly"
@@ -62,6 +56,8 @@ ShowInstDetails show
 ShowUninstDetails show
 
 !define PRODUCT_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_KEY}"
+!define STARTUP_REG "Software\Microsoft\Windows\CurrentVersion\Run"
+!define STARTUP_NAME "KobaProduction.IrisLive.${CHANNEL}"
 ; Prefer the actual registered folder for manual upgrades.
 InstallDirRegKey HKLM "${PRODUCT_REG}" "InstallLocation"
 Var ExistingInstallDir
@@ -71,7 +67,7 @@ Var LaunchSelected
 Var StartupCheckbox
 Var LaunchCheckbox
 Var PreviousAutoStart
-Var TaskChanged
+Var PreviousRun
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE"
@@ -128,9 +124,9 @@ LangString InvalidUninstallLocation ${LANG_RUSSIAN} "Программа удал
   SetDetailsPrint none
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
-  File "/oname=CloseIris.ps1" "${CLOSE_HELPER}"
+  File "/oname=IrisMaintenance.exe" "${STAGE}\IrisMaintenance.exe"
   SetDetailsPrint both
-  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\CloseIris.ps1" -InstallDirectory "$INSTDIR"'
+  nsExec::ExecToStack '"$PLUGINSDIR\IrisMaintenance.exe" close "$INSTDIR"'
   Pop $R4
   Pop $R5
   ${If} $R4 != "0"
@@ -191,7 +187,7 @@ Function .onInit
     StrCpy $StartupSelected $R0
     StrCpy $PreviousAutoStart $R0
   ${EndIf}
-  StrCpy $TaskChanged 0
+  ReadRegStr $PreviousRun HKLM "${STARTUP_REG}" "${STARTUP_NAME}"
   ; Never replace the user's chosen installation directory with a default.
   StrCpy $ExistingInstallDir ""
   ReadRegStr $R0 HKLM "${PRODUCT_REG}" "InstallLocation"
@@ -240,13 +236,8 @@ Section "Install" MainSection
   File "${STAGE}\app-installation.json"
   File "${STAGE}\app-owned-files.json"
   SetOutPath "$PLUGINSDIR"
-  File "/oname=IrisMaintenance.exe" "${STAGE}\IrisMaintenance.exe"
   SetDetailsPrint both
   DetailPrint "Installing Iris Live to: $INSTDIR"
-  SetDetailsPrint none
-  SetOutPath "$PLUGINSDIR"
-  File "/oname=IrisAutostart.ps1" "${STARTUP_HELPER}"
-  SetDetailsPrint both
 
   ; Never rename or delete another program just because it has the same name.
   ; The Rust owner rejects a running/locked executable and restores old files.
@@ -306,16 +297,15 @@ Section "Install" MainSection
   WriteRegDWORD HKLM "${PRODUCT_REG}" "NoRepair" 1
   IfErrors rollback
 
-  ; Koba PC Manager style: a least-privileged Users-group logon task.
-  ; The task starts --background in the signed-in user session, never UAC.
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Snapshot -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR" -SnapshotPath "$PLUGINSDIR\previous-task.xml"' $R4
-  ${If} $R4 != 0
-    Goto rollback
-  ${EndIf}
-  StrCpy $TaskChanged 1
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Apply -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR" -StartAtLogon $StartupSelected' $R4
-  ${If} $R4 != 0
-    Goto rollback
+  ; Use the built-in NSIS registry operations. HKLM Run executes the signed-in
+  ; user's application without elevation or an extra interpreter.
+  ClearErrors
+  ${If} $StartupSelected == ${BST_CHECKED}
+    WriteRegStr HKLM "${STARTUP_REG}" "${STARTUP_NAME}" '$\"$INSTDIR\IrisLive.exe$\" --background'
+    IfErrors rollback
+  ${Else}
+    DeleteRegValue HKLM "${STARTUP_REG}" "${STARTUP_NAME}"
+    IfErrors rollback
   ${EndIf}
   WriteRegDWORD HKLM "${PRODUCT_REG}" "AutoStart" $StartupSelected
   IfErrors rollback
@@ -326,17 +316,21 @@ Section "Install" MainSection
   ${EndIf}
   DetailPrint "Iris Live verified installation committed."
   ${If} $LaunchSelected == ${BST_CHECKED}
-    ; Task Scheduler starts the UI with a regular user token, not with UAC.
-    ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Launch -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR"' $R4
-    ${If} $R4 != 0
+    ; Delegate the initial run to the existing Explorer shell, rather than
+    ; launching the GUI directly from the elevated NSIS process.
+    ClearErrors
+    ExecShell "open" "$WINDIR\explorer.exe" '$\"$INSTDIR\IrisLive.exe$\" --background' SW_SHOWNORMAL
+    IfErrors 0 +2
       MessageBox MB_ICONEXCLAMATION "$(LaunchWarning)" /SD IDOK
-    ${EndIf}
   ${EndIf}
   Goto install_done
 
   rollback:
-    ${If} $TaskChanged == 1
-      ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Restore -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR" -SnapshotPath "$PLUGINSDIR\previous-task.xml"' $R4
+    ClearErrors
+    ${If} $PreviousRun == ""
+      DeleteRegValue HKLM "${STARTUP_REG}" "${STARTUP_NAME}"
+    ${Else}
+      WriteRegStr HKLM "${STARTUP_REG}" "${STARTUP_NAME}" "$PreviousRun"
     ${EndIf}
     ; Keep only the previous verified product image after any partial failure.
     ExecWait '"$PLUGINSDIR\IrisMaintenance.exe" recover "$INSTDIR"' $R5
@@ -384,19 +378,15 @@ Section "Uninstall"
   ; Verify owned files before deleting. Never delete an unrelated program.
   SetDetailsPrint none
   SetOutPath "$PLUGINSDIR"
-  File "/oname=IrisMaintenance.exe" "${STAGE}\IrisMaintenance.exe"
-  File "/oname=IrisAutostart.ps1" "${STARTUP_HELPER}"
   SetDetailsPrint both
   ExecWait '"$PLUGINSDIR\IrisMaintenance.exe" verify "$INSTDIR" "${CHANNEL}"' $R4
   ${If} $R4 != 0
     MessageBox MB_ICONSTOP "Installation verification failed. Files were preserved for repair." /SD IDOK
     Abort
   ${EndIf}
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Remove -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR"' $R4
-  ${If} $R4 != 0
-    MessageBox MB_ICONSTOP "Could not remove the Iris Live login task." /SD IDOK
-    Abort
-  ${EndIf}
+  ClearErrors
+  DeleteRegValue HKLM "${STARTUP_REG}" "${STARTUP_NAME}"
+  IfErrors uninstall_failed
   ClearErrors
   Delete "$INSTDIR\IrisLive.exe"
   IfErrors uninstall_failed

@@ -4,9 +4,10 @@ Reference checked on 2026-12-11: `blazer/scripts/installer/blazer.nsi`,
 `service.ps1`, `paths.ps1`, `provider.ps1`, `transaction.ps1`,
 `maintenance.ps1`, `security.nsh`, `uninstaller-branding.nsh`,
 `uninstall-user-data.ps1`, `test-installer.ps1`.
-Iris owns `installer/windows/iris-live-stt.nsi`,
-`close-iris.ps1` and its Rust maintenance transaction in
-`rust/tools/windows-installer`.
+Iris owns `installer/windows/iris-live-stt.nsi` and the native Rust
+`IrisMaintenance.exe` transaction and shutdown helper in
+`rust/tools/windows-installer`. The shipped setup/uninstaller run
+**no PowerShell scripts**.
 
 | Behavior | Blazer reference | Iris decision / implementation |
 | --- | --- | --- |
@@ -14,7 +15,7 @@ Iris owns `installer/windows/iris-live-stt.nsi`,
 | Default path | Fixed `Program Files\Blazer` | Channel-specific `Program Files\Koba Production\Iris Live` or `Iris Live Nightly`; operator may select a different folder. |
 | Remember installation directory | Fixed product path and protected registration | The actually selected `InstallLocation` is stored in HKLM and reused on upgrades. The directory cannot be silently changed during an upgrade. |
 | Uninstaller target | Product-owned fixed path | NSIS `$INSTDIR` from the installed uninstaller, compared with registered `InstallLocation`. No forced default path in `un.onInit`. |
-| Running application | Filter by exact full executable path, Windows session and creation time; send `CloseMainWindow` and wait, no forced kill | Same ownership checks; the protected installation folder also carries a short-lived close request so hidden tray clients exit before install/update/uninstall. |
+| Running application | Filter by full path, session, and creation time; send `CloseMainWindow` | Native Rust helper enumerates Windows processes, verifies canonical full path and Windows session, writes short-lived owner-specific close marker, waits without killing. |
 | Concurrent operations | One globally named maintenance mutex | Named per-channel NSIS mutex held by setup/uninstall for its lifetime. |
 | Platform checks | x64 Windows 10+ | x64 Windows 10+. |
 | Start Menu | Common Start Menu | Common Start Menu for both channels, distinct shortcuts. |
@@ -22,7 +23,7 @@ Iris owns `installer/windows/iris-live-stt.nsi`,
 | Interrupted operation | Protected journal with rollback / recovery | Rust transaction stages, backs up and restores managed product files. NSIS registers after file stage, then commits. |
 | Windows registration | HKLM uninstall key, display, version, path, icon and silent uninstaller | HKLM uninstall key with chosen path, display version/icon, normal and silent uninstall commands. |
 | Source/certificate identity | Verified release metadata and pinned toolchain | Exact commit, three-component version, SHA-256, pinned installer toolchain/model bytes. |
-| Native CI | Blazer has an isolated installer fixture | Iris tests GUI subsystem, scheduled logon task, silent setup/uninstall and removal of the task in a custom nested folder on a disposable Windows runner. |
+| Native CI | Blazer has an isolated installer fixture | Iris checks GUI subsystem, native shutdown helper, HKLM Run autostart, silent setup/uninstall and removal of the registry value in a custom nested folder on a disposable Windows runner. |
 
 ## Intentional product differences
 
@@ -34,10 +35,11 @@ Iris owns `installer/windows/iris-live-stt.nsi`,
   currently **preserves** user models, recordings and settings on uninstall,
   because data deletion was not requested. No implicit profile deletion.
 - Iris offers separate **Start with Windows** and **Launch after installation**
-  options. A Windows Task Scheduler Users-group logon task (inspired by Koba PC
-  Manager) runs `IrisLive.exe --background` without elevation. The finish
-  request runs this task in the active session; it does not launch GUI elevated.
-  Users can uncheck either option.
+  options. NSIS itself manages a channel-specific HKLM Run value for
+  `IrisLive.exe --background`, running on normal user sign-in. An optional
+  initial run delegates to Explorer's shell; this user-token behavior requires
+  acceptance on a real interactive Windows session, not a headless CI runner.
+  Users can uncheck either option. No PowerShell process is launched by setup.
 
 ## Remaining architecture/security differences
 
@@ -61,7 +63,7 @@ These are not claimed as equivalent to Blazer:
 - Offline NSIS 3.08 mock-payload compilation checks both Stable and Nightly.
   This is **syntax/packaging verification**, not user-visible runtime behavior.
 - The release workflow's Windows 2025 runner checks compiled NSIS 3.13,
-  runs the graceful-close fixture and attempts real silent install/uninstall
+  exercises the native shutdown helper and performs real silent install/uninstall
   with a directory containing spaces and a missing intermediate parent.
   Do not report that as passing until the workflow run actually succeeds.
 - Native GUI acceptance on the operator's Windows machine is distinct:
