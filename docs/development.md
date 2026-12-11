@@ -1,4 +1,4 @@
-# Iris Live STT — Rust-only local quality gate
+# Iris Live — Rust-only local quality gate
 
 ## Единственный источник правил Briareus: V1
 
@@ -7,7 +7,7 @@
 её действующие документы `docs/operations/testing.md`,
 `scripts/quality-native/src/rust_structure.rs` и
 `scripts/quality-native/src/lib.rs`. Применяется собственный Rust-анализатор
-Iris Live STT, адаптированный к текущему Cargo workspace.
+Iris Live, адаптированный к текущему Cargo workspace.
 
 В Briareus V1 структурный анализ на `syn` задаёт следующие *точные* пределы:
 
@@ -20,15 +20,15 @@ Iris Live STT, адаптированный к текущему Cargo workspace.
 
 Важно: структурный score в V1 — отдельная AST-эвристика, **не** метрика
 `clippy::cognitive_complexity`. Отдельного порога Clippy для когнитивной
-сложности Briareus V1 не задаёт. Поэтому для Iris Live STT установлен
+сложности Briareus V1 не задаёт. Поэтому для Iris Live установлен
 **собственный порог Clippy 20**, согласованный с V1 production score,
 но не приписываемый оригинальному репозиторию.
 
 Briareus V1 использует Rustfmt, Clippy `--all-targets -- -D warnings`,
-Rust-тесты и собственную проверку структуры функций. В Iris Live STT
+Rust-тесты и собственную проверку структуры функций. В Iris Live
 дополнительно сохранены проектные Rust-проверки `pedantic` и `nursery`,
 запреты `panic`, `unwrap`/`expect`, `todo`, `dbg!` и `unsafe` внутри domain.
-Эти дополнения — **правила Iris Live STT**, а не заимствование из другой ветки.
+Эти дополнения — **правила Iris Live**, а не заимствование из другой ветки.
 
 ## Язык реализации
 
@@ -40,7 +40,7 @@ Rust-тесты и собственную проверку структуры ф
 хранилищ не допускается. Существующие исторические Python-скрипты старого
 проекта не становятся образцом для переноса или расширения.
 
-Clean Architecture — самостоятельное обязательное правило Iris Live STT,
+Clean Architecture — самостоятельное обязательное правило Iris Live,
 описанное в [architecture.md](architecture.md), со ссылкой на универсальный
 [AI Agent Workflow](https://github.com/ArthurKoba/ai-agent-workflow).
 
@@ -96,7 +96,7 @@ have been installed, run the two intentionally ignored integration tests. They
 do not record or upload audio:
 
 ```powershell
-$env:IRIS_MODEL_DIR = "$env:LOCALAPPDATA\Koba Production\Iris Live STT\models"
+$env:IRIS_MODEL_DIR = "$env:LOCALAPPDATA\Koba Production\Iris Live\models"
 cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-infrastructure --lib verified_models_load_and_process_silent_audio -- --ignored --nocapture
 cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLiveSTT live_wasapi_input_receives_samples_without_recording_audio -- --ignored --nocapture
 cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLiveSTT live_microphone_reaches_rust_tinyasr_without_storing_audio -- --ignored --nocapture

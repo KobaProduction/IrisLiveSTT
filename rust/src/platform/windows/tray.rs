@@ -21,7 +21,7 @@ pub struct Tray {
 impl Tray {
     pub fn new(ctx: &egui::Context) -> Result<Self, Box<dyn std::error::Error>> {
         let menu = Menu::new();
-        let show = MenuItem::new("Открыть Iris Live STT", true, None);
+        let show = MenuItem::new("Открыть Iris Live", true, None);
         let exit = MenuItem::new("Выход", true, None);
         menu.append(&show)?;
         menu.append(&exit)?;
@@ -32,7 +32,7 @@ impl Tray {
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
-            .with_tooltip("Iris Live STT · Ctrl+Alt+Space")
+            .with_tooltip("Iris Live · Ctrl+Alt+Space")
             .with_icon(microphone_icon()?)
             .build()?;
         let icon_id = icon.id().clone();

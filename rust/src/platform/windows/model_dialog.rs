@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 pub fn select_model_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Импорт модели Iris Live STT")
+        .set_title("Импорт модели Iris Live")
         .add_filter("tinyasr (*.tzf; *.onnx)", &["tzf", "onnx"])
         .pick_file()
 }

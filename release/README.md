@@ -1,4 +1,4 @@
-# Iris Live STT release pipeline
+# Iris Live release pipeline
 
 The clean release baseline is **`0.1`**, with automatic third build number
 from first-parent Git history. First source commit publishes `0.1.1`; every

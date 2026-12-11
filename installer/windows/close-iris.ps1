@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# Graceful shutdown of this *exact* installed Iris Live STT process.
+# Graceful shutdown of this *exact* installed Iris Live process.
 # Adapted from Blazer's Close-BlazerApplications / Close-BlazerProcessSet.
 [CmdletBinding()]
 param(
@@ -27,23 +27,23 @@ function Close-IrisProcessSet {
     foreach ($application in $Processes) {
         $remaining = [Math]::Max(0, [int]($deadline - [DateTime]::UtcNow).TotalMilliseconds)
         if (-not $application.WaitForExit($remaining)) {
-            throw 'Iris Live STT did not close in time. Finish its recording and retry.'
+            throw 'Iris Live did not close in time. Finish its recording and retry.'
         }
     }
 }
 
 function Close-IrisApplications {
     param([string]$Directory, [int]$TimeoutMilliseconds = 15000)
-    $expected = [IO.Path]::GetFullPath((Join-Path $Directory 'IrisLiveSTT.exe'))
+    $expected = [IO.Path]::GetFullPath((Join-Path $Directory 'IrisLive.exe'))
     $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
     $owned = [Collections.Generic.List[Diagnostics.Process]]::new()
     try {
-        foreach ($candidate in @(Get-CimInstance Win32_Process -Filter "Name='IrisLiveSTT.exe'")) {
+        foreach ($candidate in @(Get-CimInstance Win32_Process -Filter "Name='IrisLive.exe'")) {
             # Never close a different channel, installation, or same-name process.
             if (-not $candidate.ExecutablePath -or
                 $candidate.ExecutablePath -ine $expected) { continue }
             if ($candidate.SessionId -ne $session) {
-                throw 'Iris Live STT is running in another Windows session.'
+                throw 'Iris Live is running in another Windows session.'
             }
             try { $application = [Diagnostics.Process]::GetProcessById($candidate.ProcessId) }
             catch [ArgumentException] { continue }  # Exited after CIM enumeration.
@@ -53,7 +53,7 @@ function Close-IrisApplications {
                 if ($application.MainModule.FileName -ine $expected -or
                     [Math]::Abs($application.StartTime.ToUniversalTime().Ticks -
                       $candidate.CreationDate.ToUniversalTime().Ticks) -ge 10) {
-                    throw 'Iris Live STT process identity changed; no process was closed.'
+                    throw 'Iris Live process identity changed; no process was closed.'
                 }
                 $owned.Add($application)
                 $application = $null
@@ -66,7 +66,7 @@ function Close-IrisApplications {
             $stream = [IO.File]::Open($marker, [IO.FileMode]::CreateNew,
                                      [IO.FileAccess]::Write, [IO.FileShare]::None)
             try {
-                $bytes = [Text.Encoding]::ASCII.GetBytes('IrisLiveSTT.Close.v1')
+                $bytes = [Text.Encoding]::ASCII.GetBytes('IrisLive.Close.v1')
                 $stream.Write($bytes, 0, $bytes.Length)
                 $stream.Flush($true)
             } finally { $stream.Dispose() }

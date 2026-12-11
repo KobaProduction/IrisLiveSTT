@@ -1,4 +1,4 @@
-# Iris Live STT — Rust workspace
+# Iris Live — Rust workspace
 
 The repository is `KobaProduction/IrisLiveSTT` (rename verified).
 All publisher and installation directory labels use **Koba Production**.
@@ -46,7 +46,7 @@ powershell -NoProfile -File scripts/build-windows.ps1
 
 This produces a native eframe application, not an installer or published
 artifact. Model files and the transactional settings DB live in the active
-channel's `%LOCALAPPDATA%\Koba Production\Iris Live STT[ Nightly]` directory.
+channel's `%LOCALAPPDATA%\Koba Production\Iris Live[ Nightly]` directory.
 The channel is determined by validated on-disk installation metadata.
 
 A packaged Stable/Nightly Windows Setup is now designed to embed the pinned
@@ -175,7 +175,7 @@ Neither script publishes, signs, deploys or mutates a Git repository.
 
 The installed Blazer 0.2 Nightly on KOBA-LAPTOP uses a Windows installer,
 `blazer-installation.json` and `blazer-owned-files.json` recording release
-identity and SHA-256 of installed files. Iris Live STT now has its own source
+identity and SHA-256 of installed files. Iris Live now has its own source
 implementation following this pattern:
 
 - `rust/tools/windows-installer`: Rust installation metadata, file ownership,

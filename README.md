@@ -1,6 +1,6 @@
 <div align="center">
 
-# Iris Live STT
+# Iris Live
 
 by **Koba Production** · Windows x64 and Android ARM64
 
@@ -23,7 +23,7 @@ Captions while you speak · transcribe any audio file · be the phone's dictatio
 ## Download
 
 Current Windows and Android installers are published through
-[**Iris Live STT Releases**](https://github.com/KobaProduction/IrisLiveSTT/releases).
+[**Iris Live Releases**](https://github.com/KobaProduction/IrisLiveSTT/releases).
 The product has one clean version line: **0.1** with the third number
 automatically assigned from Git (0.1.1, 0.1.2, ...).
 
@@ -44,7 +44,7 @@ asked, and use the bundled packs (Full) or import a TZF model and
 | 🎧 **Audio file** | Any file the phone decodes — m4a, mp3, ogg, wav, flac, 3gp… Transcribed with the full-context pass (best punctuation). |
 | 🎙️ **Record** | Capture a note, then transcribe it the same way. |
 | ⚡ **Live captions** | Engines' streaming mode: committed words stay, the not-yet-final tail is shown in the accent colour and replaced as it firms up. |
-| 📤 **Share to Iris Live STT** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
+| 📤 **Share to Iris Live** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
 | 🗣️ **Phone speech engine** | Registers an `android.speech.RecognitionService` for apps that use Android's speech API. |
 | ⌨️ **Voice input** | Auxiliary voice IME and default-capable voice-only keyboard. Live text appears directly in the active editor. |
 | 🌐 **Recognition languages** | One selection per model: Auto (all model languages) or one/more explicit languages; detect only among the selected languages. |
@@ -92,7 +92,7 @@ need native Windows testing. See [voice-input contract](docs/VOICE_INPUT.md).
 
 ## Set up voice typing
 
-1. Open Iris Live STT, select the desired model, and tap **Recognition languages**.
+1. Open Iris Live, select the desired model, and tap **Recognition languages**.
    Choose Auto for all model languages, or Manual to enable the language
    selector (for example English + Russian, without Ukrainian). Auto clears
    and disables that selector. One language pins recognition; several let
@@ -100,8 +100,8 @@ need native Windows testing. See [voice-input contract](docs/VOICE_INPUT.md).
 2. The same selection applies to recordings, files, Live, the voice keyboard,
    and RecognitionService. There is no second language selector.
 3. Tap **Enable keyboards**, grant microphone access, and enable the desired
-   input method in Android settings. **Iris Live STT voice input** is an auxiliary
-   voice IME; **Iris Live STT voice keyboard** can be made the system default.
+   input method in Android settings. **Iris Live voice input** is an auxiliary
+   voice IME; **Iris Live voice keyboard** can be made the system default.
    Both are voice-only, with no text keys or secondary transcript field.
 4. Selecting the voice IME begins dictation. **Pause** releases the microphone
    and preserves already recognized text; **Resume / Пуск** restarts recognition
@@ -143,7 +143,7 @@ or non-text input fields. See [voice-input verification](docs/VOICE_INPUT.md).
 
 ## Engineering contract and Rust migration
 
-**Clean Architecture / DDD is mandatory** for new and migrated Iris Live STT
+**Clean Architecture / DDD is mandatory** for new and migrated Iris Live
 code. The authoritative [agent entry map](AGENTS.md),
 [architecture](docs/architecture.md) and [local development/quality gates](docs/development.md)
 require inward dependencies and strict Clippy cognitive complexity ≤20,

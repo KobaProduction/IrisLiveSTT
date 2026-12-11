@@ -9,7 +9,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicU32, Ordering},
 };
-const TITLE: &str = "Iris Live STT — диктовка";
+const TITLE: &str = "Iris Live — диктовка";
 
 pub fn show(
     ctx: &egui::Context,

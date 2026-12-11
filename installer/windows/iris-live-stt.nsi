@@ -1,4 +1,4 @@
-; Iris Live STT Windows Setup: NSIS UI with Rust-owned transactional file updates.
+﻿; Iris Live Windows Setup: NSIS UI with Rust-owned transactional file updates.
 ; A failed or interrupted installation leaves the previous verified image
 ; recoverable; no service, keylogging or user-data directory is touched.
 Unicode true
@@ -33,14 +33,14 @@ ManifestDPIAware true
 !endif
 
 !if "${CHANNEL}" == "nightly"
-!define PRODUCT_NAME "Iris Live STT Nightly"
-!define INSTALL_SUBDIR "Iris Live STT Nightly"
-!define UNINSTALL_KEY "KobaProduction.ASR.Windows.Nightly"
+!define PRODUCT_NAME "Iris Live Nightly"
+!define INSTALL_SUBDIR "Iris Live Nightly"
+!define UNINSTALL_KEY "KobaProduction.IrisLive.Windows.Nightly"
 !define DISPLAY_VERSION "${VERSION}"
 !else if "${CHANNEL}" == "stable"
-!define PRODUCT_NAME "Iris Live STT"
-!define INSTALL_SUBDIR "Iris Live STT"
-!define UNINSTALL_KEY "KobaProduction.ASR.Windows.Stable"
+!define PRODUCT_NAME "Iris Live"
+!define INSTALL_SUBDIR "Iris Live"
+!define UNINSTALL_KEY "KobaProduction.IrisLive.Windows.Stable"
 !define DISPLAY_VERSION "${VERSION}"
 !else
 !error "Unrecognized release channel"
@@ -52,7 +52,7 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "CompanyName" "Koba Production"
 VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey "ProductVersion" "${DISPLAY_VERSION}"
-VIAddVersionKey "FileDescription" "Iris Live STT Windows Setup"
+VIAddVersionKey "FileDescription" "Iris Live Windows Setup"
 VIAddVersionKey "FileVersion" "${VERSION}.0"
 VIAddVersionKey "LegalCopyright" "Copyright (c) Koba Production"
 InstallDir "$PROGRAMFILES64\Koba Production\${INSTALL_SUBDIR}"
@@ -88,28 +88,28 @@ Page custom SetupOptionsPage SetupOptionsLeave
 
 LangString ExistingDirectoryLocked ${LANG_ENGLISH} "This channel is already installed at $ExistingInstallDir. Choose that folder or uninstall it before changing the location."
 LangString ExistingDirectoryLocked ${LANG_RUSSIAN} "Эта версия уже установлена в $ExistingInstallDir. Выберите ту же папку либо сначала удалите приложение."
-LangString ShutdownFailed ${LANG_ENGLISH} "Could not close the installed Iris Live STT application. $R5 No program files were changed."
-LangString ShutdownFailed ${LANG_RUSSIAN} "Не удалось закрыть Iris Live STT. $R5 Файлы программы не изменены."
-LangString SetupAlreadyRunning ${LANG_ENGLISH} "Another Iris Live STT setup or uninstaller is already running."
-LangString SetupAlreadyRunning ${LANG_RUSSIAN} "Установка или удаление Iris Live STT уже выполняется."
+LangString ShutdownFailed ${LANG_ENGLISH} "Could not close the installed Iris Live application. $R5 No program files were changed."
+LangString ShutdownFailed ${LANG_RUSSIAN} "Не удалось закрыть Iris Live. $R5 Файлы программы не изменены."
+LangString SetupAlreadyRunning ${LANG_ENGLISH} "Another Iris Live setup or uninstaller is already running."
+LangString SetupAlreadyRunning ${LANG_RUSSIAN} "Установка или удаление Iris Live уже выполняется."
 LangString SetupOptionsTitle ${LANG_ENGLISH} "Startup and first launch"
 LangString SetupOptionsTitle ${LANG_RUSSIAN} "Автозапуск и первый запуск"
-LangString SetupOptionsDescription ${LANG_ENGLISH} "Choose what Iris Live STT should do after installation."
-LangString SetupOptionsDescription ${LANG_RUSSIAN} "Укажите, как запускать Iris Live STT после установки."
-LangString StartupOption ${LANG_ENGLISH} "Start Iris Live STT in the tray when signing in to Windows"
-LangString StartupOption ${LANG_RUSSIAN} "Автозапуск Iris Live STT в трее при входе в Windows"
-LangString LaunchOption ${LANG_ENGLISH} "Launch Iris Live STT in the tray after installation"
-LangString LaunchOption ${LANG_RUSSIAN} "Запустить Iris Live STT в трее после установки"
-LangString LaunchWarning ${LANG_ENGLISH} "Installation succeeded, but Iris Live STT could not be started automatically. Open it from the Start menu."
-LangString LaunchWarning ${LANG_RUSSIAN} "Установка завершена, но Iris Live STT не запустился автоматически. Откройте его из меню «Пуск»."
-LangString WrongPlatform ${LANG_ENGLISH} "Iris Live STT requires Windows 10 x64 or newer."
-LangString WrongPlatform ${LANG_RUSSIAN} "Для Iris Live STT нужна Windows 10 x64 или новее."
+LangString SetupOptionsDescription ${LANG_ENGLISH} "Choose what Iris Live should do after installation."
+LangString SetupOptionsDescription ${LANG_RUSSIAN} "Укажите, как запускать Iris Live после установки."
+LangString StartupOption ${LANG_ENGLISH} "Start Iris Live in the tray when signing in to Windows"
+LangString StartupOption ${LANG_RUSSIAN} "Автозапуск Iris Live в трее при входе в Windows"
+LangString LaunchOption ${LANG_ENGLISH} "Launch Iris Live in the tray after installation"
+LangString LaunchOption ${LANG_RUSSIAN} "Запустить Iris Live в трее после установки"
+LangString LaunchWarning ${LANG_ENGLISH} "Installation succeeded, but Iris Live could not be started automatically. Open it from the Start menu."
+LangString LaunchWarning ${LANG_RUSSIAN} "Установка завершена, но Iris Live не запустился автоматически. Откройте его из меню «Пуск»."
+LangString WrongPlatform ${LANG_ENGLISH} "Iris Live requires Windows 10 x64 or newer."
+LangString WrongPlatform ${LANG_RUSSIAN} "Для Iris Live нужна Windows 10 x64 или новее."
 LangString InvalidUninstallLocation ${LANG_ENGLISH} "Uninstaller is not running from its registered installation directory. No files were removed."
 LangString InvalidUninstallLocation ${LANG_RUSSIAN} "Программа удаления запущена не из зарегистрированной папки. Файлы не удалены."
 
 ; Both install and uninstall hold one channel-specific mutex for their lifetime.
 !macro GuardSetupMutex
-  System::Call 'kernel32::CreateMutexW(p0,i0,w"Global\KobaProduction.IrisLiveSTT.${CHANNEL}.Setup")p.r0 ?e'
+  System::Call 'kernel32::CreateMutexW(p0,i0,w"Global\KobaProduction.IrisLive.${CHANNEL}.Setup")p.r0 ?e'
   StrCpy $SetupMutex $0
   Pop $R4
   ${If} $SetupMutex == 0
@@ -230,7 +230,7 @@ Section "Install" MainSection
   SetDetailsPrint none
   CreateDirectory "$PLUGINSDIR\iris-payload"
   SetOutPath "$PLUGINSDIR\iris-payload"
-  File "${STAGE}\IrisLiveSTT.exe"
+  File "${STAGE}\IrisLive.exe"
   File "${STAGE}\LICENSE"
   File "${STAGE}\THIRD_PARTY_NOTICES.md"
   SetOutPath "$PLUGINSDIR\iris-payload\models"
@@ -242,7 +242,7 @@ Section "Install" MainSection
   SetOutPath "$PLUGINSDIR"
   File "/oname=IrisMaintenance.exe" "${STAGE}\IrisMaintenance.exe"
   SetDetailsPrint both
-  DetailPrint "Installing Iris Live STT to: $INSTDIR"
+  DetailPrint "Installing Iris Live to: $INSTDIR"
   SetDetailsPrint none
   SetOutPath "$PLUGINSDIR"
   File "/oname=IrisAutostart.ps1" "${STARTUP_HELPER}"
@@ -280,7 +280,7 @@ Section "Install" MainSection
   IfErrors rollback
   CreateDirectory "$SMPROGRAMS\Koba Production\${PRODUCT_NAME}"
   IfErrors rollback
-  CreateShortCut "$SMPROGRAMS\Koba Production\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\IrisLiveSTT.exe"
+  CreateShortCut "$SMPROGRAMS\Koba Production\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\IrisLive.exe"
   IfErrors rollback
   CreateShortCut "$SMPROGRAMS\Koba Production\${PRODUCT_NAME}\Uninstall.lnk" "$INSTDIR\uninstall.exe"
   IfErrors rollback
@@ -297,7 +297,7 @@ Section "Install" MainSection
   IfErrors rollback
   WriteRegStr HKLM "${PRODUCT_REG}" "QuietUninstallString" '$\"$INSTDIR\uninstall.exe$\" /S'
   IfErrors rollback
-  WriteRegStr HKLM "${PRODUCT_REG}" "DisplayIcon" "$INSTDIR\IrisLiveSTT.exe"
+  WriteRegStr HKLM "${PRODUCT_REG}" "DisplayIcon" "$INSTDIR\IrisLive.exe"
   IfErrors rollback
   WriteRegStr HKLM "${PRODUCT_REG}" "URLInfoAbout" "https://github.com/KobaProduction/IrisLiveSTT"
   IfErrors rollback
@@ -324,7 +324,7 @@ Section "Install" MainSection
   ${If} $R4 != 0
     Goto rollback
   ${EndIf}
-  DetailPrint "Iris Live STT verified installation committed."
+  DetailPrint "Iris Live verified installation committed."
   ${If} $LaunchSelected == ${BST_CHECKED}
     ; Task Scheduler starts the UI with a regular user token, not with UAC.
     ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Launch -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR"' $R4
@@ -360,7 +360,7 @@ Section "Install" MainSection
       ${EndIf}
     ${EndIf}
     ${If} $R5 != 0
-      MessageBox MB_ICONSTOP "Iris Live STT setup failed. Automatic recovery also failed. Preserve the installation directory for repair." /SD IDOK
+      MessageBox MB_ICONSTOP "Iris Live setup failed. Automatic recovery also failed. Preserve the installation directory for repair." /SD IDOK
       Abort
     ${EndIf}
     Goto install_failed
@@ -370,7 +370,7 @@ Section "Install" MainSection
     Abort
 
   install_failed:
-    MessageBox MB_ICONSTOP "Installation failed or the application is running. Close Iris Live STT and retry; existing user data was not deleted." /SD IDOK
+    MessageBox MB_ICONSTOP "Installation failed or the application is running. Close Iris Live and retry; existing user data was not deleted." /SD IDOK
     Abort
 
   install_done:
@@ -394,11 +394,11 @@ Section "Uninstall"
   ${EndIf}
   ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Remove -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR"' $R4
   ${If} $R4 != 0
-    MessageBox MB_ICONSTOP "Could not remove the Iris Live STT login task." /SD IDOK
+    MessageBox MB_ICONSTOP "Could not remove the Iris Live login task." /SD IDOK
     Abort
   ${EndIf}
   ClearErrors
-  Delete "$INSTDIR\IrisLiveSTT.exe"
+  Delete "$INSTDIR\IrisLive.exe"
   IfErrors uninstall_failed
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"
@@ -417,7 +417,7 @@ Section "Uninstall"
   Goto uninstall_done
 
   uninstall_failed:
-    MessageBox MB_ICONSTOP "Iris Live STT is still running or locked. No other product files were removed." /SD IDOK
+    MessageBox MB_ICONSTOP "Iris Live is still running or locked. No other product files were removed." /SD IDOK
     Abort
   uninstall_done:
 SectionEnd

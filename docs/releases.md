@@ -1,4 +1,4 @@
-# Iris Live STT — build numbers and publication
+# Iris Live — build numbers and publication
 
 ## Canonical version
 
@@ -60,19 +60,19 @@ for the initial Nightly (values are illustrative):
   "commit": "0000000000000000000000000000000000000000",
   "packages": {
     "android": {
-      "name": "IrisLiveSTT-nightly-0.1.1-android.apk",
+      "name": "IrisLive-nightly-0.1.1-android.apk",
       "size": 50000000,
       "sha256": "<64 lowercase hex characters>",
       "version_code": 2
     },
     "android-core": {
-      "name": "IrisLiveSTT-nightly-0.1.1-android-core.apk",
+      "name": "IrisLive-nightly-0.1.1-android-core.apk",
       "size": 500000,
       "sha256": "<64 lowercase hex characters>",
       "version_code": 2
     },
     "windows-x86_64": {
-      "name": "IrisLiveSTT-nightly-0.1.1-windows-x64-setup.exe",
+      "name": "IrisLive-nightly-0.1.1-windows-x64-setup.exe",
       "size": 50000000,
       "sha256": "<64 lowercase hex characters>"
     }
@@ -80,9 +80,9 @@ for the initial Nightly (values are illustrative):
 }
 ```
 
-Stable equivalents are `IrisLiveSTT-0.1.1-android.apk`,
-`IrisLiveSTT-0.1.1-android-core.apk`,
-`IrisLiveSTT-0.1.1-windows-x64-setup.exe`, and tag `v0.1.1`.
+Stable equivalents are `IrisLive-0.1.1-android.apk`,
+`IrisLive-0.1.1-android-core.apk`,
+`IrisLive-0.1.1-windows-x64-setup.exe`, and tag `v0.1.1`.
 Filenames, SHA-256, byte sizes, Git commit and Android versionCode must all
 agree before publication. Android validates its installed signer, package ID
 and channel before offering an explicitly requested update.

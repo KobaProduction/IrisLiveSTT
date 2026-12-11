@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Iris Live STT</string>
+    <string name="app_name">Iris Live</string>
     <string name="app_tagline">Private offline speech recognition</string>
 
     <!-- sections -->
@@ -12,7 +12,7 @@
     <string name="select_language">Select Auto or at least one language</string>
     <string name="live_no_text">No live text. Copy log for diagnostics (%1$s).</string>
     <string name="finish_current">Finish the current operation before opening another file</string>
-    <string name="voice_input">Iris Live STT voice</string>
+    <string name="voice_input">Iris Live voice</string>
     <string name="voice_start">Speak</string>
     <string name="voice_pause">Pause</string>
     <string name="voice_resume">Resume</string>
@@ -25,34 +25,34 @@
     <string name="voice_settings">Voice settings</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking GitHub Releases…</string>
-    <string name="update_title">Iris Live STT update</string>
+    <string name="update_title">Iris Live update</string>
     <string name="update_available">Latest release: %1$s</string>
     <string name="update_prompt">Release %1$s is available on GitHub. Download the signed APK and verify it before installing?</string>
     <string name="update_current">This release is already installed.</string>
     <string name="update_close">Close</string>
     <string name="update_ready">Signed update is downloaded. Install it when ready.</string>
     <string name="update_app_settings">App settings</string>
-    <string name="update_network_unavailable">Cannot connect to GitHub. Check Wi-Fi, mobile data access for Iris Live STT in Android app settings, or DNS. Then tap Retry.</string>
+    <string name="update_network_unavailable">Cannot connect to GitHub. Check Wi-Fi, mobile data access for Iris Live in Android app settings, or DNS. Then tap Retry.</string>
     <string name="update_retry">Retry</string>
     <string name="update_download">Download</string>
     <string name="update_downloading">Downloading signed APK…</string>
     <string name="update_verified">APK %1$s downloaded and verified</string>
     <string name="update_install">Install downloaded update</string>
-    <string name="update_allow_install">Allow installation from Iris Live STT in Android settings, then return and tap Install.</string>
+    <string name="update_allow_install">Allow installation from Iris Live in Android settings, then return and tap Install.</string>
     <string name="update_failed">Update: %1$s</string>
     <string name="voice_meter">Show microphone level</string>
-    <string name="voice_languages_loading">Languages will become available when the model loads. Open the Iris Live STT app to select a model.</string>
+    <string name="voice_languages_loading">Languages will become available when the model loads. Open the Iris Live app to select a model.</string>
     <string name="voice_languages_next_session">New languages apply to the next dictation.</string>
     <string name="voice_setup">Voice keyboard settings</string>
-    <string name="voice_setup_hint">Enable Iris Live STT voice input or Iris Live STT voice keyboard in Android keyboard settings. Both are voice-only; use the system keyboard switcher.</string>
-    <string name="voice_permission">Open Iris Live STT and enable keyboards to grant microphone permission.</string>
+    <string name="voice_setup_hint">Enable Iris Live voice input or Iris Live voice keyboard in Android keyboard settings. Both are voice-only; use the system keyboard switcher.</string>
+    <string name="voice_permission">Open Iris Live and enable keyboards to grant microphone permission.</string>
     <string name="voice_unavailable_editor">Voice input is unavailable in this field.</string>
     <string name="voice_insert_failed">Could not finish inserting text into this editor.</string>
     <string name="voice_inline_unavailable">Live editing is unavailable in this field. Final text will be inserted when possible.</string>
     <string name="voice_clear">Clear Field</string>
     <string name="voice_microphone_silenced">Android muted the mic. Turn off microphone audio in the screen recorder, or stop recording the screen.</string>
     <string name="voice_clear_failed">This editor does not support clearing the entire field.</string>
-    <string name="full_keyboard">Iris Live STT voice keyboard</string>
+    <string name="full_keyboard">Iris Live voice keyboard</string>
     <string name="voice_stopping">Finishing recognition…</string>
     <string name="voice_editor_changed">Editor changed. Dictation stopped; existing text was kept.</string>
 
@@ -83,7 +83,7 @@
     <string name="transcribing">Transcribing…</string>
     <string name="recording">Recording…</string>
     <string name="recording_interrupted_title">Recording stopped</string>
-    <string name="recording_interrupted_message">The microphone was released when Iris Live STT left the screen. Transcribe the saved audio now?</string>
+    <string name="recording_interrupted_message">The microphone was released when Iris Live left the screen. Transcribe the saved audio now?</string>
     <string name="recording_interrupted_status">Recording stopped on app exit. Audio saved locally.</string>
     <string name="recording_empty">the recording was empty</string>
     <string name="live_starting">Starting live…</string>
@@ -123,15 +123,15 @@
     <!-- explainer -->
     <string name="how_it_works">How it works</string>
     <string name="about_text">
-        Koba Production — Iris Live STT.\n
+        Koba Production — Iris Live.\n
 
         <b>Audio file</b> — pick any file the phone can decode (m4a, mp3, ogg, wav, flac…).\n
         <b>Record</b> — capture a note, then transcribe it in full context.\n
         <b>Live</b> — captions as you speak; final words stay, the rest is replaced as it settles.\n
-        <b>Share audio</b> — send an audio file to Iris Live STT from any app.\n
-        <b>Phone speech engine</b> — select Iris Live STT in Settings → System → Languages → Speech, and every app that dictates uses it offline.\n\n
+        <b>Share audio</b> — send an audio file to Iris Live from any app.\n
+        <b>Phone speech engine</b> — select Iris Live in Settings → System → Languages → Speech, and every app that dictates uses it offline.\n\n
         Audio and text never leave this device. Models live in the app\'s private folder and survive updates.
     </string>
-    <string name="stt_hint">Choose Iris Live STT in the list. Being installed is not enough — it has to be selected.</string>
-    <string name="stt_manual">Open Settings → System → Languages → Speech and choose Iris Live STT</string>
+    <string name="stt_hint">Choose Iris Live in the list. Being installed is not enough — it has to be selected.</string>
+    <string name="stt_manual">Open Settings → System → Languages → Speech and choose Iris Live</string>
 </resources>

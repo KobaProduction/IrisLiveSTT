@@ -19,7 +19,7 @@ macro_rules! messages {
 }
 
 messages! {
-AppName => ("Iris Live STT", "Iris Live STT"),
+AppName => ("Iris Live", "Iris Live"),
 Home => ("Диктовка", "Dictation"),
 Models => ("Модели", "Models"),
 Settings => ("Настройки", "Settings"),

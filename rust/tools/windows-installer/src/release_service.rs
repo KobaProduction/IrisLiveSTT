@@ -104,9 +104,9 @@ mod tests {
 
     fn fixture(bytes: &[u8]) -> Result<(MockTransport, InstalledIdentity), String> {
         let repo = "https://github.com/KobaProduction/IrisLiveSTT/releases/download/nightly/";
-        let apk = "IrisLiveSTT-nightly-0.1.2-android.apk".to_owned();
-        let core = "IrisLiveSTT-nightly-0.1.2-android-core.apk".to_owned();
-        let setup = "IrisLiveSTT-nightly-0.1.2-windows-x64-setup.exe".to_owned();
+        let apk = "IrisLive-nightly-0.1.2-android.apk".to_owned();
+        let core = "IrisLive-nightly-0.1.2-android-core.apk".to_owned();
+        let setup = "IrisLive-nightly-0.1.2-windows-x64-setup.exe".to_owned();
         let filehash = digest(bytes);
         let mut packages = serde_json::Map::new();
         for (key, name, code) in [

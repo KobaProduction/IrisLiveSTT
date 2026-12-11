@@ -1,4 +1,4 @@
-name: Iris Live STT Nightly and Stable
+name: Iris Live Nightly and Stable
 
 on:
   push:
@@ -141,7 +141,7 @@ jobs:
           $stage = Join-Path (Get-Location) "rust/target/windows-staging/$env:CHANNEL"
           $out = Join-Path $env:RUNNER_TEMP 'iris-windows-output'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $setups = @(Get-ChildItem -LiteralPath $stage -Filter 'IrisLiveSTT-*-windows-x64-setup.exe' -File)
+          $setups = @(Get-ChildItem -LiteralPath $stage -Filter 'IrisLive-*-windows-x64-setup.exe' -File)
           if ($setups.Count -ne 1) { throw 'Expected exactly one Windows setup.' }
           Copy-Item -LiteralPath $setups[0].FullName -Destination $out
           Copy-Item -LiteralPath (Join-Path $stage 'windows-update-manifest.json') -Destination $out
@@ -258,7 +258,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          setups=(dist/IrisLiveSTT-*-windows-x64-setup.exe)
+          setups=(dist/IrisLive-*-windows-x64-setup.exe)
           test "${#setups[@]}" -eq 1
           release/prepare-candidate.sh "$CHANNEL" "$VERSION" "$SEQUENCE" "$REVISION" "$COMMIT" dist "${setups[0]}"
           (cd dist && sha256sum -c checksums.txt)

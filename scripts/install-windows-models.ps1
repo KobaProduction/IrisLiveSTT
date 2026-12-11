@@ -6,7 +6,7 @@ if ($env:OS -ne 'Windows_NT') { throw 'Windows model installation requires Windo
 if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw 'LOCALAPPDATA unavailable.' }
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $source = Join-Path $project 'rust\target\model-staging\verified'
-$subdir = if ($Channel -eq 'nightly') { 'Iris Live STT Nightly' } else { 'Iris Live STT' }
+$subdir = if ($Channel -eq 'nightly') { 'Iris Live Nightly' } else { 'Iris Live' }
 $target = Join-Path $env:LOCALAPPDATA ('Koba Production\' + $subdir + '\models')
 $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'pinned-models.json') -Raw | ConvertFrom-Json
 $packs = @($catalog.models)
@@ -50,4 +50,4 @@ foreach ($pack in $packs) {
     }
     Write-Output "Installed verified model: $($pack.name)"
 }
-Write-Output "Iris Live STT $Channel models ready: $target"
+Write-Output "Iris Live $Channel models ready: $target"

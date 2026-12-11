@@ -8,20 +8,20 @@ trap 'rm -rf "$work"' EXIT
 repo=TEST
 release_id=TEST
 filenames=(
-  IrisLiveSTT-nightly-0.1.2-android.apk
-  IrisLiveSTT-nightly-0.1.2-android-core.apk
-  IrisLiveSTT-nightly-0.1.2-windows-x64-setup.exe
+  IrisLive-nightly-0.1.2-android.apk
+  IrisLive-nightly-0.1.2-android-core.apk
+  IrisLive-nightly-0.1.2-windows-x64-setup.exe
 )
 jq -n --argjson count 10 '
   [range(1; $count+1) | {
     id: ., state:"uploaded", digest:"sha256:test", created_at:"2020-01-01T00:00:00Z",
-    name: (if . == 7 then "IrisLiveSTT-nightly-0.1.2-android.apk"
-       elif . == 8 then "IrisLiveSTT-nightly-0.1.2-android-core.apk"
-       elif . == 9 then "IrisLiveSTT-nightly-0.1.2-windows-x64-setup.exe"
+    name: (if . == 7 then "IrisLive-nightly-0.1.2-android.apk"
+       elif . == 8 then "IrisLive-nightly-0.1.2-android-core.apk"
+       elif . == 9 then "IrisLive-nightly-0.1.2-windows-x64-setup.exe"
        elif . == 10 then "release-manifest.json"
        elif . == 5 then "release-manifest.previous.fake.json"
        elif . == 6 then "unrelated-stale-nightly.txt"
-       else "IrisLiveSTT-nightly-0.1.1-obsolete.apk" end)
+       else "IrisLive-nightly-0.1.1-obsolete.apk" end)
   }]' > "$work/assets.json"
 gh() {
   if [[ "$1" == api && "$2" == --paginate ]]; then

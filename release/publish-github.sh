@@ -50,7 +50,7 @@ for index in 0 1 2; do
     2) key='windows-x86_64';;
   esac
   name=${filenames[$index]}
-  if [[ ! "$name" =~ ^IrisLiveSTT-[a-zA-Z0-9._-]+\.(apk|exe)$ ]]; then
+  if [[ ! "$name" =~ ^IrisLive-[a-zA-Z0-9._-]+\.(apk|exe)$ ]]; then
     echo 'Unsafe release asset filename' >&2; exit 1
   fi
   actual_size=$(stat -c%s "$dist/$name")
@@ -80,7 +80,7 @@ if [[ "$remote_head" != "$commit" ]]; then
 fi
 if ! gh release view nightly --repo "$repo" >/dev/null 2>&1; then
   gh release create nightly --repo "$repo" --target "$commit" --prerelease \
-    --latest=false --title 'Iris Live STT Nightly' \
+    --latest=false --title 'Iris Live Nightly' \
     --notes 'Nightly assets are being staged. Wait for the verified manifest.'
 fi
 release_id=$(gh api "repos/$repo/releases/tags/nightly" --jq '.id')
@@ -181,10 +181,10 @@ fi
 verify_uploaded release-manifest.json "$manifest"
 # Only now can the rolling tag point at the confirmed source commit.
 gh api -X PATCH "repos/$repo/git/refs/tags/nightly" -f "sha=$commit" -F force=true >/dev/null
-nightly_version=${filenames[0]#IrisLiveSTT-nightly-}
+nightly_version=${filenames[0]#IrisLive-nightly-}
 nightly_version=${nightly_version%-android.apk}
 gh release edit nightly --repo "$repo" --latest=false --prerelease \
-  --title "Iris Live STT Nightly $nightly_version" \
-  --notes "Iris Live STT Nightly: Windows x64 Setup, two signed Android APKs and verified release-manifest.json."
+  --title "Iris Live Nightly $nightly_version" \
+  --notes "Iris Live Nightly: Windows x64 Setup, two signed Android APKs and verified release-manifest.json."
 # One current Nightly only: prune all old binaries, backups, and pending assets.
 nightly_cleanup_old_assets

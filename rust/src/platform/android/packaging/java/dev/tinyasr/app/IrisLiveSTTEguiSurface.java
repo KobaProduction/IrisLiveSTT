@@ -87,7 +87,7 @@ final class IrisLiveSTTEguiSurface extends GLSurfaceView {
     void rendererFailed() {
         main.post(() -> {
             if (!disposed && !activity.isFinishing())
-                activity.showFailure("Iris Live STT could not render the Rust interface");
+                activity.showFailure("Iris Live could not render the Rust interface");
         });
     }
 

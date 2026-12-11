@@ -41,13 +41,13 @@ public final class UpdateRulesTest {
         ok("dev.tinyasr.app.core".equals(UpdateRules.packageName("stable", true)), "stable core");
         ok("dev.tinyasr.app.nightly".equals(UpdateRules.packageName("nightly", false)), "nightly full");
         ok("dev.tinyasr.app.nightly.core".equals(UpdateRules.packageName("nightly", true)), "nightly core");
-        ok("IrisLiveSTT-0.1.1-android.apk".equals(
+        ok("IrisLive-0.1.1-android.apk".equals(
                 UpdateRules.assetName("stable", "0.1.1", 0, "dev.tinyasr.app")), "stable APK");
-        ok("IrisLiveSTT-nightly-0.1.1-android-core.apk".equals(
+        ok("IrisLive-nightly-0.1.1-android-core.apk".equals(
                 UpdateRules.assetName("nightly", "0.1.1", 1, "dev.tinyasr.app.nightly.core")), "Nightly APK");
-        ok("IrisLiveSTT-0.1.1-windows-x64-setup.exe".equals(
+        ok("IrisLive-0.1.1-windows-x64-setup.exe".equals(
                 UpdateRules.windowsAssetName("stable", "0.1.1", 0)), "stable Setup");
-        ok("IrisLiveSTT-nightly-0.1.1-windows-x64-setup.exe".equals(
+        ok("IrisLive-nightly-0.1.1-windows-x64-setup.exe".equals(
                 UpdateRules.windowsAssetName("nightly", "0.1.1", 1)), "nightly Setup");
         rejects(() -> UpdateRules.assetName("nightly", "0.1.1", 0, "dev.tinyasr.app.nightly"));
         rejects(() -> UpdateRules.windowsAssetName("stable", "0.1.1", 1));

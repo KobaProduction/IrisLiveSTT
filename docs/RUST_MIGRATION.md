@@ -1,4 +1,4 @@
-# Iris Live STT → Rust: migration contract
+# Iris Live → Rust: migration contract
 
 Status: **local Rust platform preview integrated, Android APK/device acceptance outstanding**.
 The mandatory dependency contract is [`docs/architecture.md`](architecture.md);
@@ -27,7 +27,7 @@ Blazer is a Rust VPN product, not an ASR engine. Its reusable design is:
 Blazer uses `egui/eframe` for Windows and a native renderer on Android. Its
 mobile layout, theme and localization demonstrate patterns to study, **not**
 Blazer product screens to copy verbatim. Existing VPN protocols and BlazeCore
-must not be pulled into Iris Live STT.
+must not be pulled into Iris Live.
 
 Blazer's updater has **two parts**: shared GitHub release/manifest identity and
 hash verification in `src/infrastructure/app_updates.rs`, and Android-specific
@@ -39,7 +39,7 @@ The Blazer application's Rust code is MIT. The current tinyasr engine and its
 linked Android deliverables have GPL-3.0-or-later obligations. Verify license
 compatibility and redistribution of sources before incorporating common code.
 
-## Target Iris Live STT package boundaries
+## Target Iris Live package boundaries
 
 | Layer | Planned ownership | Do not put here |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ bash scripts/verify-local.sh
 
 New Rust functions must satisfy Clippy cognitive complexity ≤20, pedantic,
 nursery, no unwrap/panic/expect and the **Briareus V1** AST limits (20
-production / 35 test scores). The gate checks only first-party Iris Live STT
+production / 35 test scores). The gate checks only first-party Iris Live
 crates, never reformats the pinned GPL tinyasr vendor. Development uses direct main commits and rolling Nightly releases;
 selected commits are promoted to stable for immutable downloads.
 

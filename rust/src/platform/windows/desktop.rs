@@ -43,7 +43,7 @@ pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
     let client = ClientHandle::spawn(application)?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_app_id("iris-live-stt")
+            .with_app_id("iris-live")
             .with_inner_size([850.0, 670.0])
             .with_min_inner_size([360.0, 420.0])
             .with_visible(!background),
@@ -51,7 +51,7 @@ pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     };
     eframe::run_native(
-        "Iris Live STT",
+        "Iris Live",
         options,
         Box::new(move |creation| {
             let ctx = creation.egui_ctx.clone();
@@ -91,9 +91,9 @@ fn app_data_dir() -> Result<PathBuf, Box<dyn std::error::Error>> {
 
 fn data_subdir(channel: Option<&str>) -> &'static str {
     if channel == Some("nightly") {
-        "Iris Live STT Nightly"
+        "Iris Live Nightly"
     } else {
-        "Iris Live STT"
+        "Iris Live"
     }
 }
 
@@ -180,7 +180,7 @@ impl DesktopApp {
 
     fn check_maintenance_shutdown(&mut self, ctx: &egui::Context) {
         if std::fs::read_to_string(&self.close_signal)
-            .is_ok_and(|value| value == "IrisLiveSTT.Close.v1")
+            .is_ok_and(|value| value == "IrisLive.Close.v1")
         {
             self.exit_requested = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -529,8 +529,8 @@ mod tests {
 
     #[test]
     fn stable_and_nightly_have_separate_settings_folders() {
-        assert_eq!(data_subdir(None), "Iris Live STT");
-        assert_eq!(data_subdir(Some("stable")), "Iris Live STT");
-        assert_eq!(data_subdir(Some("nightly")), "Iris Live STT Nightly");
+        assert_eq!(data_subdir(None), "Iris Live");
+        assert_eq!(data_subdir(Some("stable")), "Iris Live");
+        assert_eq!(data_subdir(Some("nightly")), "Iris Live Nightly");
     }
 }

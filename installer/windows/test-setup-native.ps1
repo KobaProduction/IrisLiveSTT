@@ -19,9 +19,9 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $stage = Join-Path $root "rust/target/windows-staging/$Channel"
 $expectedName = if ($Channel -eq 'stable') {
-    "IrisLiveSTT-$Version-windows-x64-setup.exe"
+    "IrisLive-$Version-windows-x64-setup.exe"
 } else {
-    "IrisLiveSTT-nightly-$Version-windows-x64-setup.exe"
+    "IrisLive-nightly-$Version-windows-x64-setup.exe"
 }
 $setup = Join-Path $stage $expectedName
 if (-not [IO.File]::Exists($setup)) { throw "Missing built Windows Setup: $expectedName" }
@@ -29,9 +29,9 @@ if (-not [IO.File]::Exists($setup)) { throw "Missing built Windows Setup: $expec
 $parent = Join-Path $env:RUNNER_TEMP ('IrisInstallerCI-' + [Guid]::NewGuid().ToString('N'))
 $directory = Join-Path $parent 'Nested Apps\User Selected Folder'
 $registryName = if ($Channel -eq 'stable') {
-    'KobaProduction.ASR.Windows.Stable'
+    'KobaProduction.IrisLive.Windows.Stable'
 } else {
-    'KobaProduction.ASR.Windows.Nightly'
+    'KobaProduction.IrisLive.Windows.Nightly'
 }
 $registryPath = "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$registryName"
 $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
@@ -40,7 +40,7 @@ try {
     # NSIS /D must be the LAST argument and must not be quoted.
     $installation = Start-Process -FilePath $setup -ArgumentList "/S /D=$directory" -Wait -PassThru
     if ($installation.ExitCode -ne 0) {
-        $diagnostic = Join-Path $env:TEMP "IrisLiveSTT-$Channel-task-error.txt"
+        $diagnostic = Join-Path $env:TEMP "IrisLive-$Channel-task-error.txt"
         if ([IO.File]::Exists($diagnostic)) {
             Write-Output ([IO.File]::ReadAllText($diagnostic))
         }
@@ -51,7 +51,7 @@ try {
     }
 
     $identityPath = Join-Path $directory 'app-installation.json'
-    $exe = Join-Path $directory 'IrisLiveSTT.exe'
+    $exe = Join-Path $directory 'IrisLive.exe'
     $uninstaller = Join-Path $directory 'uninstall.exe'
     if (-not ([IO.File]::Exists($identityPath) -and [IO.File]::Exists($exe) -and
           [IO.File]::Exists($uninstaller))) {
@@ -68,7 +68,7 @@ try {
         $pe = $reader.ReadInt32()
         $reader.BaseStream.Position = $pe + 24 + 68
         if ($reader.ReadUInt16() -ne 2) {
-            throw 'IrisLiveSTT.exe is not a GUI subsystem executable.'
+            throw 'IrisLive.exe is not a GUI subsystem executable.'
         }
     } finally { $reader.Dispose() }
 
@@ -76,9 +76,9 @@ try {
     $scheduler.Connect()
     $tasks = $scheduler.GetFolder('\')
     $taskName = if ($Channel -eq 'stable') {
-        'KobaProduction.IrisLiveSTT.Stable'
+        'KobaProduction.IrisLive.Stable'
     } else {
-        'KobaProduction.IrisLiveSTT.Nightly'
+        'KobaProduction.IrisLive.Nightly'
     }
     $task = $tasks.GetTask($taskName)
     # Task Scheduler canonicalizes its stored XML (notably GroupId). Check

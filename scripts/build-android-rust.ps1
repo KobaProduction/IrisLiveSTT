@@ -34,4 +34,4 @@ if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
 $staging = Join-Path $env:CARGO_TARGET_DIR 'android-jnilibs\arm64-v8a'
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
 Copy-Item -LiteralPath $source -Destination (Join-Path $staging 'libiris_live_stt_android.so') -Force
-Write-Output 'Iris Live STT Rust Android ARM64 library staged locally; no APK was signed or installed.'
+Write-Output 'Iris Live Rust Android ARM64 library staged locally; no APK was signed or installed.'

@@ -48,8 +48,8 @@ stable_publish() {
       else empty end')
   if [[ -z "$state" ]]; then
     gh release create "$tag" --repo "$repo" --verify-tag --draft \
-      --title "Iris Live STT ${tag#v} · Stable" \
-      --notes 'Iris Live STT Stable: Windows x64 Setup and signed Android APKs.'
+      --title "Iris Live ${tag#v} · Stable" \
+      --notes 'Iris Live Stable: Windows x64 Setup and signed Android APKs.'
     state=$(gh api --paginate "repos/$repo/releases?per_page=100" |
       jq -sr --arg tag "$tag" '
         [.[][] | select(.tag_name == $tag)] |

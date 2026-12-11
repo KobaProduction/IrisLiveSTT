@@ -1,4 +1,4 @@
-# Iris Live STT — Clean Architecture and DDD
+# Iris Live — Clean Architecture and DDD
 
 **Binding architectural rule:** dependencies point inward. This is the
 mandatory project adaptation of

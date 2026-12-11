@@ -73,7 +73,7 @@ final class UpdateRules {
                 || ("nightly".equals(channel) ? revision != revision(version) : revision != 0)) {
             throw new IllegalArgumentException("Invalid channel/package/build");
         }
-        String base = "IrisLiveSTT-" + ("nightly".equals(channel) ? "nightly-" : "") + version;
+        String base = "IrisLive-" + ("nightly".equals(channel) ? "nightly-" : "") + version;
         return base + (applicationId.endsWith(".core") ? "-android-core.apk" : "-android.apk");
     }
 
@@ -82,7 +82,7 @@ final class UpdateRules {
                 || ("nightly".equals(channel) ? revision != revision(version) : revision != 0)) {
             throw new IllegalArgumentException("Invalid Windows release build");
         }
-        return "IrisLiveSTT-" + ("nightly".equals(channel) ? "nightly-" : "")
+        return "IrisLive-" + ("nightly".equals(channel) ? "nightly-" : "")
                 + version + "-windows-x64-setup.exe";
     }
 

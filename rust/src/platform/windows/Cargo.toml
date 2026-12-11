@@ -12,7 +12,7 @@ publish.workspace = true
 desktop = ["dep:cpal", "dep:eframe"]
 
 [[bin]]
-name = "IrisLiveSTT"
+name = "IrisLive"
 path = "main.rs"
 required-features = ["desktop"]
 

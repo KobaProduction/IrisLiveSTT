@@ -1,4 +1,4 @@
-//! Platform-independent capture/session ownership contract for Iris Live STT.
+//! Platform-independent capture/session ownership contract for Iris Live.
 //!
 //! This is the first **non-integrated** Rust migration slice. The existing
 //! Android engine and IME remain authoritative until the JNI adapter ships.

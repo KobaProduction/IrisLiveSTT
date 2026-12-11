@@ -1,4 +1,4 @@
-//! Original Iris Live STT palette with the same central style owner as Blazer.
+//! Original Iris Live palette with the same central style owner as Blazer.
 use egui::{Color32, Context, Visuals};
 use iris_live_stt_domain::settings::Appearance;
 

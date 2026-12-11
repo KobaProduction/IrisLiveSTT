@@ -7,7 +7,7 @@
 
 nightly_owned_asset() {
   local name=$1
-  [[ "$name" =~ ^IrisLiveSTT-nightly-[0-9]+\.[0-9]+\.[0-9]+-(android(-core)?\.apk|windows-x64-setup\.exe)$ ]] ||
+  [[ "$name" =~ ^IrisLive-nightly-[0-9]+\.[0-9]+\.[0-9]+-(android(-core)?\.apk|windows-x64-setup\.exe)$ ]] ||
     [[ "$name" =~ ^release-manifest\.(previous\.[a-f0-9]{64}|[a-f0-9]{40}\.pending)\.json$ ]]
 }
 

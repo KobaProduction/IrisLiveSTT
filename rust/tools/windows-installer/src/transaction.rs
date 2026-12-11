@@ -14,7 +14,7 @@ use std::{
 
 const TRANSACTION: &str = ".iris-install-transaction";
 const FILES: [&str; 7] = [
-    "IrisLiveSTT.exe",
+    "IrisLive.exe",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "models/en-ru-uk.tzf",
@@ -23,7 +23,7 @@ const FILES: [&str; 7] = [
     OWNED,
 ];
 const PAYLOAD: [&str; 5] = [
-    "IrisLiveSTT.exe",
+    "IrisLive.exe",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "models/en-ru-uk.tzf",
@@ -275,7 +275,7 @@ fn begin_with_hook(
             return Err("Update requires an existing managed installation".into());
         }
         // The user may select a nested custom folder whose parents do not
-        // exist yet (for example D:\\Apps\\Iris Live STT).
+        // exist yet (for example D:\\Apps\\Iris Live).
         fs::create_dir_all(root).map_err(error)?;
         no_symlink_ancestors(root)?;
     }
@@ -447,10 +447,10 @@ mod tests {
             .root
             .join("Chosen Location")
             .join("Apps")
-            .join("Iris Live STT");
+            .join("Iris Live");
         let first = fixture.payload("first", "0.1.1", 1, 1)?;
         assert_eq!(apply(&first, &root, false)?, ApplyOutcome::Installed);
-        assert!(root.join("IrisLiveSTT.exe").exists());
+        assert!(root.join("IrisLive.exe").exists());
         assert_eq!(owned(&root)?.identity.version, "0.1.1");
         Ok(())
     }
@@ -480,7 +480,7 @@ mod tests {
         let first = fixture.payload("first", "0.1.1", 1, 1)?;
         let second = fixture.payload("second", "0.1.2", 2, 2)?;
         apply(&first, &root, false)?;
-        let original = fs::read(root.join("IrisLiveSTT.exe")).map_err(error)?;
+        let original = fs::read(root.join("IrisLive.exe")).map_err(error)?;
         let failure = begin_with_hook(&second, &root, true, |step| {
             if step == 2 {
                 Err("injected post-copy fault".into())
@@ -491,7 +491,7 @@ mod tests {
         assert!(failure.is_err());
         assert_eq!(owned(&root)?.identity.revision, 1);
         assert_eq!(
-            fs::read(root.join("IrisLiveSTT.exe")).map_err(error)?,
+            fs::read(root.join("IrisLive.exe")).map_err(error)?,
             original
         );
         assert!(!transaction(&root).exists());

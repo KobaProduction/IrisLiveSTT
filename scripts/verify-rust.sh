@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 manifest=rust/Cargo.toml
 # cargo fmt --all would also visit the pinned vendored GPL tinyasr path
-# dependency. Format only first-party Iris Live STT packages, never vendor code.
+# dependency. Format only first-party Iris Live packages, never vendor code.
 first_party=(
   iris-live-stt-domain
   iris-live-stt-application

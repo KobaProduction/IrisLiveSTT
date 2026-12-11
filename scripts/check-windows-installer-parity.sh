@@ -5,6 +5,16 @@ cd "$(dirname "$0")/.."
 setup=installer/windows/iris-live-stt.nsi
 close=installer/windows/close-iris.ps1
 native=installer/windows/test-setup-native.ps1
+# NSIS 3 on Windows interprets a BOM-less .nsi as ACP, corrupting Cyrillic.
+# Require both a UTF-8 signature and an explicit compiler input charset.
+if [[ $(od -An -tx1 -N3 "$setup" | tr -d '[:space:]') != efbbbf ]]; then
+  echo 'NSIS source must begin with a UTF-8 BOM to preserve Russian UI' >&2
+  exit 1
+fi
+grep -Fq "'-INPUTCHARSET', 'UTF8'" scripts/package-windows.ps1
+grep -Fq -- '-OUTPUTCHARSET UTF8 -PPO' scripts/package-windows.ps1
+grep -Fq 'Автозапуск Iris Live в трее' "$setup"
+grep -Fq 'Запустить Iris Live в трее' "$setup"
 for fragment in \
   '!insertmacro MUI_PAGE_WELCOME' \
   '!insertmacro MUI_PAGE_LICENSE' \

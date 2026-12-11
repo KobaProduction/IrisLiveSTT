@@ -10,10 +10,10 @@ commit=0000000000000000000000000000000000000000
 for channel in stable nightly; do
   if [[ "$channel" = stable ]]; then
     revision=0; code=3; tag=v0.1.1
-    prefix='IrisLiveSTT-0.1.1-'
+    prefix='IrisLive-0.1.1-'
   else
     revision=1; code=2; tag=nightly
-    prefix='IrisLiveSTT-nightly-0.1.1-'
+    prefix='IrisLive-nightly-0.1.1-'
   fi
   plan=$(cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
     -p iris-live-stt-release -- plan "$channel" 0.1.1 1 "$revision" "$commit")
@@ -80,7 +80,7 @@ test ! -e "$work/broken.json"
 mkdir "$work/package-nightly"
 cp "$work/full.apk" "$work/package-nightly/iris-live-stt-full-debug.apk"
 cp "$work/core.apk" "$work/package-nightly/iris-live-stt-core-debug.apk"
-printf 'synthetic windows executable' > "$work/package-nightly/IrisLiveSTT.exe"
+printf 'synthetic windows executable' > "$work/package-nightly/IrisLive.exe"
 printf 'synthetic license file' > "$work/package-nightly/LICENSE"
 printf 'synthetic notices' > "$work/package-nightly/THIRD_PARTY_NOTICES.md"
 mkdir -p "$work/package-nightly/models"
@@ -91,15 +91,15 @@ cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
 jq -e '([.files[].path] | index("models/en-ru-uk.tzf") != null) and
   ([.files[].path] | index("models/silero_vad.onnx") != null)' \
   "$work/package-nightly/app-owned-files.json" >/dev/null
-windows="$work/package-nightly/IrisLiveSTT-nightly-0.1.1-windows-x64-setup.exe"
+windows="$work/package-nightly/IrisLive-nightly-0.1.1-windows-x64-setup.exe"
 printf 'synthetic Windows setup' > "$windows"
 cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
   -p iris-live-stt-windows-installer -- feed "$work/package-nightly" "$windows"
 release/prepare-candidate.sh nightly 0.1.1 1 1 "$commit" "$work/package-nightly" "$windows"
 (cd "$work/package-nightly" && sha256sum -c checksums.txt)
-test -s "$work/package-nightly/IrisLiveSTT-nightly-0.1.1-android.apk"
-test -s "$work/package-nightly/IrisLiveSTT-nightly-0.1.1-android-core.apk"
-test -s "$work/package-nightly/IrisLiveSTT-nightly-0.1.1-windows-x64-setup.exe"
+test -s "$work/package-nightly/IrisLive-nightly-0.1.1-android.apk"
+test -s "$work/package-nightly/IrisLive-nightly-0.1.1-android-core.apk"
+test -s "$work/package-nightly/IrisLive-nightly-0.1.1-windows-x64-setup.exe"
 jq -e '(.packages | has("windows-x86_64"))' "$work/package-nightly/release-manifest.json" >/dev/null
 test ! -e "$work/package-nightly/iris-live-stt-full-debug.apk"
 if release/prepare-candidate.sh nightly 0.1.1 1 1 "$commit" \

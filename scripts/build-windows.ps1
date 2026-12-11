@@ -1,7 +1,7 @@
 # Local native Windows desktop build. No upload, installer or release.
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') {
-    throw 'Iris Live STT desktop builds are supported on Windows only.'
+    throw 'Iris Live desktop builds are supported on Windows only.'
 }
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $manifest = Join-Path $project 'rust\Cargo.toml'
@@ -19,4 +19,4 @@ if ($LASTEXITCODE -ne 0) {
 & cargo build --manifest-path $manifest --locked --release --offline `
     --target $target -p iris-live-stt-windows-installer --bin iris-live-stt-windows-installer
 if ($LASTEXITCODE -ne 0) { throw 'Windows maintenance helper build failed.' }
-Write-Output 'Iris Live STT Windows app and installer-maintenance binaries built locally.'
+Write-Output 'Iris Live Windows app and installer-maintenance binaries built locally.'

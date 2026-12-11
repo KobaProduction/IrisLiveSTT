@@ -37,7 +37,7 @@
   already recognized words in local preferences. A WAV recording is closed to
   release the mic and offered for transcription on return; it is not decoded
   secretly in the background. This avoids monopolizing the engine when the
-  user switches to Iris Live STT's voice keyboard in another app.
+  user switches to Iris Live's voice keyboard in another app.
 - `LiveRecognition` still serializes all native use on `Engine`'s single worker.
   If Activity Live already requested Stop, the voice keyboard may reserve the
   next slot; it never runs the native model handle concurrently. Handoff and

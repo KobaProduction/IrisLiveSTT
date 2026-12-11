@@ -1,7 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! Iris Live STT native desktop entrypoint — Windows x64 only.
+//! Iris Live native desktop entrypoint — Windows x64 only.
 #[cfg(not(windows))]
-compile_error!("The Iris Live STT desktop binary only supports Windows");
+compile_error!("The Iris Live desktop binary only supports Windows");
 
 #[cfg(windows)]
 mod audio;
@@ -27,12 +27,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let background = match args.as_slice() {
         [] => false,
         [argument] if argument == "--background" => true,
-        _ => return Err("Usage: IrisLiveSTT.exe [--background]".into()),
+        _ => return Err("Usage: IrisLive.exe [--background]".into()),
     };
     if let Err(problem) = desktop::run(background) {
         let _ = rfd::MessageDialog::new()
-            .set_title("Iris Live STT")
-            .set_description(format!("Не удалось запустить Iris Live STT:\n{problem}"))
+            .set_title("Iris Live")
+            .set_description(format!("Не удалось запустить Iris Live:\n{problem}"))
             .set_level(rfd::MessageLevel::Error)
             .show();
         return Err(problem);

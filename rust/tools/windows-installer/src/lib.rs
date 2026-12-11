@@ -17,7 +17,7 @@ use iris_live_stt_domain::release::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub const PRODUCT: &str = "KobaProduction.ASR.Windows";
+pub const PRODUCT: &str = "KobaProduction.IrisLive.Windows";
 pub const TARGET: &str = "windows-x86_64";
 pub const META: &str = "app-installation.json";
 pub const OWNED: &str = "app-owned-files.json";
@@ -161,7 +161,7 @@ pub fn stage(root: &Path, identity: InstalledIdentity) -> Result<OwnedManifest, 
     identity.validate()?;
     let mut files = Vec::new();
     for name in [
-        "IrisLiveSTT.exe",
+        "IrisLive.exe",
         "LICENSE",
         "THIRD_PARTY_NOTICES.md",
         "models/en-ru-uk.tzf",
@@ -268,11 +268,11 @@ mod tests {
             identity: identity(),
             files: vec![
                 OwnedFile {
-                    path: "IRISLIVESTT.EXE".into(),
+                    path: "IRISLIVE.EXE".into(),
                     sha256: "a".repeat(64),
                 },
                 OwnedFile {
-                    path: "IrisLiveSTT.exe".into(),
+                    path: "IrisLive.exe".into(),
                     sha256: "b".repeat(64),
                 },
             ],
@@ -326,9 +326,9 @@ impl WindowsUpdateFeed {
         };
         identity.validate()?;
         let expected = if self.channel == "stable" {
-            format!("IrisLiveSTT-{}-windows-x64-setup.exe", self.version)
+            format!("IrisLive-{}-windows-x64-setup.exe", self.version)
         } else {
-            format!("IrisLiveSTT-nightly-{}-windows-x64-setup.exe", self.version)
+            format!("IrisLive-nightly-{}-windows-x64-setup.exe", self.version)
         };
         let valid_name = self.installer.name == expected;
         if !valid_name {
@@ -431,7 +431,7 @@ mod update_tests {
             commit: commit.into(),
             installer: DownloadedInstaller {
                 name: format!(
-                    "IrisLiveSTT-{}{}-windows-x64-setup.exe",
+                    "IrisLive-{}{}-windows-x64-setup.exe",
                     if channel == "nightly" { "nightly-" } else { "" },
                     version
                 ),
@@ -476,7 +476,7 @@ mod update_tests {
         assert!(feed.validate().is_ok());
         feed.installer.name = "..\\Windows\\explorer.exe".into();
         assert!(feed.validate().is_err());
-        feed.installer.name = "IrisLiveSTT-0.1.1-windows-x64-setup.exe".into();
+        feed.installer.name = "IrisLive-0.1.1-windows-x64-setup.exe".into();
         feed.installer.sha256 = "a".repeat(63);
         assert!(feed.validate().is_err());
     }

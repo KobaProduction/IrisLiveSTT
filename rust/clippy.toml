@@ -1,4 +1,4 @@
-# Clippy cognitive complexity threshold is a Iris Live STT Rust adaptation
+# Clippy cognitive complexity threshold is a Iris Live Rust adaptation
 # aligned to the Briareus V1 production AST branch-score budget of 20.
 # Briareus V1 itself specifies a separate syn structural check (not this lint).
 cognitive-complexity-threshold = 20

@@ -1,4 +1,4 @@
-//! Iris Live STT's own screens. No VPN domain or platform-specific code.
+//! Iris Live's own screens. No VPN domain or platform-specific code.
 use crate::theme;
 use egui::{Color32, Ui};
 use iris_live_stt_application::{Intent, Snapshot};
@@ -213,7 +213,7 @@ pub fn about(ui: &mut Ui, snapshot: &Snapshot) {
     let locale = snapshot.settings.locale;
     card(ui, text(locale, Key::About), |ui| {
         ui.label(
-            egui::RichText::new("Iris Live STT")
+            egui::RichText::new("Iris Live")
                 .strong()
                 .color(theme::accent()),
         );

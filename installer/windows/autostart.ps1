@@ -13,11 +13,11 @@ $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $name = if ($Channel -eq 'nightly') {
-    'KobaProduction.IrisLiveSTT.Nightly'
+    'KobaProduction.IrisLive.Nightly'
 } else {
-    'KobaProduction.IrisLiveSTT.Stable'
+    'KobaProduction.IrisLive.Stable'
 }
-$expected = [IO.Path]::GetFullPath((Join-Path $InstallDirectory 'IrisLiveSTT.exe'))
+$expected = [IO.Path]::GetFullPath((Join-Path $InstallDirectory 'IrisLive.exe'))
 $service = New-Object -ComObject Schedule.Service
 $service.Connect()
 $root = $service.GetFolder('\')
@@ -59,7 +59,7 @@ function New-TaskXml {
     $trigger = if ($AtLogon -eq 1) { 'true' } else { 'false' }
     @"
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<RegistrationInfo><Author>Koba Production</Author><Description>Iris Live STT user-session tray</Description></RegistrationInfo>
+<RegistrationInfo><Author>Koba Production</Author><Description>Iris Live user-session tray</Description></RegistrationInfo>
 <Triggers><LogonTrigger><Enabled>$trigger</Enabled></LogonTrigger></Triggers>
 <Principals><Principal id="User"><GroupId>S-1-5-32-545</GroupId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
@@ -107,7 +107,7 @@ try {
     $message = "IRIS_TASK_FAILED [$Operation]: $($_.Exception.Message) at $($_.InvocationInfo.ScriptLineNumber)"
     Write-Output $message
     try {
-        $diagnostic = Join-Path $env:TEMP "IrisLiveSTT-$Channel-task-error.txt"
+        $diagnostic = Join-Path $env:TEMP "IrisLive-$Channel-task-error.txt"
         [IO.File]::WriteAllText($diagnostic, $message)
     } catch { }
     exit 1

@@ -1,4 +1,4 @@
-# Local-only NSIS packaging for Iris Live STT on native Windows MSVC.
+# Local-only NSIS packaging for Iris Live on native Windows MSVC.
 # Never signs, installs or publishes an installer. Reject dirty/fake release identities.
 param(
   [ValidateSet('stable','nightly')][string]$Channel = 'nightly',
@@ -17,7 +17,7 @@ if ($Channel -eq 'stable' -and $Revision -ne 0) { throw 'Stable must not have a 
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $manifest = Join-Path $project 'rust\Cargo.toml'
 $installer = Join-Path $project 'installer\windows\iris-live-stt.nsi'
-$targetExe = Join-Path $project 'rust\target\x86_64-pc-windows-msvc\release\IrisLiveSTT.exe'
+$targetExe = Join-Path $project 'rust\target\x86_64-pc-windows-msvc\release\IrisLive.exe'
 $managerExe = Join-Path $project 'rust\target\x86_64-pc-windows-msvc\release\iris-live-stt-windows-installer.exe'
 if (-not (Test-Path -LiteralPath $targetExe -PathType Leaf) -or
     -not (Test-Path -LiteralPath $managerExe -PathType Leaf)) {
@@ -43,7 +43,7 @@ New-Item -ItemType Directory -Force -Path $staging | Out-Null
 foreach ($file in @('app-installation.json','app-owned-files.json')) {
   if (Test-Path (Join-Path $staging $file)) { throw 'Refusing to overwrite previous installer metadata.' }
 }
-Copy-Item -LiteralPath $targetExe -Destination (Join-Path $staging 'IrisLiveSTT.exe')
+Copy-Item -LiteralPath $targetExe -Destination (Join-Path $staging 'IrisLive.exe')
 Copy-Item -LiteralPath $managerExe -Destination (Join-Path $staging 'IrisMaintenance.exe')
 Copy-Item -LiteralPath (Join-Path $project 'third_party\tinyasr\LICENSE') -Destination (Join-Path $staging 'LICENSE')
 Copy-Item -LiteralPath (Join-Path $project 'NOTICE') -Destination (Join-Path $staging 'THIRD_PARTY_NOTICES.md')
@@ -77,7 +77,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows installation manifest generation faile
 & cargo run --quiet --locked --offline --manifest-path $manifest `
     -p iris-live-stt-windows-installer -- verify $staging
 if ($LASTEXITCODE -ne 0) { throw 'Windows staging hash verification failed.' }
-$releaseStem = if ($Channel -eq 'nightly') { "IrisLiveSTT-nightly-$Version" } else { "IrisLiveSTT-$Version" }
+$releaseStem = if ($Channel -eq 'nightly') { "IrisLive-nightly-$Version" } else { "IrisLive-$Version" }
 $setupName = "$releaseStem-windows-x64-setup.exe"
 $destination = Join-Path $staging $setupName
 if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite existing installer.' }
@@ -85,7 +85,26 @@ $closeHelper = Join-Path $project 'installer\windows\close-iris.ps1'
 if (-not (Test-Path -LiteralPath $closeHelper -PathType Leaf)) { throw 'Iris shutdown helper is missing.' }
 $startupHelper = Join-Path $project 'installer\windows\autostart.ps1'
 if (-not (Test-Path -LiteralPath $startupHelper -PathType Leaf)) { throw 'Iris logon-task helper is missing.' }
-& $nsisExe "/DSTAGE=$staging" "/DCHANNEL=$Channel" "/DVERSION=$Version" "/DREVISION=$Revision" "/DCLOSE_HELPER=$closeHelper" "/DSTARTUP_HELPER=$startupHelper" "/DSETUP_OUT=$destination" $installer
+# NSIS 3 on Windows defaults BOM-less .nsi input to ACP. Without an explicit
+# UTF-8 input codepage, all Russian LangString labels become mojibake.
+$nsisArgs = @('-INPUTCHARSET', 'UTF8', "/DSTAGE=$staging", "/DCHANNEL=$Channel",
+    "/DVERSION=$Version", "/DREVISION=$Revision", "/DCLOSE_HELPER=$closeHelper",
+    "/DSTARTUP_HELPER=$startupHelper", "/DSETUP_OUT=$destination")
+# Decode the script through makensis itself and verify both Russian controls.
+# This is a compilation acceptance gate, not a check of the source file encoding.
+$preprocessed = & $nsisExe -INPUTCHARSET UTF8 -OUTPUTCHARSET UTF8 -PPO `
+    "/DSTAGE=$staging" "/DCHANNEL=$Channel" "/DVERSION=$Version" "/DREVISION=$Revision" `
+    "/DCLOSE_HELPER=$closeHelper" "/DSTARTUP_HELPER=$startupHelper" `
+    "/DSETUP_OUT=$destination" $installer
+if ($LASTEXITCODE -ne 0) { throw 'NSIS UTF-8 preprocessor verification failed.' }
+$decoded = $preprocessed -join "`n"
+foreach ($phrase in @('Автозапуск Iris Live в трее', 'Запустить Iris Live в трее',
+    'Автозапуск и первый запуск')) {
+  if (-not $decoded.Contains($phrase)) {
+    throw "NSIS produced corrupted Russian localization: $phrase"
+  }
+}
+& $nsisExe @nsisArgs $installer
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $destination -PathType Leaf)) {
   throw 'NSIS packaging failed; no installer was accepted.'
 }

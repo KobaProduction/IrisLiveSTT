@@ -77,7 +77,7 @@ public final class RustSpeechActivity extends Activity {
      * Android's main/UI thread, and never write model copies into another dir. */
     private void initializeOffline() {
         initializing = true;
-        showFailure("Preparing Iris Live STT offline models…");
+        showFailure("Preparing Iris Live offline models…");
         initialization.execute(() -> {
             boolean opened = false;
             String failure = null;
@@ -214,7 +214,7 @@ public final class RustSpeechActivity extends Activity {
 
     void copyToClipboard(String text) {
         ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Iris Live STT", text));
+        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Iris Live", text));
     }
 
     void readClipboard(Consumer<String> callback) {

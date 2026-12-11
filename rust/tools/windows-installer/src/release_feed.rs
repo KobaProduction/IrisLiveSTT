@@ -186,7 +186,7 @@ fn check_package(
 
 fn expected_name(channel: &str, version: &str, suffix: &str) -> String {
     let prefix = if channel == "nightly" { "nightly-" } else { "" };
-    format!("IrisLiveSTT-{prefix}{version}-{suffix}")
+    format!("IrisLive-{prefix}{version}-{suffix}")
 }
 
 fn validate_manifest(
@@ -334,7 +334,7 @@ mod tests {
             ("android-core", "android-core.apk", Some(4)),
             ("windows-x86_64", "windows-x64-setup.exe", None),
         ] {
-            let name = format!("IrisLiveSTT-nightly-0.1.2-{suffix}");
+            let name = format!("IrisLive-nightly-0.1.2-{suffix}");
             let mut item = json!({"name":name,"size":128,"sha256":"b".repeat(64)});
             if let Some(value) = code {
                 item["version_code"] = json!(value);
@@ -390,7 +390,7 @@ mod tests {
         let next = check(&release, &bytes, &installed())?.ok_or("Expected update")?;
         assert_eq!(next.revision, 2);
         assert_eq!(next.sequence, 2);
-        assert_eq!(next.name, "IrisLiveSTT-nightly-0.1.2-windows-x64-setup.exe");
+        assert_eq!(next.name, "IrisLive-nightly-0.1.2-windows-x64-setup.exe");
         let mut current = installed();
         current.sequence = 2;
         current.version = "0.1.2".into();
@@ -407,7 +407,7 @@ mod tests {
         assert!(check(&release, &bytes, &installed()).is_err());
         let (_, valid) = fixture()?;
         let list = release["assets"].as_array_mut().ok_or("Expected assets")?;
-        list.retain(|a| a["name"] != "IrisLiveSTT-nightly-0.1.2-windows-x64-setup.exe");
+        list.retain(|a| a["name"] != "IrisLive-nightly-0.1.2-windows-x64-setup.exe");
         assert!(check(&release, &valid, &installed()).is_err());
         Ok(())
     }

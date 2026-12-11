@@ -22,7 +22,7 @@ if [[ -n "$windows" ]]; then
   jq -e --arg channel "$channel" --arg version "$version" \
     --arg commit "$commit" --argjson sequence "$sequence" --argjson revision "$revision" \
     --arg name "$(basename "$windows")" '
-    .schema == 1 and .product == "KobaProduction.ASR.Windows"
+    .schema == 1 and .product == "KobaProduction.IrisLive.Windows"
     and .channel == $channel and .version == $version
     and .sequence == $sequence and .revision == $revision and .commit == $commit
     and .installer.name == $name
@@ -45,7 +45,7 @@ for index in 0 1; do
   key=${keys[$index]}
   source=${files[$index]}
   name=$(jq -er --arg key "$key" '.packages[$key].name' "$manifest")
-  if [[ ! "$name" =~ ^IrisLiveSTT-[a-zA-Z0-9._-]+\.apk$ ]]; then
+  if [[ ! "$name" =~ ^IrisLive-[a-zA-Z0-9._-]+\.apk$ ]]; then
     echo 'Unsafe release asset name' >&2; exit 1
   fi
   dest="$dir/$name"

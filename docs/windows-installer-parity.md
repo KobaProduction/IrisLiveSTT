@@ -1,4 +1,4 @@
-# Windows installer: Blazer reference and Iris Live STT parity
+# Windows installer: Blazer reference and Iris Live parity
 
 Reference checked on 2026-12-11: `blazer/scripts/installer/blazer.nsi`,
 `service.ps1`, `paths.ps1`, `provider.ps1`, `transaction.ps1`,
@@ -11,7 +11,7 @@ Iris owns `installer/windows/iris-live-stt.nsi`,
 | Behavior | Blazer reference | Iris decision / implementation |
 | --- | --- | --- |
 | Setup pages | Welcome, license, progress, finish | Same pages **plus explicit directory selection** before file copy. |
-| Default path | Fixed `Program Files\Blazer` | Channel-specific `Program Files\Koba Production\Iris Live STT` or `Iris Live STT Nightly`; operator may select a different folder. |
+| Default path | Fixed `Program Files\Blazer` | Channel-specific `Program Files\Koba Production\Iris Live` or `Iris Live Nightly`; operator may select a different folder. |
 | Remember installation directory | Fixed product path and protected registration | The actually selected `InstallLocation` is stored in HKLM and reused on upgrades. The directory cannot be silently changed during an upgrade. |
 | Uninstaller target | Product-owned fixed path | NSIS `$INSTDIR` from the installed uninstaller, compared with registered `InstallLocation`. No forced default path in `un.onInit`. |
 | Running application | Filter by exact full executable path, Windows session and creation time; send `CloseMainWindow` and wait, no forced kill | Same ownership checks; the protected installation folder also carries a short-lived close request so hidden tray clients exit before install/update/uninstall. |
@@ -35,7 +35,7 @@ Iris owns `installer/windows/iris-live-stt.nsi`,
   because data deletion was not requested. No implicit profile deletion.
 - Iris offers separate **Start with Windows** and **Launch after installation**
   options. A Windows Task Scheduler Users-group logon task (inspired by Koba PC
-  Manager) runs `IrisLiveSTT.exe --background` without elevation. The finish
+  Manager) runs `IrisLive.exe --background` without elevation. The finish
   request runs this task in the active session; it does not launch GUI elevated.
   Users can uncheck either option.
 

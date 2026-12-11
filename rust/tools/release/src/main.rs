@@ -87,8 +87,8 @@ fn filename(build: Build, core: bool) -> String {
     };
     let version = build.version.to_string();
     match build.channel {
-        Channel::Stable => format!("IrisLiveSTT-{version}{suffix}"),
-        Channel::Nightly => format!("IrisLiveSTT-nightly-{version}{suffix}"),
+        Channel::Stable => format!("IrisLive-{version}{suffix}"),
+        Channel::Nightly => format!("IrisLive-nightly-{version}{suffix}"),
     }
 }
 
@@ -152,8 +152,8 @@ fn package(build: Build, name: String, path: &str) -> Result<Package, Error> {
 fn windows_package(build: Build, path: &str) -> Result<Package, Error> {
     let version = build.version.to_string();
     let expected = match build.channel {
-        Channel::Stable => format!("IrisLiveSTT-{version}-windows-x64-setup.exe"),
-        Channel::Nightly => format!("IrisLiveSTT-nightly-{version}-windows-x64-setup.exe"),
+        Channel::Stable => format!("IrisLive-{version}-windows-x64-setup.exe"),
+        Channel::Nightly => format!("IrisLive-nightly-{version}-windows-x64-setup.exe"),
     };
     if Path::new(path).file_name().and_then(|name| name.to_str()) != Some(&expected) {
         return Err("Windows installer name differs from the release identity".into());
@@ -238,14 +238,14 @@ mod tests {
         let stable = Build::new(version, Channel::Stable, 1, 0, 0)?;
         assert_eq!(
             filename(nightly, false),
-            "IrisLiveSTT-nightly-0.1.1-android.apk"
+            "IrisLive-nightly-0.1.1-android.apk"
         );
         assert_eq!(
             filename(nightly, true),
-            "IrisLiveSTT-nightly-0.1.1-android-core.apk"
+            "IrisLive-nightly-0.1.1-android-core.apk"
         );
-        assert_eq!(filename(stable, false), "IrisLiveSTT-0.1.1-android.apk");
-        assert_eq!(filename(stable, true), "IrisLiveSTT-0.1.1-android-core.apk");
+        assert_eq!(filename(stable, false), "IrisLive-0.1.1-android.apk");
+        assert_eq!(filename(stable, true), "IrisLive-0.1.1-android-core.apk");
         Ok(())
     }
 }

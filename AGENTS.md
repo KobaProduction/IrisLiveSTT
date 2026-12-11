@@ -1,6 +1,6 @@
-# Iris Live STT — mandatory project map
+# Iris Live — mandatory project map
 
-The product is **Iris Live STT**, published by **Koba Production**.
+The product is **Iris Live**, published by **Koba Production**.
 The GitHub repository is `KobaProduction/IrisLiveSTT`.
 The release history and compatibility bridge were reset by operator decision.
 Only fresh Stable/Nightly installations are supported. Android signing remains
@@ -42,7 +42,7 @@ adapters. Changes to desktop/Android must each be tested on their platform.
 
 ## Implementation language
 
-New Iris Live STT core, use cases, quality tools, release tools and test harnesses
+New Iris Live core, use cases, quality tools, release tools and test harnesses
 are written in **Rust**, with thin Java/JNI for required Android OS APIs and
 Bash for orchestration. Do **not** add Python implementation, generators or
 release-quality scripts. Historical pre-migration Python tools under `docs/`
@@ -51,7 +51,7 @@ remain unchanged until a separately validated Rust replacement exists.
 ## Quality policy — blocking
 
 - Rust Clippy: `-D warnings -W clippy::pedantic -W clippy::nursery`,
-  `clippy::cognitive_complexity` **deny**, threshold **20** (Iris Live STT
+  `clippy::cognitive_complexity` **deny**, threshold **20** (Iris Live
   adaptation aligned with V1 AST score; V1 does not set a Clippy threshold).
   No blanket allows.
 - Structural AST gate derived solely from Briareus V1: production

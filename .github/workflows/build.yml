@@ -1,4 +1,4 @@
-name: Iris Live STT checks and unsigned APK artifacts
+name: Iris Live checks and unsigned APK artifacts
 
 # Standalone debug APKs are operator-triggered. main/stable run the complete
 # cross-platform release gate in releases.yml, without duplicate unsigned builds.

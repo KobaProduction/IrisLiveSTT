@@ -151,7 +151,7 @@ final class ReleaseUpdater {
     private static Release parseManifest(Context context, Installed current,
                                          JSONObject data, JSONArray assets, String tag) throws Exception {
         if (data.length() != 6 || data.getInt("schema") != 3) {
-            throw new IOException("Unsupported Iris Live STT update manifest");
+            throw new IOException("Unsupported Iris Live update manifest");
         }
         String channel = data.getString("channel");
         String version = data.getString("version");
@@ -279,7 +279,7 @@ final class ReleaseUpdater {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(TIMEOUT_MS);
             conn.setReadTimeout(TIMEOUT_MS);
-            conn.setRequestProperty("User-Agent", "IrisLiveSTT-Android-Updater");
+            conn.setRequestProperty("User-Agent", "IrisLive-Android-Updater");
             conn.setRequestProperty("Accept", "application/vnd.github+json");
             int code = conn.getResponseCode();
             if (code == 200) return conn;
@@ -375,7 +375,7 @@ final class ReleaseUpdater {
             throw new SecurityException("APK version differs from the release manifest");
         Signature[] a = signatures(archive), b = signatures(installed);
         if (a == null || b == null || a.length != 1 || b.length != 1 || !Arrays.equals(a, b))
-            throw new SecurityException("APK signing identity differs from installed Iris Live STT");
+            throw new SecurityException("APK signing identity differs from installed Iris Live");
     }
 
     @SuppressWarnings("deprecation")
