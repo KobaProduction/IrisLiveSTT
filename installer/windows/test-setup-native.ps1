@@ -81,12 +81,29 @@ try {
         'KobaProduction.IrisLiveSTT.Nightly'
     }
     $task = $tasks.GetTask($taskName)
-    $taskXml = $task.Xml
-    if ($taskXml -notmatch [regex]::Escape($exe) -or
-        $taskXml -notmatch [regex]::Escape('--background') -or
-        $taskXml -notmatch 'S-1-5-32-545' -or
-        $taskXml -notmatch 'LeastPrivilege') {
-        throw 'Iris sign-in task has the wrong executable, session, or elevation policy.'
+    # Task Scheduler canonicalizes its stored XML (notably GroupId). Check
+    # actual COM task properties, as Koba PC Manager does, rather than raw XML.
+    $definition = $task.Definition
+    $taskAction = $definition.Actions.Item(1)
+    $taskPrincipal = $definition.Principal
+    $usersSid = 'S-1-5-32-545'
+    $groupSid = [string]$taskPrincipal.GroupId
+    if ($groupSid -and $groupSid -ne $usersSid) {
+        try {
+            $account = [Security.Principal.NTAccount]::new($groupSid)
+            $groupSid = $account.Translate([Security.Principal.SecurityIdentifier]).Value
+        } catch { }
+    }
+    $actual = "exe=$($taskAction.Path), args=$($taskAction.Arguments), " +
+              "group=$($taskPrincipal.GroupId), resolved=$groupSid, " +
+              "logonType=$($taskPrincipal.LogonType), runLevel=$($taskPrincipal.RunLevel)"
+    Write-Output "Registered Iris task: $actual"
+    if ($taskAction.Path -ine $exe -or
+        $taskAction.Arguments -cne '--background' -or
+        $groupSid -ne $usersSid -or
+        [int]$taskPrincipal.LogonType -ne 4 -or
+        [int]$taskPrincipal.RunLevel -ne 0) {
+        throw "Iris sign-in task has unexpected identity or elevation: $actual"
     }
     $registration = $registry.OpenSubKey($registryPath)
     if (-not $registration) { throw 'Windows uninstall registration is missing.' }
