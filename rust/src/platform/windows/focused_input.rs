@@ -183,7 +183,7 @@ fn common_prefix(previous: &str, next: &str) -> usize {
         .chars()
         .zip(next.chars())
         .take_while(|(a, b)| a == b)
-        .map(char::len_utf8)
+        .map(|(character, _)| character.len_utf8())
         .sum()
 }
 
