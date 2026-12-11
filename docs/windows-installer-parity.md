@@ -40,7 +40,10 @@ Windows GUI subsystem, so normal maintenance does not open a console window.
   `IrisLive.exe --background`, running on normal user sign-in. An optional
   initial run invokes Explorer's unelevated ShellDispatch COM via a native
   LGPL-2.1 StdUtils NSIS plug-in (source, license and SHA-256 pinned during
-  packaging). The installer accepts **only** the `ok` result, and the native
+  packaging). The NSIS UTF-8 `-PPO` localization check excludes only the
+  plug-in call because the preprocessor cannot resolve external plug-ins;
+  the real compiler invocation embeds it and verifies its presence.
+  The installer accepts **only** the `ok` result, and the native
   Rust helper confirms the exact Iris process appears in the same Windows
   session. The installer warns if either step fails. Regardless of the
   plug-in's own fallback, the Iris GUI itself refuses to initialize with

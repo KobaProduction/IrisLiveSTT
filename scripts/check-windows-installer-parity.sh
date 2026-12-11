@@ -11,6 +11,8 @@ if [[ $(od -An -tx1 -N3 "$setup" | tr -d '[:space:]') != efbbbf ]]; then
 fi
 grep -Fq "'-INPUTCHARSET', 'UTF8'" scripts/package-windows.ps1
 grep -Fq -- '-OUTPUTCHARSET UTF8 -PPO' scripts/package-windows.ps1
+grep -Fq '"/DIRIS_NSIS_LOCALE_PREPROCESS=1"' scripts/package-windows.ps1
+grep -Fq '!ifndef IRIS_NSIS_LOCALE_PREPROCESS' "$setup"
 grep -Fq 'Автозапуск Iris Live в трее' "$setup"
 for fragment in \
   '!insertmacro MUI_PAGE_WELCOME' \

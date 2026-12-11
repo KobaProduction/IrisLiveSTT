@@ -88,10 +88,11 @@ if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite existing
 # UTF-8 input codepage, all Russian LangString labels become mojibake.
 $nsisArgs = @('-INPUTCHARSET', 'UTF8', "/DSTAGE=$staging", "/DCHANNEL=$Channel",
     "/DVERSION=$Version", "/DREVISION=$Revision", "/DSTDUTILS_ROOT=$stdUtilsRoot", "/DSETUP_OUT=$destination")
-# Decode the script through makensis itself and verify both Russian controls.
-# This is a compilation acceptance gate, not a check of the source file encoding.
+# Verify Russian localization with -PPO; NSIS does not resolve third-party
+# plug-in calls in preprocessing mode. The production compiler invocation below
+# does NOT define IRIS_NSIS_LOCALE_PREPROCESS and must resolve/embed StdUtils.
 $preprocessed = & $nsisExe -INPUTCHARSET UTF8 -OUTPUTCHARSET UTF8 -PPO `
-    "/DSTAGE=$staging" "/DCHANNEL=$Channel" "/DVERSION=$Version" "/DREVISION=$Revision" `
+    "/DIRIS_NSIS_LOCALE_PREPROCESS=1" "/DSTAGE=$staging" "/DCHANNEL=$Channel" "/DVERSION=$Version" "/DREVISION=$Revision" `
     "/DSTDUTILS_ROOT=$stdUtilsRoot" "/DSETUP_OUT=$destination" $installer
 if ($LASTEXITCODE -ne 0) { throw 'NSIS UTF-8 preprocessor verification failed.' }
 $decoded = $preprocessed -join "`n"

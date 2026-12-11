@@ -335,7 +335,12 @@ Section "Install" MainSection
     ; Only a positive COM ShellDispatch result is an acceptable user launch.
     ; The plug-in is embedded inside NSIS, no external scripts/process manager.
     SetOutPath "$INSTDIR"
+    ; NSIS -PPO expands source macros without loading third-party plug-ins.
+    ; Only skip this runtime call for the separate UTF-8 localization probe;
+    ; the actual Setup compilation still embeds and validates StdUtils.
+!ifndef IRIS_NSIS_LOCALE_PREPROCESS
     ${StdUtils.ExecShellAsUser} $R4 "$INSTDIR\IrisLive.exe" "open" "--background"
+!endif
     ${If} $R4 == "ok"
       nsExec::ExecToStack '"$PLUGINSDIR\IrisMaintenance.exe" await-launch "$INSTDIR"'
       Pop $R4
