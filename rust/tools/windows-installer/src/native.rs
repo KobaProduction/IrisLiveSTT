@@ -53,9 +53,12 @@ pub fn await_launch(root: &Path) -> Result<(), String> {
     let target = fs::canonicalize(root.join("IrisLive.exe")).map_err(|error| error.to_string())?;
     let deadline = Instant::now() + Duration::from_secs(6);
     let mut system = System::new();
+    let mut since = None;
     loop {
         system.refresh_processes(ProcessesToUpdate::All, true);
-        if !matching(&system, &target)?.is_empty() {
+        if matching(&system, &target)?.is_empty() {
+            since = None;
+        } else if since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(500) {
             return Ok(());
         }
         if Instant::now() >= deadline {

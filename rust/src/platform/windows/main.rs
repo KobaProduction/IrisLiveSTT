@@ -35,6 +35,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [argument] if argument == "--background" => true,
         _ => return Err("Usage: IrisLive.exe [--background]".into()),
     };
+    // An elevated NSIS Setup must never leak its administrator token to
+    // the resident GUI/microphone process. Shell plug-ins may fall back
+    // to the caller's token if Explorer COM is unavailable.
+    if win_desktop_utils::is_elevated()? {
+        return Err("Iris Live cannot run with administrator privileges".into());
+    }
     if let Err(problem) = desktop::run(background) {
         let _ = rfd::MessageDialog::new()
             .set_title("Iris Live")

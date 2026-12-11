@@ -6,6 +6,7 @@ for pair in \
   'rust/src/platform/windows/main.rs|windows_subsystem = "windows"' \
   'rust/tools/windows-installer/src/main.rs|windows_subsystem = "windows"' \
   'rust/src/platform/windows/main.rs|--background' \
+  'rust/src/platform/windows/main.rs|win_desktop_utils::is_elevated()' \
   'rust/src/platform/windows/desktop.rs|ViewportCommand::CancelClose' \
   'rust/src/platform/windows/desktop.rs|ViewportCommand::Visible(false)' \
   'rust/src/platform/windows/desktop.rs|pending_start' \

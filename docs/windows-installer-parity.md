@@ -42,8 +42,10 @@ Windows GUI subsystem, so normal maintenance does not open a console window.
   LGPL-2.1 StdUtils NSIS plug-in (source, license and SHA-256 pinned during
   packaging). The installer accepts **only** the `ok` result, and the native
   Rust helper confirms the exact Iris process appears in the same Windows
-  session. The installer warns if either step fails, without launching an
-  elevated GUI as a fallback. This user-token/tray behavior still requires
+  session. The installer warns if either step fails. Regardless of the
+  plug-in's own fallback, the Iris GUI itself refuses to initialize with
+  an administrator token. The helper also requires the process to survive
+  for at least 500 ms, rejecting a transient failed launch. This user-token/tray behavior still requires
   acceptance in a real interactive Windows session, not a headless CI runner.
   Users can uncheck either option. An in-app upgrade passes `/S /UPDATE /RESTART`:
   the installer reuses the saved path, and after commit requests a new user
