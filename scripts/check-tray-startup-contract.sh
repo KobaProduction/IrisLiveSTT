@@ -12,7 +12,7 @@ for pair in \
   'rust/src/platform/windows/desktop.rs|pending_stop' \
   'rust/src/platform/windows/desktop.rs|process_palette_actions' \
   'rust/src/platform/windows/desktop.rs|reconcile_voice_session' \
-  'rust/src/platform/windows/desktop.rs|show_palette(ctx)' \
+  'rust/src/platform/windows/desktop.rs|self.show_palette(ui.ctx());' \
   'rust/src/platform/windows/dictation_panel.rs|show_viewport_deferred' \
   'rust/src/platform/windows/dictation_panel.rs|Action::Pause' \
   'rust/src/platform/windows/dictation_panel.rs|Action::Resume' \

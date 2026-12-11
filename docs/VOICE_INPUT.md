@@ -153,6 +153,9 @@ OSD displays the live WASAPI peak-level history (40 samples) and the interim
 ASR hypothesis, and presents errors as a modal overlay within its viewport.
 OSD button actions explicitly wake the hidden root viewport to process typed
 commands; microphone activity coalesces repaint requests at 40 ms intervals.
+The parent eframe `logic` pass owns session state but never creates viewports:
+`show_viewport_deferred` runs from `App::ui`, using `RequestPaintWhileHidden`
+when the main application window is minimized or hidden.
 External-editor text is not mirrored in the main transcript view. Closing the
 main window leaves OSD/hotkey/tray alive.
 

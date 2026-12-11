@@ -231,7 +231,7 @@ impl DesktopApp {
         self.reconcile_voice_session();
         self.insert_committed_text();
         self.update_waveform();
-        self.show_palette(ctx);
+        // Viewports must be created during App::ui, never during App::logic.
         // Installer requests are stored in the protected installation
         // directory, including while the main window is hidden in the tray.
         ctx.request_repaint_after(std::time::Duration::from_millis(if self.voice_palette {
@@ -543,6 +543,9 @@ impl eframe::App for DesktopApp {
         };
         self.view
             .ui_with(ui, &mut |slot, content| chrome.render(slot, content));
+        // Render deferred OSD only in an egui UI pass. The hidden root is
+        // explicitly painted while dictating, so the child viewport survives.
+        self.show_palette(ui.ctx());
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

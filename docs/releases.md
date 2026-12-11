@@ -99,8 +99,9 @@ area. It does not invoke PowerShell scripts during setup/uninstall.
 The chosen folder is recorded under the channel-specific Windows uninstall key;
 manual upgrades reuse it. The on-demand Windows Settings updater checks the
 installed release channel and GitHub asset digests, downloads the verified
-Setup without blocking the GUI, then requests UAC and invokes `/S /UPDATE`
-so the user need only confirm elevation for an in-place update. Uninstall
+Setup without blocking the GUI, then requests UAC and invokes
+`/S /UPDATE /RESTART` so the user need only confirm elevation for an in-place
+update, followed by a fresh tray launch through Explorer. Uninstall
 closes the exact running Iris executable in its Windows session before
 removing verified owned files. If a process
 cannot close normally, neither installation nor removal forcibly kills it.

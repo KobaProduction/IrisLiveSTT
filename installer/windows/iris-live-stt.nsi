@@ -177,8 +177,15 @@ Function .onInit
   StrCpy $StartupSelected ${BST_CHECKED}
   StrCpy $LaunchSelected ${BST_CHECKED}
   ${If} ${Silent}
-    ; Unattended updates must not open the end-user desktop.
+    ; Automation never launches a window. An in-app /UPDATE /RESTART is
+    ; explicitly requested by the user after UAC and resumes tray residency.
     StrCpy $LaunchSelected ${BST_UNCHECKED}
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/RESTART" $R2
+    ${IfNot} ${Errors}
+      StrCpy $LaunchSelected ${BST_CHECKED}
+    ${EndIf}
   ${EndIf}
   StrCpy $PreviousAutoStart ""
   ClearErrors

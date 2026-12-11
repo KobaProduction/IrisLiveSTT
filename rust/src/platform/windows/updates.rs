@@ -180,7 +180,11 @@ impl WindowsUpdater {
         let path = staged.path();
         self.status = UpdateState::Launching(staged);
         self.spawn(move || {
-            let flags = [OsString::from("/S"), OsString::from("/UPDATE")];
+            let flags = [
+                OsString::from("/S"),
+                OsString::from("/UPDATE"),
+                OsString::from("/RESTART"),
+            ];
             let result = win_desktop_utils::run_as_admin(path.as_os_str(), &flags)
                 .map_err(|error| format!("Windows UAC/setup launch: {error}"));
             Event::Launched(result)
@@ -244,7 +248,7 @@ impl WindowsUpdater {
                 });
             }
             UpdateState::Started => {
-                ui.label("Установщик запущен. Приложение закроется после принятия обновления.");
+                ui.label("Обновление запущено. Iris Live закроется и затем снова появится в трее.");
             }
             UpdateState::Failed(error) => {
                 ui.colored_label(egui::Color32::from_rgb(240, 110, 110), error);
