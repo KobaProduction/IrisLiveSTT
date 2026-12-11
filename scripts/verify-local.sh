@@ -11,6 +11,7 @@ bash scripts/check-release-workflows.sh
 bash scripts/check-nightly-assets.sh
 bash scripts/check-product-identity.sh
 bash scripts/check-windows-installer-parity.sh
+bash scripts/check-tray-startup-contract.sh
 scripts/check-language-policy.sh
 scripts/check-dictation-draft.sh
 scripts/check-incremental-dictation.sh

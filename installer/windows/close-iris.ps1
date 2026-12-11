@@ -16,11 +16,11 @@ function Close-IrisProcessSet {
     param([object[]]$Processes, [int]$TimeoutMilliseconds = 15000)
     foreach ($application in $Processes) {
         if ($application.HasExited) { continue }
-        if ($application.MainWindowHandle -eq [IntPtr]::Zero) {
-            throw 'An Iris Live STT process has no closeable main window. Close it in its own session.'
-        }
-        if (-not $application.CloseMainWindow()) {
-            throw 'Iris Live STT refused the normal window-close request.'
+        # Visible GUI receives WM_CLOSE as in Blazer. A tray-only process
+        # has no main window; its resident egui logic observes the
+        # admin-created maintenance-close marker instead.
+        if ($application.MainWindowHandle -ne [IntPtr]::Zero) {
+            [void]$application.CloseMainWindow()
         }
     }
     $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMilliseconds)
@@ -61,7 +61,21 @@ function Close-IrisApplications {
                 if ($null -ne $application) { $application.Dispose() }
             }
         }
-        Close-IrisProcessSet -Processes $owned.ToArray() -TimeoutMilliseconds $TimeoutMilliseconds
+        if ($owned.Count -gt 0) {
+            $marker = Join-Path $Directory '.iris-maintenance-close'
+            $stream = [IO.File]::Open($marker, [IO.FileMode]::CreateNew,
+                                     [IO.FileAccess]::Write, [IO.FileShare]::None)
+            try {
+                $bytes = [Text.Encoding]::ASCII.GetBytes('IrisLiveSTT.Close.v1')
+                $stream.Write($bytes, 0, $bytes.Length)
+                $stream.Flush($true)
+            } finally { $stream.Dispose() }
+            try {
+                Close-IrisProcessSet -Processes $owned.ToArray() -TimeoutMilliseconds $TimeoutMilliseconds
+            } finally {
+                if ([IO.File]::Exists($marker)) { [IO.File]::Delete($marker) }
+            }
+        }
     } finally {
         foreach ($application in $owned) { $application.Dispose() }
     }

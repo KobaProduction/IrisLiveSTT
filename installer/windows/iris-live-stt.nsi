@@ -8,6 +8,7 @@ ManifestDPIAware true
 !include "WinVer.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
+!include "nsDialogs.nsh"
 
 !ifndef STAGE
 !error "Pass -DSTAGE=<staged absolute Windows path>"
@@ -26,6 +27,9 @@ ManifestDPIAware true
 !endif
 !ifndef CLOSE_HELPER
 !error "Pass -DCLOSE_HELPER=<absolute path to close-iris.ps1>"
+!endif
+!ifndef STARTUP_HELPER
+!error "Pass -DSTARTUP_HELPER=<absolute path to autostart.ps1>"
 !endif
 
 !if "${CHANNEL}" == "nightly"
@@ -62,11 +66,18 @@ ShowUninstDetails show
 InstallDirRegKey HKLM "${PRODUCT_REG}" "InstallLocation"
 Var ExistingInstallDir
 Var SetupMutex
+Var StartupSelected
+Var LaunchSelected
+Var StartupCheckbox
+Var LaunchCheckbox
+Var PreviousAutoStart
+Var TaskChanged
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryChosen
 !insertmacro MUI_PAGE_DIRECTORY
+Page custom SetupOptionsPage SetupOptionsLeave
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -81,6 +92,16 @@ LangString ShutdownFailed ${LANG_ENGLISH} "Could not close the installed Iris Li
 LangString ShutdownFailed ${LANG_RUSSIAN} "Не удалось закрыть Iris Live STT. $R5 Файлы программы не изменены."
 LangString SetupAlreadyRunning ${LANG_ENGLISH} "Another Iris Live STT setup or uninstaller is already running."
 LangString SetupAlreadyRunning ${LANG_RUSSIAN} "Установка или удаление Iris Live STT уже выполняется."
+LangString SetupOptionsTitle ${LANG_ENGLISH} "Startup and first launch"
+LangString SetupOptionsTitle ${LANG_RUSSIAN} "Автозапуск и первый запуск"
+LangString SetupOptionsDescription ${LANG_ENGLISH} "Choose what Iris Live STT should do after installation."
+LangString SetupOptionsDescription ${LANG_RUSSIAN} "Укажите, как запускать Iris Live STT после установки."
+LangString StartupOption ${LANG_ENGLISH} "Start Iris Live STT in the tray when signing in to Windows"
+LangString StartupOption ${LANG_RUSSIAN} "Автозапуск Iris Live STT в трее при входе в Windows"
+LangString LaunchOption ${LANG_ENGLISH} "Launch Iris Live STT in the tray after installation"
+LangString LaunchOption ${LANG_RUSSIAN} "Запустить Iris Live STT в трее после установки"
+LangString LaunchWarning ${LANG_ENGLISH} "Installation succeeded, but Iris Live STT could not be started automatically. Open it from the Start menu."
+LangString LaunchWarning ${LANG_RUSSIAN} "Установка завершена, но Iris Live STT не запустился автоматически. Откройте его из меню «Пуск»."
 LangString WrongPlatform ${LANG_ENGLISH} "Iris Live STT requires Windows 10 x64 or newer."
 LangString WrongPlatform ${LANG_RUSSIAN} "Для Iris Live STT нужна Windows 10 x64 или новее."
 LangString InvalidUninstallLocation ${LANG_ENGLISH} "Uninstaller is not running from its registered installation directory. No files were removed."
@@ -118,6 +139,27 @@ LangString InvalidUninstallLocation ${LANG_RUSSIAN} "Программа удал
   ${EndIf}
 !macroend
 
+Function SetupOptionsPage
+  !insertmacro MUI_HEADER_TEXT "$(SetupOptionsTitle)" "$(SetupOptionsDescription)"
+  nsDialogs::Create 1018
+  Pop $R0
+  ${If} $R0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateCheckbox} 0 12u 100% 17u "$(StartupOption)"
+  Pop $StartupCheckbox
+  ${NSD_SetState} $StartupCheckbox $StartupSelected
+  ${NSD_CreateCheckbox} 0 41u 100% 17u "$(LaunchOption)"
+  Pop $LaunchCheckbox
+  ${NSD_SetState} $LaunchCheckbox $LaunchSelected
+  nsDialogs::Show
+FunctionEnd
+
+Function SetupOptionsLeave
+  ${NSD_GetState} $StartupCheckbox $StartupSelected
+  ${NSD_GetState} $LaunchCheckbox $LaunchSelected
+FunctionEnd
+
 Function DirectoryChosen
   ; An update must not silently orphan the previously registered install.
   ${If} $ExistingInstallDir != ""
@@ -136,6 +178,20 @@ Function .onInit
     Abort
   ${EndIf}
   !insertmacro GuardSetupMutex
+  StrCpy $StartupSelected ${BST_CHECKED}
+  StrCpy $LaunchSelected ${BST_CHECKED}
+  ${If} ${Silent}
+    ; Unattended updates must not open the end-user desktop.
+    StrCpy $LaunchSelected ${BST_UNCHECKED}
+  ${EndIf}
+  StrCpy $PreviousAutoStart ""
+  ClearErrors
+  ReadRegDWORD $R0 HKLM "${PRODUCT_REG}" "AutoStart"
+  ${IfNot} ${Errors}
+    StrCpy $StartupSelected $R0
+    StrCpy $PreviousAutoStart $R0
+  ${EndIf}
+  StrCpy $TaskChanged 0
   ; Never replace the user's chosen installation directory with a default.
   StrCpy $ExistingInstallDir ""
   ReadRegStr $R0 HKLM "${PRODUCT_REG}" "InstallLocation"
@@ -187,6 +243,10 @@ Section "Install" MainSection
   File "/oname=IrisMaintenance.exe" "${STAGE}\IrisMaintenance.exe"
   SetDetailsPrint both
   DetailPrint "Installing Iris Live STT to: $INSTDIR"
+  SetDetailsPrint none
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=IrisAutostart.ps1" "${STARTUP_HELPER}"
+  SetDetailsPrint both
 
   ; Never rename or delete another program just because it has the same name.
   ; The Rust owner rejects a running/locked executable and restores old files.
@@ -246,14 +306,38 @@ Section "Install" MainSection
   WriteRegDWORD HKLM "${PRODUCT_REG}" "NoRepair" 1
   IfErrors rollback
 
+  ; Koba PC Manager style: a least-privileged Users-group logon task.
+  ; The task starts --background in the signed-in user session, never UAC.
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Snapshot -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR" -SnapshotPath "$PLUGINSDIR\previous-task.xml"' $R4
+  ${If} $R4 != 0
+    Goto rollback
+  ${EndIf}
+  StrCpy $TaskChanged 1
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Apply -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR" -StartAtLogon $StartupSelected' $R4
+  ${If} $R4 != 0
+    Goto rollback
+  ${EndIf}
+  WriteRegDWORD HKLM "${PRODUCT_REG}" "AutoStart" $StartupSelected
+  IfErrors rollback
+
   ExecWait '"$PLUGINSDIR\IrisMaintenance.exe" commit "$INSTDIR"' $R4
   ${If} $R4 != 0
     Goto rollback
   ${EndIf}
   DetailPrint "Iris Live STT verified installation committed."
+  ${If} $LaunchSelected == ${BST_CHECKED}
+    ; Task Scheduler starts the UI with a regular user token, not with UAC.
+    ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Launch -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR"' $R4
+    ${If} $R4 != 0
+      MessageBox MB_ICONEXCLAMATION "$(LaunchWarning)" /SD IDOK
+    ${EndIf}
+  ${EndIf}
   Goto install_done
 
   rollback:
+    ${If} $TaskChanged == 1
+      ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Restore -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR" -SnapshotPath "$PLUGINSDIR\previous-task.xml"' $R4
+    ${EndIf}
     ; Keep only the previous verified product image after any partial failure.
     ExecWait '"$PLUGINSDIR\IrisMaintenance.exe" recover "$INSTDIR"' $R5
     IfFileExists "$PLUGINSDIR\previous-uninstall.exe" restore_uninstaller cleanup_uninstaller
@@ -271,6 +355,9 @@ Section "Install" MainSection
       DeleteRegKey HKLM "${PRODUCT_REG}"
     ${Else}
       WriteRegStr HKLM "${PRODUCT_REG}" "DisplayVersion" "$R8"
+      ${If} $PreviousAutoStart != ""
+        WriteRegDWORD HKLM "${PRODUCT_REG}" "AutoStart" $PreviousAutoStart
+      ${EndIf}
     ${EndIf}
     ${If} $R5 != 0
       MessageBox MB_ICONSTOP "Iris Live STT setup failed. Automatic recovery also failed. Preserve the installation directory for repair." /SD IDOK
@@ -298,10 +385,16 @@ Section "Uninstall"
   SetDetailsPrint none
   SetOutPath "$PLUGINSDIR"
   File "/oname=IrisMaintenance.exe" "${STAGE}\IrisMaintenance.exe"
+  File "/oname=IrisAutostart.ps1" "${STARTUP_HELPER}"
   SetDetailsPrint both
   ExecWait '"$PLUGINSDIR\IrisMaintenance.exe" verify "$INSTDIR" "${CHANNEL}"' $R4
   ${If} $R4 != 0
     MessageBox MB_ICONSTOP "Installation verification failed. Files were preserved for repair." /SD IDOK
+    Abort
+  ${EndIf}
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\IrisAutostart.ps1" -Operation Remove -Channel "${CHANNEL}" -InstallDirectory "$INSTDIR"' $R4
+  ${If} $R4 != 0
+    MessageBox MB_ICONSTOP "Could not remove the Iris Live STT login task." /SD IDOK
     Abort
   ${EndIf}
   ClearErrors

@@ -91,8 +91,10 @@ The Android signing secret is `ANDROID_RELEASE_SIGNING_BUNDLE`, containing
 the original signing certificate. The signing script validates its pinned
 certificate fingerprint. The keystore is not regenerated or disclosed.
 
-Windows Setup uses the NSIS Welcome → License → Directory → Install → Finish
-wizard. Installation begins only after the user selects/confirms a folder.
+Windows Setup uses the NSIS Welcome → License → Directory → Startup options
+→ Install → Finish wizard. Installation begins only after the user
+selects/confirms a folder. The installer offers autostart at Windows sign-in
+and immediate launch into the notification area (both selectable).
 The chosen folder is recorded under the channel-specific Windows uninstall key;
 manual upgrades reuse it. Uninstall closes the exact running Iris executable
 in its Windows session before removing verified owned files. If a process

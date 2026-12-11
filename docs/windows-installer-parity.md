@@ -14,7 +14,7 @@ Iris owns `installer/windows/iris-live-stt.nsi`,
 | Default path | Fixed `Program Files\Blazer` | Channel-specific `Program Files\Koba Production\Iris Live STT` or `Iris Live STT Nightly`; operator may select a different folder. |
 | Remember installation directory | Fixed product path and protected registration | The actually selected `InstallLocation` is stored in HKLM and reused on upgrades. The directory cannot be silently changed during an upgrade. |
 | Uninstaller target | Product-owned fixed path | NSIS `$INSTDIR` from the installed uninstaller, compared with registered `InstallLocation`. No forced default path in `un.onInit`. |
-| Running application | Filter by exact full executable path, Windows session and creation time; send `CloseMainWindow` and wait, no forced kill | Same policy adapted to `IrisLiveSTT.exe` via `close-iris.ps1`; invoked before install/update and uninstall, with abort on failure. |
+| Running application | Filter by exact full executable path, Windows session and creation time; send `CloseMainWindow` and wait, no forced kill | Same ownership checks; the protected installation folder also carries a short-lived close request so hidden tray clients exit before install/update/uninstall. |
 | Concurrent operations | One globally named maintenance mutex | Named per-channel NSIS mutex held by setup/uninstall for its lifetime. |
 | Platform checks | x64 Windows 10+ | x64 Windows 10+. |
 | Start Menu | Common Start Menu | Common Start Menu for both channels, distinct shortcuts. |
@@ -22,7 +22,7 @@ Iris owns `installer/windows/iris-live-stt.nsi`,
 | Interrupted operation | Protected journal with rollback / recovery | Rust transaction stages, backs up and restores managed product files. NSIS registers after file stage, then commits. |
 | Windows registration | HKLM uninstall key, display, version, path, icon and silent uninstaller | HKLM uninstall key with chosen path, display version/icon, normal and silent uninstall commands. |
 | Source/certificate identity | Verified release metadata and pinned toolchain | Exact commit, three-component version, SHA-256, pinned installer toolchain/model bytes. |
-| Native CI | Blazer has an isolated installer fixture | Iris adds Windows PowerShell shutdown-case checks and real silent setup/uninstall in a nested custom destination on a disposable Windows GitHub runner. |
+| Native CI | Blazer has an isolated installer fixture | Iris tests GUI subsystem, scheduled logon task, silent setup/uninstall and removal of the task in a custom nested folder on a disposable Windows runner. |
 
 ## Intentional product differences
 
@@ -33,9 +33,11 @@ Iris owns `installer/windows/iris-live-stt.nsi`,
 - Blazer has a consent-based optional removal of its local VPN data. Iris
   currently **preserves** user models, recordings and settings on uninstall,
   because data deletion was not requested. No implicit profile deletion.
-- Blazer's Finish page may request a non-elevated app launch through its
-  original user-token bootstrap. Iris does not auto-launch a GUI from its
-  elevated setup process.
+- Iris offers separate **Start with Windows** and **Launch after installation**
+  options. A Windows Task Scheduler Users-group logon task (inspired by Koba PC
+  Manager) runs `IrisLiveSTT.exe --background` without elevation. The finish
+  request runs this task in the active session; it does not launch GUI elevated.
+  Users can uncheck either option.
 
 ## Remaining architecture/security differences
 

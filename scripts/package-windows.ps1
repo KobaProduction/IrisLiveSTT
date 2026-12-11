@@ -83,7 +83,9 @@ $destination = Join-Path $staging $setupName
 if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite existing installer.' }
 $closeHelper = Join-Path $project 'installer\windows\close-iris.ps1'
 if (-not (Test-Path -LiteralPath $closeHelper -PathType Leaf)) { throw 'Iris shutdown helper is missing.' }
-& $nsisExe "/DSTAGE=$staging" "/DCHANNEL=$Channel" "/DVERSION=$Version" "/DREVISION=$Revision" "/DCLOSE_HELPER=$closeHelper" "/DSETUP_OUT=$destination" $installer
+$startupHelper = Join-Path $project 'installer\windows\autostart.ps1'
+if (-not (Test-Path -LiteralPath $startupHelper -PathType Leaf)) { throw 'Iris logon-task helper is missing.' }
+& $nsisExe "/DSTAGE=$staging" "/DCHANNEL=$Channel" "/DVERSION=$Version" "/DREVISION=$Revision" "/DCLOSE_HELPER=$closeHelper" "/DSTARTUP_HELPER=$startupHelper" "/DSETUP_OUT=$destination" $installer
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $destination -PathType Leaf)) {
   throw 'NSIS packaging failed; no installer was accepted.'
 }

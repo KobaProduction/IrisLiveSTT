@@ -52,6 +52,33 @@ try {
     if ($identity.channel -cne $Channel -or $identity.version -cne $Version) {
         throw 'Installed identity does not match the built setup channel/version.'
     }
+    # PE32+ Subsystem=2 is a Windows GUI app; Subsystem=3 would flash a console.
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
+    try {
+        $reader.BaseStream.Position = 0x3c
+        $pe = $reader.ReadInt32()
+        $reader.BaseStream.Position = $pe + 24 + 68
+        if ($reader.ReadUInt16() -ne 2) {
+            throw 'IrisLiveSTT.exe is not a GUI subsystem executable.'
+        }
+    } finally { $reader.Dispose() }
+
+    $scheduler = New-Object -ComObject Schedule.Service
+    $scheduler.Connect()
+    $tasks = $scheduler.GetFolder('\')
+    $taskName = if ($Channel -eq 'stable') {
+        'KobaProduction.IrisLiveSTT.Stable'
+    } else {
+        'KobaProduction.IrisLiveSTT.Nightly'
+    }
+    $task = $tasks.GetTask($taskName)
+    $taskXml = $task.Xml
+    if ($taskXml -notmatch [regex]::Escape($exe) -or
+        $taskXml -notmatch [regex]::Escape('--background') -or
+        $taskXml -notmatch 'S-1-5-32-545' -or
+        $taskXml -notmatch 'LeastPrivilege') {
+        throw 'Iris sign-in task has the wrong executable, session, or elevation policy.'
+    }
     $registration = $registry.OpenSubKey($registryPath)
     if (-not $registration) { throw 'Windows uninstall registration is missing.' }
     try {
@@ -68,7 +95,15 @@ try {
     }
     $after = $registry.OpenSubKey($registryPath)
     if ($after) { $after.Dispose(); throw 'Uninstall left the application registry key behind.' }
-    Write-Output "Native $Channel $Version setup: custom folder, registry, uninstall passed."
+    $taskRemains = $false
+    try {
+        $afterTask = $tasks.GetTask($taskName)
+        $taskRemains = $null -ne $afterTask
+    } catch [Runtime.InteropServices.COMException] {
+        if ($_.Exception.ErrorCode -ne -2147024894) { throw }
+    }
+    if ($taskRemains) { throw 'Uninstall left the login task behind.' }
+    Write-Output "Native $Channel $Version setup: GUI subsystem, logon task, custom folder and uninstall passed."
 } finally {
     $registry.Dispose()
     # Do not silently delete a failed installation: leave it for the CI log

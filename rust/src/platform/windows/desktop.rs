@@ -5,6 +5,7 @@ use crate::{
     focused_input::{EditorTarget, TextCursor},
     hotkey::HotkeyListener,
     model_dialog,
+    tray::{Action as TrayAction, Tray},
 };
 use eframe::egui;
 use iris_live_stt_application::{Intent, SpeechApplication};
@@ -25,12 +26,14 @@ use std::{
     },
 };
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
     let data = app_data_dir()?;
-    let bundled = env::current_exe()?
+    let executable = env::current_exe()?;
+    let program_dir = executable
         .parent()
-        .ok_or("Windows executable directory is missing")?
-        .join("models");
+        .ok_or("Windows executable directory is missing")?;
+    let close_signal = program_dir.join(".iris-maintenance-close");
+    let bundled = program_dir.join("models");
     let models = ModelDirectory::new(data.join("models")).with_fallback(bundled);
     let decoder = NativeRecognizer::new(models.clone()).map_err(|error| error.detail)?;
     let store =
@@ -42,7 +45,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         viewport: egui::ViewportBuilder::default()
             .with_app_id("iris-live-stt")
             .with_inner_size([850.0, 670.0])
-            .with_min_inner_size([360.0, 420.0]),
+            .with_min_inner_size([360.0, 420.0])
+            .with_visible(!background),
         renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
@@ -59,7 +63,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 client,
                 creation.egui_ctx.clone(),
                 models,
-            )))
+                close_signal,
+            )?))
         }),
     )?;
     Ok(())
@@ -111,6 +116,9 @@ struct DesktopApp {
     editor: Option<EditorTarget>,
     text_cursor: TextCursor,
     voice_palette: bool,
+    tray: Tray,
+    exit_requested: bool,
+    close_signal: PathBuf,
 }
 
 impl DesktopApp {
@@ -119,14 +127,16 @@ impl DesktopApp {
         client: ClientHandle,
         repaint: egui::Context,
         model_dir: ModelDirectory,
-    ) -> Self {
+        close_signal: PathBuf,
+    ) -> Result<Self, String> {
+        let tray = Tray::new(&repaint).map_err(|error| error.to_string())?;
         let (errors_tx, errors) = mpsc::channel();
         let hotkey = HotkeyListener::register(repaint.clone());
         let (hotkey, hotkey_error) = match hotkey {
             Ok(listener) => (Some(listener), None),
             Err(problem) => (None, Some(problem)),
         };
-        Self {
+        Ok(Self {
             view,
             client,
             capture: None,
@@ -146,6 +156,68 @@ impl DesktopApp {
             editor: None,
             text_cursor: TextCursor::default(),
             voice_palette: false,
+            tray,
+            exit_requested: false,
+            close_signal,
+        })
+    }
+
+    fn process_tray(&mut self, ctx: &egui::Context) {
+        let actions = self.tray.pending();
+        for action in actions {
+            match action {
+                TrayAction::Open => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+                TrayAction::Exit => {
+                    self.exit_requested = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+    }
+
+    fn check_maintenance_shutdown(&mut self, ctx: &egui::Context) {
+        if std::fs::read_to_string(&self.close_signal)
+            .is_ok_and(|value| value == "IrisLiveSTT.Close.v1")
+        {
+            self.exit_requested = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    fn keep_resident(&mut self, ctx: &egui::Context) {
+        if ctx.input(|input| input.viewport().close_requested()) && !self.exit_requested {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            // Hiding the UI cannot leave an Activity-owned microphone running.
+            let _ = self.client.send(Intent::Backgrounded(Owner::ActivityLive));
+        }
+    }
+
+    fn tick(&mut self, ctx: &egui::Context) {
+        self.process_tray(ctx);
+        self.check_maintenance_shutdown(ctx);
+        self.keep_resident(ctx);
+        if self.exit_requested {
+            return;
+        }
+        self.poll_hotkey();
+        self.update_capture();
+        self.check_editor_focus();
+        self.insert_committed_text();
+        // Installer requests are stored in the protected installation
+        // directory, including while the main window is hidden in the tray.
+        ctx.request_repaint_after(std::time::Duration::from_millis(
+            if self.capture.is_some() || self.voice_palette {
+                80
+            } else {
+                250
+            },
+        ));
+        if self.voice_palette {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
         }
     }
 
@@ -408,6 +480,10 @@ impl DesktopApp {
 }
 
 impl eframe::App for DesktopApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.tick(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let focused = ui.input(|input| input.focused);
         if self.had_focus
@@ -420,10 +496,6 @@ impl eframe::App for DesktopApp {
             let _ = self.client.send(Intent::Backgrounded(Owner::ActivityLive));
         }
         self.had_focus = focused;
-        self.poll_hotkey();
-        self.update_capture();
-        self.check_editor_focus();
-        self.insert_committed_text();
         if self.view.screen() == Screen::Settings {
             self.show_microphone_status(ui);
         }

@@ -98,3 +98,12 @@ starting at 1. Every release has exactly THREE dot-separated numbers.
 GitHub Actions build archives are transient and deleted after successful
 publication; the intended durable downloads are Stable releases and the
 single most recent Nightly release.
+
+Windows GUI is a non-console subsystem app. Its user-session tray owns the
+background lifetime: closing the window hides it, tray Exit terminates it,
+and Ctrl+Alt+Space remains active while hidden. The NSIS wizard offers
+autostart and immediate launch via a Task Scheduler Users-group principal
+with LeastPrivilege, never an elevated GUI. Before upgrades or removal,
+the exact installed process (including hidden tray mode) receives an owned
+maintenance-close signal and is awaited. See
+[`docs/windows-installer-parity.md`](docs/windows-installer-parity.md).

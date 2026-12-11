@@ -50,10 +50,11 @@ Assert-True ($first.WaitCount -eq 1 -and $second.WaitCount -eq 1) 'Shutdown did 
 Assert-True ($first.KillCount -eq 0 -and $second.KillCount -eq 0) 'A process was forcefully killed'
 
 $hidden = New-FakeIrisProcess -MainWindow $false
-Expect-Failure { Close-IrisProcessSet -Processes @($hidden) -TimeoutMilliseconds 1000 }
-Assert-True ($hidden.KillCount -eq 0) 'Headless session was killed'
+Close-IrisProcessSet -Processes @($hidden) -TimeoutMilliseconds 1000
+Assert-True ($hidden.CloseCount -eq 0 -and $hidden.WaitCount -eq 1) 'Hidden tray session was not awaited'
+Assert-True ($hidden.KillCount -eq 0) 'Headless tray session was killed'
 
-$refused = New-FakeIrisProcess -AcceptClose $false
+$refused = New-FakeIrisProcess -AcceptClose $false -ExitNormally $false
 Expect-Failure { Close-IrisProcessSet -Processes @($refused) -TimeoutMilliseconds 1000 }
 Assert-True ($refused.KillCount -eq 0) 'Refusing process was killed'
 

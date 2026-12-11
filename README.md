@@ -70,9 +70,12 @@ require hands-on Windows acceptance.
 
 ## Windows installation
 
-The Windows installer now has a Welcome, License, destination-folder selection,
-copying, and Finish wizard. You choose the installation directory before any
-program files are replaced; subsequent versions reuse the registered folder.
+The Windows installer has a Welcome, License, destination-folder selection,
+autostart/launch options, copying, and Finish wizard. You choose the
+installation directory before any files are replaced; updates reuse it.
+Iris runs as a native GUI program without opening a terminal. Closing the
+main window leaves the tray and global dictation hotkey resident; choose
+**Exit** from the tray menu to end the application.
 Uninstall and updates request a graceful shutdown of the installed Iris Live
 STT window before changing files. Models, settings and recordings in user data
 are preserved by uninstall. See [the Blazer installer parity audit](docs/windows-installer-parity.md).
