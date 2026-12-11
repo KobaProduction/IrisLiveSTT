@@ -25,8 +25,14 @@ $root = $service.GetFolder('\')
 function Get-RegisteredTask {
     param($Folder, [string]$Name)
     try { return $Folder.GetTask($Name) }
-    catch [Runtime.InteropServices.COMException] {
-        if ($_.Exception.ErrorCode -eq -2147024894) { return $null }
+    catch {
+        # Windows PowerShell 5 wraps ITaskFolder.GetTask COM failures in
+        # MethodInvocationException; a typed COMException catch misses them.
+        $cause = $_.Exception
+        while ($cause -and $cause -isnot [Runtime.InteropServices.COMException]) {
+            $cause = $cause.InnerException
+        }
+        if ($cause -and $cause.ErrorCode -eq -2147024894) { return $null }
         throw
     }
 }
@@ -93,7 +99,7 @@ try {
     }
     Write-Output "IRIS_TASK_$Operation"
 } catch {
-    $message = 'IRIS_TASK_FAILED: ' + $_.Exception.Message
+    $message = "IRIS_TASK_FAILED [$Operation]: $($_.Exception.Message) at $($_.InvocationInfo.ScriptLineNumber)"
     Write-Output $message
     try {
         $diagnostic = Join-Path $env:TEMP "IrisLiveSTT-$Channel-task-error.txt"
