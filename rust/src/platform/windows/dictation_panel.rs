@@ -141,7 +141,7 @@ fn controls(ui: &mut egui::Ui, active: bool, paused: bool, russian: bool, sender
 }
 
 fn show_error(ctx: &egui::Context, error: &str, russian: bool, sender: &Sender<Action>) {
-    egui::Modal::new(egui::Id::new("iris-voice-error"))
+    egui::Modal::new(egui::Id::unique("iris-voice-error"))
         .backdrop_color(egui::Color32::from_black_alpha(185))
         .show(ctx, |ui| {
             ui.set_min_width(390.0);

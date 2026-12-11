@@ -38,8 +38,8 @@ if grep -Eiq 'powershell|\.ps1|STARTUP_HELPER|CLOSE_HELPER' "$setup"; then
   echo 'Install/uninstall still depends on PowerShell' >&2
   exit 1
 fi
-for fragment in 'CreateToolhelp32Snapshot' 'ProcessIdToSessionId' \
-  'QueryFullProcessImageNameW' 'WaitForSingleObject' \
+for fragment in 'processes_by_exact_name' 'session_id' \
+  'fs::canonicalize' 'start_time' \
   'IrisLive.Close.v1'; do
   grep -Fq "$fragment" "$native"
 done
