@@ -43,6 +43,28 @@ fn matching(system: &System, expected: &Path) -> Result<Vec<Instance>, String> {
     Ok(found)
 }
 
+/// Confirm the unelevated shell actually spawned the registered executable in
+/// the same interactive Windows session, not merely accepted a launch request.
+/// This does not claim that a tray icon has been painted yet.
+///
+/// # Errors
+/// Cannot inspect the current session, matching process, or start within 6s.
+pub fn await_launch(root: &Path) -> Result<(), String> {
+    let target = fs::canonicalize(root.join("IrisLive.exe")).map_err(|error| error.to_string())?;
+    let deadline = Instant::now() + Duration::from_secs(6);
+    let mut system = System::new();
+    loop {
+        system.refresh_processes(ProcessesToUpdate::All, true);
+        if !matching(&system, &target)?.is_empty() {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err("Iris Live did not start in the interactive user session".into());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
 fn still_running(system: &System, old: &[Instance]) -> bool {
     old.iter().any(|entry| {
         system

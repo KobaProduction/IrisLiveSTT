@@ -101,7 +101,9 @@ manual upgrades reuse it. The on-demand Windows Settings updater checks the
 installed release channel and GitHub asset digests, downloads the verified
 Setup without blocking the GUI, then requests UAC and invokes
 `/S /UPDATE /RESTART` so the user need only confirm elevation for an in-place
-update, followed by a fresh tray launch through Explorer. Uninstall
+update, followed by a fresh unelevated tray launch through the native
+StdUtils NSIS/Explorer ShellDispatch bridge. The installer verifies that the
+expected user-session process appeared, otherwise shows a launch warning. Uninstall
 closes the exact running Iris executable in its Windows session before
 removing verified owned files. If a process
 cannot close normally, neither installation nor removal forcibly kills it.

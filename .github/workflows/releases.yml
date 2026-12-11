@@ -105,6 +105,11 @@ jobs:
       - name: Build native Windows executable
         shell: pwsh
         run: ./scripts/build-windows.ps1
+      - name: Verify native editor provisional typing and session isolation
+        shell: pwsh
+        run: |
+          cargo test --manifest-path rust/Cargo.toml --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLive input_writer::tests
+          if ($LASTEXITCODE -ne 0) { throw 'Windows input-writer text contract failed.' }
       - name: Build and verify Windows x64 setup
         shell: pwsh
         env:

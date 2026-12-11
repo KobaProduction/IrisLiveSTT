@@ -138,19 +138,20 @@
 
 ## Windows desktop — global external-editor dictation
 
-The Windows Rust platform uses a global **Ctrl+Alt+Space** shortcut and an
-always-on-top compact **OSD** that is independent of the main Iris Live window
-and the system tray. Starting while an external `Edit`/`Document` or
-keyboard-focusable custom editor is selected captures that UI Automation
-element and dispatches `Start(VoiceKeyboard)` to the serialized worker.
+The Windows Rust platform uses global **Ctrl+Alt+Space** and a fixed-size,
+nonactivating **OSD** (voice meter, Pause/Resume and Stop only). The OSD does
+**not** display recognition hypotheses or `REC`. The keyboard shortcut outside
+an eligible text field is a normal no-op, not an error dialog. A dedicated
+`iris-editor-input` thread captures the currently focused Windows UI Automation
+editor before starting `VoiceKeyboard`, so the egui thread never waits for a
+host application's COM calls.
 
 The command is asynchronous: the UI retains the editor during the pending
 Start phase, **never** treating a still-`Idle` snapshot as completed Stop.
 Only an acknowledged Stop clears the editor and dismisses OSD. Clicking
 Stop while Start is pending queues the stop after capture becomes active.
 The pause/resume/stop buttons and shortcut use the same command owner. The
-OSD displays the live WASAPI peak-level history (40 samples) and the interim
-ASR hypothesis, and presents errors as a modal overlay within its viewport.
+OSD renders only the current WASAPI level history, without textual output.
 OSD button actions explicitly wake the hidden root viewport to process typed
 commands; microphone activity coalesces repaint requests at 40 ms intervals.
 The parent eframe `logic` pass owns session state but never creates viewports:
@@ -159,13 +160,18 @@ when the main application window is minimized or hidden.
 External-editor text is not mirrored in the main transcript view. Closing the
 main window leaves OSD/hotkey/tray alive.
 
-A finalized ASR text delta goes directly to the captured external Windows
-editor via UI Automation `send_text`, restoring that exact editor's focus
-only when necessary; no main-app transcript field is used as the output.
-Password editors, disabled controls and targets that move to unrelated
-applications are rejected. An explicit shortcut in another supported editor
-may retarget future segments without copying old finalized words. Uncommitted
-partial hypotheses are **never** inserted or replayed.
+Both interim and final ASR deltas are sent directly to the captured external
+editor by its dedicated UI Automation thread; no OSD/main-app transcript is
+used as an intermediate output. Where the editor exposes a collapsed UIA
+TextPattern selection, provisional words are shown immediately and the writer
+verifies the exact Iris-owned text preceding the caret before replacing it.
+When selection verification is unavailable, the writer safely falls back to
+finalized-only insertion (no destructive blind Backspace or clipboard). The
+writer never sends the same finalized delta twice. Password/disabled editors
+are excluded. A focus/caret change stops the old session rather than
+silently redirecting it into a new editor. Changing fields starts a new
+session with a fresh hotkey invocation. Real Windows acceptance remains
+required for Notepad, Chrome and rich editors.
 
 After Pause or Stop, in-flight WASAPI PCM already queued on the worker is
 discarded without generating a false `No active microphone session` error.

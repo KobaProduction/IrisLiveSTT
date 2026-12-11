@@ -87,8 +87,10 @@ are preserved by uninstall. See [the Blazer installer parity audit](docs/windows
 The Windows client includes a **Ctrl+Alt+Space** external-editor voice keyboard,
 compact OSD with microphone activity and Pause/Resume/Stop controls, and an
 on-demand updater in Settings. Models and microphone sources are managed inside
-their respective pages. Only finalized ASR text is delivered to the selected
-external editor. **Native acceptance is still required** for window focus,
+their respective pages. Preliminary words are rendered immediately in the
+selected external editor when that editor supports safe caret/selection
+verification, then corrected in place; otherwise only finalized text is
+inserted. The OSD contains only the audio level and pause/stop controls. **Native acceptance is still required** for window focus,
 long dictation, silent update/UAC and cross-app text delivery. See [voice-input contract](docs/VOICE_INPUT.md).
 
 ## Set up voice typing

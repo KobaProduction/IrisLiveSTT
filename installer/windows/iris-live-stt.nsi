@@ -9,6 +9,14 @@ ManifestDPIAware true
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "nsDialogs.nsh"
+!ifndef STDUTILS_ROOT
+!error "Pass -DSTDUTILS_ROOT=<verified StdUtils build directory>"
+!endif
+; Include a digest-pinned native NSIS plug-in at compilation. This runs inside
+; Setup and launches the GUI through Explorer's unelevated ShellDispatch COM.
+!addincludedir "${STDUTILS_ROOT}\Include"
+!addplugindir /x86-unicode "${STDUTILS_ROOT}\Plugins\Unicode"
+!include "StdUtils.nsh"
 
 !ifndef STAGE
 !error "Pass -DSTAGE=<staged absolute Windows path>"
@@ -323,12 +331,21 @@ Section "Install" MainSection
   ${EndIf}
   DetailPrint "Iris Live verified installation committed."
   ${If} $LaunchSelected == ${BST_CHECKED}
-    ; Delegate the initial run to the existing Explorer shell, rather than
-    ; launching the GUI directly from the elevated NSIS process.
-    ClearErrors
-    ExecShell "open" "$WINDIR\explorer.exe" '$\"$INSTDIR\IrisLive.exe$\" --background' SW_SHOWNORMAL
-    IfErrors 0 +2
-      MessageBox MB_ICONEXCLAMATION "$(LaunchWarning)" /SD IDOK
+    ; ExecShell/ExecWait would inherit Setup's elevated administrator token.
+    ; Only a positive COM ShellDispatch result is an acceptable user launch.
+    ; The plug-in is embedded inside NSIS, no external scripts/process manager.
+    SetOutPath "$INSTDIR"
+    ${StdUtils.ExecShellAsUser} $R4 "$INSTDIR\IrisLive.exe" "open" "--background"
+    ${If} $R4 == "ok"
+      nsExec::ExecToStack '"$PLUGINSDIR\IrisMaintenance.exe" await-launch "$INSTDIR"'
+      Pop $R4
+      Pop $R5
+    ${EndIf}
+    ${If} $R4 != "0"
+      ${If} $R4 != "ok"
+        MessageBox MB_ICONEXCLAMATION "$(LaunchWarning) ($R4)" /SD IDOK
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
   Goto install_done
 

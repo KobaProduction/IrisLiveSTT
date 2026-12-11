@@ -18,6 +18,8 @@ for pair in \
   'rust/src/platform/windows/dictation_panel.rs|Action::Resume' \
   'rust/src/platform/windows/dictation_panel.rs|Action::Stop' \
   'rust/src/platform/windows/dictation_panel.rs|draw_levels' \
+  'rust/src/platform/windows/input_writer.rs|EditorTarget::capture()' \
+  'rust/src/platform/windows/input_writer.rs|cursor.plan' \
   'rust/src/platform/windows/tray.rs|TrayIconBuilder' \
   'rust/src/platform/windows/tray.rs|Action::Exit' \
   'installer/windows/iris-live-stt.nsi|Page custom SetupOptionsPage SetupOptionsLeave' \
@@ -34,4 +36,8 @@ for pair in \
     exit 1
   fi
 done
-echo 'Windows GUI/tray OSD, hotkey and native install autostart wired'
+if grep -Eq 'transcript\.partial\(|● REC|fn status\(' rust/src/platform/windows/dictation_panel.rs; then
+  echo 'Voice OSD must not display recognition text or REC state' >&2
+  exit 1
+fi
+echo 'Windows compact voice OSD, editor worker, hotkey and native startup wired'

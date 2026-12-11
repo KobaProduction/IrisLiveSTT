@@ -27,12 +27,22 @@ for fragment in \
   'WriteRegStr HKLM "${PRODUCT_REG}" "InstallLocation" "$INSTDIR"' \
   'WriteRegStr HKLM "${STARTUP_REG}" "${STARTUP_NAME}"' \
   'DeleteRegValue HKLM "${STARTUP_REG}" "${STARTUP_NAME}"' \
-  'IrisMaintenance.exe" close "$INSTDIR"'; do
+  'IrisMaintenance.exe" close "$INSTDIR"' \
+  'IrisMaintenance.exe" await-launch "$INSTDIR"' \
+  '${StdUtils.ExecShellAsUser} $R4 "$INSTDIR\IrisLive.exe" "open" "--background"'; do
   grep -Fq "$fragment" "$setup" || {
     echo "Missing Windows installer behavior: $fragment" >&2
     exit 1
   }
 done
+# The user-session launch must use the pinned native plugin, not ExecShell
+# to the elevated installer's own Explorer.exe process.
+grep -Fq 'Get-IrisNsisUserShellPlugin' scripts/package-windows.ps1
+grep -Fq 'f74f6d2deb9d5f4cc6dd36e96372b5f1557d59625be7aab8c90df24da32a50e6' scripts/nsis-toolchain.ps1
+if grep -Fq 'ExecShell "open" "$WINDIR\explorer.exe"' "$setup"; then
+  echo 'Elevated installer still launches the tray through an unverified Explorer CLI' >&2
+  exit 1
+fi
 # No interpreter or script shipped into the elevated install/uninstall path.
 if grep -Eiq 'powershell|\.ps1|STARTUP_HELPER|CLOSE_HELPER' "$setup"; then
   echo 'Install/uninstall still depends on PowerShell' >&2
@@ -54,4 +64,6 @@ if sed -n '/^Function un.onInit$/,/^FunctionEnd$/p' "$setup" |
 fi
 grep -Fq 'User Selected Folder' "$smoke"
 grep -Fq 'test-setup-native.ps1' .github/workflows/releases.yml
+grep -Fq 'await_launch' rust/tools/windows-installer/src/native.rs
+grep -Fq 'StdUtils.2026-12-10.zip' scripts/nsis-toolchain.ps1
 echo 'Windows installer: native close, HKLM Run autostart, user-selected folder, and no PowerShell'

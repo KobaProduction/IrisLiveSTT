@@ -100,10 +100,15 @@ acceptance (network failures, UAC, rollback and restart) is still required.
 The native Windows-only platform adapters now define a prototype global
 **Ctrl+Alt+Space** hotkey. It captures the current foreground editor before
 opening a compact, nonactivating egui dictation panel with Pause/Resume and
-Stop. Only newly committed text is inserted through Windows UI Automation's
-`UIElement::send_text`, and foreground/control changes pause the session to
-avoid typing into another app. External-editor dictation is not mirrored in
-the main application's results panel.
+Stop. The OSD shows only a compact microphone-level display with Pause and
+Stop; it never shows ASR text or `REC`. Windows UI Automation runs in its own
+thread rather than blocking egui. Where the external editor supports a safe
+TextPattern caret/selection, provisional ASR text is inserted directly into
+that editor and revised there, with an exact owned-suffix check before each
+replacement. Other editors receive only final text; focus/caret changes
+abort replacement rather than risking deletion of unrelated content.
+Pressing the global shortcut outside an editable field is a normal no-op.
+External-editor dictation is not mirrored in the main application's result.
 The toolbar contains neither a Clear Field action nor a settings panel. The
 main Settings screen has a persistable CPAL microphone selector; the Models
 screen has a safe native `.tzf`/Silero VAD import dialog. The updates section

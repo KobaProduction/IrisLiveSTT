@@ -1,6 +1,10 @@
 //! Safe UI Automation editor adapter. Never touches the clipboard or
 //! injects into a password box; OS COM and keyboard FFI stay inside the crate.
-use uiautomation::{UIAutomation, UIElement, types::ControlType};
+use uiautomation::{
+    UIAutomation, UIElement,
+    patterns::UITextPattern,
+    types::{ControlType, TextPatternRangeEndpoint, TextUnit},
+};
 
 #[derive(Clone)]
 pub struct EditorTarget {
@@ -9,7 +13,7 @@ pub struct EditorTarget {
 }
 
 impl EditorTarget {
-    pub fn capture() -> Result<Self, String> {
+    pub fn capture() -> Result<Option<Self>, String> {
         let automation = UIAutomation::new()
             .or_else(|_| UIAutomation::new_direct())
             .map_err(|error| error.to_string())?;
@@ -28,28 +32,22 @@ impl EditorTarget {
                     .is_content_element()
                     .map_err(|error| error.to_string())?);
         if !acceptable || !element.is_enabled().map_err(|error| error.to_string())? {
-            return Err("Select an editable text field before using the hotkey".into());
+            return Ok(None);
         }
         if element.is_password().map_err(|error| error.to_string())? {
-            return Err("Dictation into password fields is disabled".into());
+            return Ok(None);
         }
         if element
             .get_process_id()
             .map_err(|error| error.to_string())?
             == std::process::id()
         {
-            return Err("Select a text field in another app before dictation".into());
+            return Ok(None);
         }
-        Ok(Self {
+        Ok(Some(Self {
             automation,
             element,
-        })
-    }
-
-    pub fn is_same_editor(&self, other: &Self) -> Result<bool, String> {
-        self.automation
-            .compare_elements(&self.element, &other.element)
-            .map_err(|error| error.to_string())
+        }))
     }
 
     pub fn can_write(&self) -> Result<bool, String> {
@@ -91,6 +89,70 @@ impl EditorTarget {
         Ok(true)
     }
 
+    /// Enables live replacement only when the editor exposes a collapsed
+    /// selection through TextPattern. Other editors receive finalized text.
+    pub fn supports_live_preview(&self) -> bool {
+        self.element
+            .get_pattern::<UITextPattern>()
+            .and_then(|pattern| pattern.get_selection())
+            .is_ok_and(|selection| {
+                selection.len() == 1 && selection[0].get_text(1).is_ok_and(|value| value.is_empty())
+            })
+    }
+
+    /// Replace ONLY the interim text Iris itself inserted immediately before
+    /// the editor caret. Never select whole input values or use the clipboard.
+    pub fn replace_owned(&self, old: &str, replacement: &str) -> Result<(), String> {
+        if old == replacement {
+            return Ok(());
+        }
+        self.can_write()?;
+        if !old.is_empty() {
+            self.select_owned_suffix(old)?;
+        }
+        if replacement.is_empty() {
+            // A selected range is removed with a single Backspace. Never
+            // use this path when no verified owned range is selected.
+            self.element
+                .send_keys("{BACKSPACE}", 0)
+                .map_err(|error| error.to_string())
+        } else {
+            self.element
+                .send_text(replacement, 0)
+                .map_err(|error| error.to_string())
+        }
+    }
+
+    fn select_owned_suffix(&self, old: &str) -> Result<(), String> {
+        let count = i32::try_from(old.chars().count()).map_err(|e| e.to_string())?;
+        if count == 0 || count > 2048 {
+            return Err("Provisional dictation text exceeded the safe selection limit".into());
+        }
+        let pattern = self
+            .element
+            .get_pattern::<UITextPattern>()
+            .map_err(|error| error.to_string())?;
+        let mut selections = pattern.get_selection().map_err(|error| error.to_string())?;
+        if selections.len() != 1 {
+            return Err("The editor selection changed during dictation".into());
+        }
+        let range = selections.remove(0);
+        if !range
+            .get_text(1)
+            .map_err(|error| error.to_string())?
+            .is_empty()
+        {
+            return Err("Editor text is selected; provisional replacement was cancelled".into());
+        }
+        let moved = range
+            .move_endpoint_by_unit(TextPatternRangeEndpoint::Start, TextUnit::Character, -count)
+            .map_err(|error| error.to_string())?;
+        if moved != -count || range.get_text(count).map_err(|error| error.to_string())? != old {
+            return Err("Editor caret moved; provisional replacement was cancelled".into());
+        }
+        range.select().map_err(|error| error.to_string())
+    }
+
     pub fn send(&self, text: &str) -> Result<(), String> {
         if text.is_empty() {
             return Ok(());
@@ -103,51 +165,5 @@ impl EditorTarget {
         self.element
             .send_text(text, 0)
             .map_err(|error| error.to_string())
-    }
-}
-
-#[derive(Default)]
-pub struct TextCursor {
-    committed: String,
-    generation: u64,
-}
-
-impl TextCursor {
-    pub fn begin(&mut self, committed: &str, generation: u64) {
-        committed.clone_into(&mut self.committed);
-        self.generation = generation;
-    }
-
-    /// Only appended finalized words are eligible for insertion. Interim text
-    /// is displayed in the palette, but never repeatedly pasted into the editor.
-    pub fn pending<'a>(&self, committed: &'a str, generation: u64) -> Result<&'a str, String> {
-        if self.generation != generation || !committed.starts_with(&self.committed) {
-            return Err("Transcript was reset while dictating into another app".into());
-        }
-        Ok(&committed[self.committed.len()..])
-    }
-
-    pub fn advance(&mut self, committed: &str) {
-        self.committed.clear();
-        self.committed.push_str(committed);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::TextCursor;
-
-    #[test]
-    fn final_text_is_inserted_once_without_replacing_partial_hypotheses() -> Result<(), String> {
-        let mut cursor = TextCursor::default();
-        cursor.begin("historical", 2);
-        assert_eq!(cursor.pending("historical", 2)?, "");
-        assert_eq!(cursor.pending("historical Привет", 2)?, " Привет");
-        cursor.advance("historical Привет");
-        assert_eq!(cursor.pending("historical Привет", 2)?, "");
-        assert_eq!(cursor.pending("historical Привет, мир", 2)?, ", мир");
-        assert!(cursor.pending("new text", 2).is_err());
-        assert!(cursor.pending("historical Привет", 3).is_err());
-        Ok(())
     }
 }

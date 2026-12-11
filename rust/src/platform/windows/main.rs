@@ -16,6 +16,8 @@ mod focused_input;
 #[cfg(windows)]
 mod hotkey;
 #[cfg(windows)]
+mod input_writer;
+#[cfg(windows)]
 mod model_dialog;
 #[cfg(windows)]
 mod tray;

@@ -38,11 +38,16 @@ Windows GUI subsystem, so normal maintenance does not open a console window.
 - Iris offers separate **Start with Windows** and **Launch after installation**
   options. NSIS itself manages a channel-specific HKLM Run value for
   `IrisLive.exe --background`, running on normal user sign-in. An optional
-  initial run delegates to Explorer's shell; this user-token behavior requires
-  acceptance on a real interactive Windows session, not a headless CI runner.
+  initial run invokes Explorer's unelevated ShellDispatch COM via a native
+  LGPL-2.1 StdUtils NSIS plug-in (source, license and SHA-256 pinned during
+  packaging). The installer accepts **only** the `ok` result, and the native
+  Rust helper confirms the exact Iris process appears in the same Windows
+  session. The installer warns if either step fails, without launching an
+  elevated GUI as a fallback. This user-token/tray behavior still requires
+  acceptance in a real interactive Windows session, not a headless CI runner.
   Users can uncheck either option. An in-app upgrade passes `/S /UPDATE /RESTART`:
-  the installer reuses the saved path, and after commit delegates a fresh tray
-  launch to Explorer. Ordinary unattended `/S` installs never start the GUI.
+  the installer reuses the saved path, and after commit requests a new user
+  tray instance. Ordinary unattended `/S` installs never start the GUI.
   No PowerShell process is launched by setup.
 
 ## Remaining architecture/security differences

@@ -15,6 +15,16 @@
 2. Model packs (en-fa.tzf, en-ru-uk.tzf, silero_vad.onnx) — from the same
    repository. The "core" flavor ships none: import them yourself.
 
+3. The Windows NSIS Setup embeds the unmodified StdUtils native plug-in
+   (Copyright 2004–2026 LoRd_MuldeR) solely to launch the user-session
+   application through Explorer after elevated installation. The plug-in is
+   LGPL-2.1-or-later with the author's explicit NSIS embedding clarification.
+   Source, full license and clarification are contained in the exact pinned
+   StdUtils 1.15-1 release archive used by scripts/nsis-toolchain.ps1:
+   https://github.com/lordmulder/stdutils/releases/tag/1.15-1
+   https://github.com/lordmulder/stdutils
+   This plug-in is not used by the running Iris Live application.
+
 The old approach — loading Telegram's monolithic libtmessages.49.so — was
 dropped: its JNI_OnLoad resolves methods on Telegram's own Java classes
 (org/telegram/messenger/AnimatedFileDrawableStream and others), which any app

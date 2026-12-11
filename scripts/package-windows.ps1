@@ -38,6 +38,9 @@ if ($LocalFixture) {
 }
 . (Join-Path $PSScriptRoot 'nsis-toolchain.ps1')
 $nsisExe = Get-IrisNsisCompiler -Compiler $NsisPath
+$nsisCache = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP 'iris-build-tools' }
+    else { Join-Path $env:TEMP 'iris-build-tools' }
+$stdUtilsRoot = Get-IrisNsisUserShellPlugin -CacheRoot $nsisCache
 $staging = Join-Path $project ('rust\target\windows-staging\' + $Channel)
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
 foreach ($file in @('app-installation.json','app-owned-files.json')) {
@@ -84,13 +87,12 @@ if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite existing
 # NSIS 3 on Windows defaults BOM-less .nsi input to ACP. Without an explicit
 # UTF-8 input codepage, all Russian LangString labels become mojibake.
 $nsisArgs = @('-INPUTCHARSET', 'UTF8', "/DSTAGE=$staging", "/DCHANNEL=$Channel",
-    "/DVERSION=$Version", "/DREVISION=$Revision", "/DSETUP_OUT=$destination")
+    "/DVERSION=$Version", "/DREVISION=$Revision", "/DSTDUTILS_ROOT=$stdUtilsRoot", "/DSETUP_OUT=$destination")
 # Decode the script through makensis itself and verify both Russian controls.
 # This is a compilation acceptance gate, not a check of the source file encoding.
 $preprocessed = & $nsisExe -INPUTCHARSET UTF8 -OUTPUTCHARSET UTF8 -PPO `
     "/DSTAGE=$staging" "/DCHANNEL=$Channel" "/DVERSION=$Version" "/DREVISION=$Revision" `
-    `
-    "/DSETUP_OUT=$destination" $installer
+    "/DSTDUTILS_ROOT=$stdUtilsRoot" "/DSETUP_OUT=$destination" $installer
 if ($LASTEXITCODE -ne 0) { throw 'NSIS UTF-8 preprocessor verification failed.' }
 $decoded = $preprocessed -join "`n"
 foreach ($phrase in @('Автозапуск Iris Live в трее', 'Запустить Iris Live в трее',

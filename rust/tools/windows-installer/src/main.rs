@@ -50,6 +50,12 @@ fn run() -> Result<(), Error> {
             #[cfg(not(windows))]
             return Err("Process shutdown is available only on Windows".into());
         }
+        "await-launch" if args.len() == 3 => {
+            #[cfg(windows)]
+            native::await_launch(&root)?;
+            #[cfg(not(windows))]
+            return Err("Process launch verification requires Windows".into());
+        }
         "commit" if args.len() == 3 => {
             if root.join(".iris-install-transaction").exists() {
                 commit(&root)?;
@@ -67,7 +73,7 @@ fn run() -> Result<(), Error> {
         "verify-feed" if args.len() == 4 => verify_feed(&root, argument(&args, 3)?)?,
         _ => {
             return Err(
-                "Usage: stage <dir> <channel> <X.Y.Z> <sequence> <revision> <commit>; verify <dir>; feed <dir> <setup.exe>; verify-feed <dir> <setup.exe>; install <payload> <destination> <channel> <install|update>; close <destination>; commit <destination>; recover <destination>".into(),
+                "Usage: stage <dir> <channel> <X.Y.Z> <sequence> <revision> <commit>; verify <dir>; feed <dir> <setup.exe>; verify-feed <dir> <setup.exe>; install <payload> <destination> <channel> <install|update>; close <destination>; await-launch <destination>; commit <destination>; recover <destination>".into(),
             );
         }
     }

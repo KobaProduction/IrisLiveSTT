@@ -38,6 +38,19 @@ impl Transcript {
         self.committed.is_empty() && self.partial.is_empty()
     }
 
+    /// Format an interim fragment relative to the committed text in THIS
+    /// editor, not historical speech committed into another editor.
+    #[must_use]
+    pub fn inline_partial_after(committed_in_editor: &str, partial: &str) -> String {
+        if partial.is_empty() {
+            String::new()
+        } else if needs_space(committed_in_editor, partial) {
+            format!(" {partial}")
+        } else {
+            partial.to_owned()
+        }
+    }
+
     /// Final text is appended once per ASR commit callback; consumers must
     /// label callbacks by generation to exclude pre-clear words.
     ///
@@ -120,6 +133,33 @@ mod tests {
         transcript.append_final(generation, ".")?;
         assert_eq!(transcript.committed(), "Hello my friend.");
         assert_eq!(transcript.partial(), "");
+        Ok(())
+    }
+
+    #[test]
+    fn provisional_text_preserves_final_separator_rules() -> Result<(), TranscriptError> {
+        let mut transcript = Transcript::default();
+        transcript.set_partial(0, "Hello")?;
+        assert_eq!(
+            Transcript::inline_partial_after("", transcript.partial()),
+            "Hello"
+        );
+        transcript.append_final(0, "Hello")?;
+        transcript.set_partial(0, "world")?;
+        assert_eq!(
+            Transcript::inline_partial_after("Hello", transcript.partial()),
+            " world"
+        );
+        transcript.set_partial(0, ",")?;
+        assert_eq!(
+            Transcript::inline_partial_after("Hello", transcript.partial()),
+            ","
+        );
+        transcript.set_partial(0, "")?;
+        assert_eq!(
+            Transcript::inline_partial_after("Hello", transcript.partial()),
+            ""
+        );
         Ok(())
     }
 
