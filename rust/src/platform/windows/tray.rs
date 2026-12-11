@@ -39,7 +39,7 @@ impl Tray {
 
         let icon_sender = sender.clone();
         let repaint = ctx.clone();
-        TrayIconEvent::set_event_handler(Some(move |event| {
+        TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
             let open = matches!(
                 &event,
                 TrayIconEvent::Click {
@@ -57,7 +57,7 @@ impl Tray {
             }
         }));
         let repaint = ctx.clone();
-        MenuEvent::set_event_handler(Some(move |event| {
+        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
             let action = if event.id == show_id {
                 Some(Action::Open)
             } else if event.id == exit_id {
