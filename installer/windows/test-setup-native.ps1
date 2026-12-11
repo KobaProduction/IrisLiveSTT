@@ -39,7 +39,16 @@ try {
     [IO.Directory]::CreateDirectory($parent) | Out-Null
     # NSIS /D must be the LAST argument and must not be quoted.
     $installation = Start-Process -FilePath $setup -ArgumentList "/S /D=$directory" -Wait -PassThru
-    if ($installation.ExitCode -ne 0) { throw "Silent install failed ($($installation.ExitCode))." }
+    if ($installation.ExitCode -ne 0) {
+        $diagnostic = Join-Path $env:TEMP "IrisLiveSTT-$Channel-task-error.txt"
+        if ([IO.File]::Exists($diagnostic)) {
+            Write-Output ([IO.File]::ReadAllText($diagnostic))
+        }
+        Write-Output ('Installed files before failure: ' +
+            ((Get-ChildItem -LiteralPath $parent -File -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty FullName) -join ', '))
+        throw "Silent install failed ($($installation.ExitCode))."
+    }
 
     $identityPath = Join-Path $directory 'app-installation.json'
     $exe = Join-Path $directory 'IrisLiveSTT.exe'

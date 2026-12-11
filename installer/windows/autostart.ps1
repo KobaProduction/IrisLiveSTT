@@ -93,6 +93,11 @@ try {
     }
     Write-Output "IRIS_TASK_$Operation"
 } catch {
-    Write-Output ('IRIS_TASK_FAILED: ' + $_.Exception.Message)
+    $message = 'IRIS_TASK_FAILED: ' + $_.Exception.Message
+    Write-Output $message
+    try {
+        $diagnostic = Join-Path $env:TEMP "IrisLiveSTT-$Channel-task-error.txt"
+        [IO.File]::WriteAllText($diagnostic, $message)
+    } catch { }
     exit 1
 }
