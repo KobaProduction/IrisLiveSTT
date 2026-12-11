@@ -22,7 +22,7 @@ with architecture-dependent crates separated into these owners:
 | `iris-live-stt-windows` | Windows-only eframe/Glow and WASAPI/CPAL: native MSVC build, GUI smoke and microphone-to-ASR hardware tests passed; spoken dictation accuracy pending. |
 | `iris-live-stt-android` | Rust Android core/JNI, native egui EGR2 renderer, touch/IME packet transport, with an opt-in Java `rustPreview` Activity. The original shipped IME remains unchanged. |
 | `iris-live-stt-quality` | Briareus **V1** `syn` structural complexity and dependency-direction gates. |
-| `iris-live-stt-release` | Stable `vX.Y` and rolling Nightly `X.Y.N` update-manifest identity. |
+| `iris-live-stt-release` | Stable `vX.Y.Z` and rolling Nightly `X.Y.Z.N` update-manifest identity. |
 
 ## Local checks
 
@@ -195,7 +195,7 @@ Example command **on a configured Windows build machine** after
 
 ```powershell
 powershell -NoProfile -File scripts/package-windows.ps1 -Channel nightly `
-    -Version 2.2 -Sequence 1 -Revision 1 -Commit 0000000000000000000000000000000000000000 `
+    -Version 1.1.1 -Sequence 1 -Revision 1 -Commit 0000000000000000000000000000000000000000 `
     -NsisPath "C:\Development\NSIS\3.13\makensis.exe" -LocalFixture
 ```
 

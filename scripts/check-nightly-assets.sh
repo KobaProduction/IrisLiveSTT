@@ -10,27 +10,27 @@ old='2020-01-01T00:00:00Z'
 recent=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
 cat > "$work/assets.json" <<JSON
 [
-  {"id":101,"name":"IrisLiveSTT-nightly-2.2.1-android.apk","digest":"sha256:$sha","state":"uploaded","created_at":"$old"},
-  {"id":102,"name":"IrisLiveSTT-nightly-2.2.1-android-core.apk","digest":"sha256:$sha","state":"uploaded","created_at":"$old"},
-  {"id":103,"name":"IrisLiveSTT-nightly-2.2.1-windows-x64-setup.exe","digest":"sha256:$sha","state":"uploaded","created_at":"$old"},
-  {"id":104,"name":"IrisLiveSTT-nightly-2.2.2-android.apk","digest":"sha256:$sha","state":"uploaded"},
-  {"id":105,"name":"IrisLiveSTT-nightly-2.2.2-android-core.apk","digest":"sha256:$sha","state":"uploaded"},
-  {"id":106,"name":"IrisLiveSTT-nightly-2.2.2-windows-x64-setup.exe","digest":"sha256:$sha","state":"uploaded"},
-  {"id":107,"name":"IrisLiveSTT-nightly-2.2.3-android.apk","digest":"sha256:$sha","state":"uploaded"},
-  {"id":108,"name":"IrisLiveSTT-nightly-2.2.3-android-core.apk","digest":"sha256:$sha","state":"uploaded"},
-  {"id":109,"name":"IrisLiveSTT-nightly-2.2.3-windows-x64-setup.exe","digest":"sha256:$sha","state":"uploaded"},
+  {"id":101,"name":"IrisLiveSTT-nightly-1.1.1.1-android.apk","digest":"sha256:$sha","state":"uploaded","created_at":"$old"},
+  {"id":102,"name":"IrisLiveSTT-nightly-1.1.1.1-android-core.apk","digest":"sha256:$sha","state":"uploaded","created_at":"$old"},
+  {"id":103,"name":"IrisLiveSTT-nightly-1.1.1.1-windows-x64-setup.exe","digest":"sha256:$sha","state":"uploaded","created_at":"$old"},
+  {"id":104,"name":"IrisLiveSTT-nightly-1.1.1.2-android.apk","digest":"sha256:$sha","state":"uploaded"},
+  {"id":105,"name":"IrisLiveSTT-nightly-1.1.1.2-android-core.apk","digest":"sha256:$sha","state":"uploaded"},
+  {"id":106,"name":"IrisLiveSTT-nightly-1.1.1.2-windows-x64-setup.exe","digest":"sha256:$sha","state":"uploaded"},
+  {"id":107,"name":"IrisLiveSTT-nightly-1.1.1.3-android.apk","digest":"sha256:$sha","state":"uploaded"},
+  {"id":108,"name":"IrisLiveSTT-nightly-1.1.1.3-android-core.apk","digest":"sha256:$sha","state":"uploaded"},
+  {"id":109,"name":"IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe","digest":"sha256:$sha","state":"uploaded"},
   {"id":110,"name":"release-manifest.previous.$sha.json","digest":"sha256:$sha","state":"uploaded"},
   {"id":111,"name":"release-manifest.json","digest":"sha256:$sha","state":"uploaded"},
   {"id":112,"name":"readme-unrelated.txt","digest":"sha256:$sha","state":"uploaded"},
-  {"id":113,"name":"IrisLiveSTT-nightly-2.2.0-android.apk","digest":"sha256:$sha","state":"uploaded","created_at":"$recent"}
+  {"id":113,"name":"IrisLiveSTT-nightly-1.1.1.0-android.apk","digest":"sha256:$sha","state":"uploaded","created_at":"$recent"}
 ]
 JSON
 repo=TEST
 release_id=TEST
 filenames=(
-  IrisLiveSTT-nightly-2.2.3-android.apk
-  IrisLiveSTT-nightly-2.2.3-android-core.apk
-  IrisLiveSTT-nightly-2.2.3-windows-x64-setup.exe
+  IrisLiveSTT-nightly-1.1.1.3-android.apk
+  IrisLiveSTT-nightly-1.1.1.3-android-core.apk
+  IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe
 )
 gh() {
   case "$1 $2 $3" in
@@ -53,9 +53,9 @@ gh() {
 }
 source release/nightly-assets.sh
 nightly_cleanup_old_assets "release-manifest.previous.$sha.json" \
-  IrisLiveSTT-nightly-2.2.2-android.apk \
-  IrisLiveSTT-nightly-2.2.2-android-core.apk \
-  IrisLiveSTT-nightly-2.2.2-windows-x64-setup.exe
+  IrisLiveSTT-nightly-1.1.1.2-android.apk \
+  IrisLiveSTT-nightly-1.1.1.2-android-core.apk \
+  IrisLiveSTT-nightly-1.1.1.2-windows-x64-setup.exe
 test "$(wc -l < "$work/deleted")" -eq 3
 for id in 101 102 103; do
   grep -Fxq "repos/TEST/releases/assets/$id" "$work/deleted"
@@ -76,12 +76,12 @@ grep -Fxq 'repos/TEST/releases/assets/110 -f' "$work/restored" || {
 # and reads one exact previous asset set before a new rolling publication.
 cat > "$work/previous.json" <<JSON
 {
-  "schema":3,"channel":"nightly","version":"2.2","sequence":44,
+  "schema":3,"channel":"nightly","version":"1.1.1","sequence":44,
   "commit":"$(printf 'a%.0s' {1..40})",
   "packages":{
-    "android":{"name":"IrisLiveSTT-nightly-2.2.2-android.apk"},
-    "android-core":{"name":"IrisLiveSTT-nightly-2.2.2-android-core.apk"},
-    "windows-x86_64":{"name":"IrisLiveSTT-nightly-2.2.2-windows-x64-setup.exe"}
+    "android":{"name":"IrisLiveSTT-nightly-1.1.1.2-android.apk"},
+    "android-core":{"name":"IrisLiveSTT-nightly-1.1.1.2-android-core.apk"},
+    "windows-x86_64":{"name":"IrisLiveSTT-nightly-1.1.1.2-windows-x64-setup.exe"}
   }
 }
 JSON
@@ -90,7 +90,7 @@ previous_size=$(stat -c%s "$work/previous.json")
 previous_sha=$(sha256sum "$work/previous.json" | cut -d' ' -f1)
 nightly_read_active "220|$previous_size|sha256:$previous_sha|uploaded" "$work"
 test "$previous_sequence" -eq 44
-test "$previous_version" = 2.2
+test "$previous_version" = 1.1.1
 test "$previous_commit" = "$(printf 'a%.0s' {1..40})"
 test "${#previous_names[@]}" -eq 3
 printf 'Nightly cleanup fixture: only three oldest owned assets were removed\n'

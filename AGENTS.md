@@ -72,7 +72,7 @@ remain unchanged until a separately validated Rust replacement exists.
 **Branch policy (operator decision 2026-12-11):** develop directly on `main`
 and maintain a separate `stable` promotion branch. A validated push to
 `main` is intended to publish one rolling Nightly; promotion of an accepted
-new `X.Y` on `stable` publishes immutable Stable `vX.Y`. Do not create
+new `X.Y.Z` on `stable` publishes immutable Stable `vX.Y.Z`. Do not create
 short-lived feature branches for ordinary solo development. An existing
 `fix/offline-voice-input` branch remains a recovery pointer until its
 unpublished work is safely incorporated.
@@ -88,11 +88,15 @@ Do not regenerate the keystore, rename its internal `tinyasr` alias or
 change the installed Android application IDs. The historical
 `KOBA_SPEECH_ANDROID_SIGNING_KEY` must not be required by new releases.
 
-Adopt Blazer-style `Nightly X.Y.N` on a single rolling `nightly` release
-and immutable Stable `vX.Y` from `stable`. Every cross-platform release
+Adopt semantic base `1.1.1` with `Nightly X.Y.Z.N` on the single rolling
+`nightly` release and immutable Stable `vX.Y.Z` from `stable`. Every cross-platform release
 must contain verified Windows x64 Setup, two originally signed Android APKs
 and a common `release-manifest.json`. `build.yml` is manual debug-only.
-The historic `koba-v*` releases remain migration dependencies and must not
-be removed until compatibility and data preservation are accepted. Public
+**Operator reset decision (2026-12-11):** the product version is `1.1.1`;
+obsolete `koba-v*` Preview releases and their tags are to be removed after
+the replacement release becomes available. Old Preview 9 clients cannot
+automatically discover the new feed; manual reinstall with the original
+Android signer and unchanged package IDs is the expected migration route.
+Do not reset Android `versionCode` below already installed builds. Public
 Nightly assets necessarily appear as a GitHub Release; GitHub does not offer
 a hidden, publicly downloadable release channel.

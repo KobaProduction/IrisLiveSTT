@@ -15,7 +15,7 @@ if [[ ! "$commit" =~ ^[a-f0-9]{40}$ ]] || [[ "$channel" != stable && "$channel" 
   echo 'Invalid release identity' >&2
   exit 1
 fi
-if [[ "$channel" = stable && ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+if [[ "$channel" = stable && ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
    [[ "$channel" = nightly && "$tag" != nightly ]]; then
   echo 'Unexpected release tag for channel' >&2
   exit 1
@@ -126,14 +126,13 @@ if [[ -n "$active" ]]; then
     echo 'Nightly candidate is older than the published release; skipping'
     exit 0
   fi
-  if [[ "$previous_version" != "$(jq -er '.version' "$manifest")" ]]; then
-    old_major=${previous_version%%.*}
-    old_minor=${previous_version#*.}
-    new_version=$(jq -er '.version' "$manifest")
-    new_major=${new_version%%.*}
-    new_minor=${new_version#*.}
-    if (( old_major > new_major )) ||
-       (( old_major == new_major && old_minor > new_minor )); then
+  new_version=$(jq -er '.version' "$manifest")
+  if [[ "$previous_version" != "$new_version" ]]; then
+    if [[ "$previous_version" == 2.2 && "$new_version" == 1.1.1 ]]; then
+      # Explicit operator-requested first SemVer baseline reset. Android
+      # versionCode and global sequence still increase monotonically.
+      echo 'Migrating Nightly from legacy 2.2 to 1.1.1'
+    elif [[ "$(printf '%s\n%s\n' "$new_version" "$previous_version" | sort -V | head -n 1)" == "$new_version" ]]; then
       echo 'Nightly version would be downgraded' >&2
       exit 1
     fi

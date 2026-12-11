@@ -167,7 +167,7 @@ local without tags, commits, pushes or releases.
    model import and platform update installer. Retain the
    Android voice-only IME shell until accessibility, cursor/composition and
    keyboard switching pass device acceptance.
-4. **Updates and releases** — local Stable `vX.Y`, Nightly `X.Y.N`, release
+4. **Updates and releases** — local Stable `vX.Y.Z`, Nightly `X.Y.Z.N`, release
    manifest and verified Android installer identity have initial contracts and
    workflow source. Keep Android Stable package IDs (`dev.tinyasr.app`,
    `.core`), **original persistent signing certificate** (active neutral secret

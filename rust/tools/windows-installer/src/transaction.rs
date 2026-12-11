@@ -29,6 +29,7 @@ const PAYLOAD: [&str; 5] = [
     "models/en-ru-uk.tzf",
     "models/silero_vad.onnx",
 ];
+const LEGACY_PAYLOAD: [&str; 3] = ["IrisLiveSTT.exe", "LICENSE", "THIRD_PARTY_NOTICES.md"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApplyOutcome {
@@ -84,11 +85,16 @@ fn no_symlink_ancestors(path: &Path) -> Result<(), String> {
 fn owned(root: &Path) -> Result<OwnedManifest, String> {
     let identity: InstalledIdentity = load(&root.join(META))?;
     let manifest: OwnedManifest = load(&root.join(OWNED))?;
-    if identity != manifest.identity || manifest.files.len() != PAYLOAD.len() {
+    let expected: &[&str] = if identity.version == "2.2" {
+        &LEGACY_PAYLOAD
+    } else {
+        &PAYLOAD
+    };
+    if identity != manifest.identity || manifest.files.len() != expected.len() {
         return Err("Installation metadata and payload inventory disagree".into());
     }
-    for (entry, expected) in manifest.files.iter().zip(PAYLOAD) {
-        if entry.path != expected {
+    for (entry, expected) in manifest.files.iter().zip(expected) {
+        if entry.path != *expected {
             return Err("Installation inventory contains unexpected files".into());
         }
     }
@@ -150,10 +156,13 @@ fn prepare(
             return Err(format!("Setup staging bytes changed: {item}"));
         }
     }
-    if previous.is_some() {
+    if let Some(previous) = previous {
         let old_dir = files_dir(root, "old");
         fs::create_dir(&old_dir).map_err(error)?;
         for item in FILES {
+            if previous.identity.version == "2.2" && item.starts_with("models/") {
+                continue;
+            }
             regular(&root.join(item))?;
             if let Some(parent) = old_dir.join(item).parent() {
                 fs::create_dir_all(parent).map_err(error)?;
@@ -214,7 +223,11 @@ fn rollback(root: &Path, journal: &Journal) -> Result<(), String> {
             regular(&target)?;
             fs::remove_file(&target).map_err(error)?;
         }
-        if journal.existing {
+        let omitted_legacy_model = journal
+            .previous_identity
+            .as_ref()
+            .is_some_and(|prior| prior.version == "2.2" && item.starts_with("models/"));
+        if journal.existing && !omitted_legacy_model {
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(error)?;
             }
@@ -223,6 +236,16 @@ fn rollback(root: &Path, journal: &Journal) -> Result<(), String> {
     }
     if journal.existing {
         owned(root)?;
+        if journal
+            .previous_identity
+            .as_ref()
+            .is_some_and(|prior| prior.version == "2.2")
+            && root.join("models").exists()
+        {
+            // The previous version shipped no installer-owned models.
+            // Remove only the empty directory created by this transaction.
+            fs::remove_dir(root.join("models")).map_err(error)?;
+        }
     } else {
         // A failed fresh install must remain retryable without removing
         // unrelated files from a machine's existing directory hierarchy.
@@ -282,6 +305,9 @@ fn begin_with_hook(
         return Err("Update requires an existing managed installation".into());
     }
     if let Some(old) = &previous {
+        if old.identity.version == "2.2" && root.join("models").exists() {
+            return Err("Legacy installation has unmanaged model files; refusing overwrite".into());
+        }
         match compare_identities(&incoming.identity, &old.identity)? {
             UpdateDecision::Current => return Ok(ApplyOutcome::Current),
             UpdateDecision::Newer => {}
@@ -438,11 +464,49 @@ mod tests {
     }
 
     #[test]
+    fn legacy_22_can_upgrade_and_roll_back_without_losing_owned_files() -> Result<(), String> {
+        let fixture = Fixture::new()?;
+        let root = fixture.root.join("installation");
+        fs::create_dir(&root).map_err(error)?;
+        let identity = InstalledIdentity {
+            schema: 1,
+            product: PRODUCT.into(),
+            target: TARGET.into(),
+            channel: "nightly".into(),
+            version: "2.2".into(),
+            sequence: 30,
+            revision: 3,
+            commit: "a".repeat(40),
+        };
+        let mut files = Vec::new();
+        for name in LEGACY_PAYLOAD {
+            fs::write(root.join(name), format!("old:{name}")).map_err(error)?;
+            files.push(crate::OwnedFile {
+                path: name.into(),
+                sha256: digest(&root.join(name))?,
+            });
+        }
+        let old = OwnedManifest { identity, files };
+        save(&root.join(META), &old.identity)?;
+        save(&root.join(OWNED), &old)?;
+        let incoming = fixture.payload("new", "1.1.1", 1, 31)?;
+        assert_eq!(begin(&incoming, &root, true)?, ApplyOutcome::Installed);
+        assert_eq!(owned(&root)?.identity.version, "1.1.1");
+        assert_eq!(recover(&root)?, RecoveryOutcome::PreviousRestored);
+        assert_eq!(owned(&root)?, old);
+        assert!(!root.join("models/en-ru-uk.tzf").exists());
+        assert_eq!(begin(&incoming, &root, true)?, ApplyOutcome::Installed);
+        commit(&root)?;
+        assert_eq!(owned(&root)?.identity.version, "1.1.1");
+        Ok(())
+    }
+
+    #[test]
     fn managed_upgrade_preserves_unrelated_files() -> Result<(), String> {
         let fixture = Fixture::new()?;
         let root = fixture.root.join("installation");
-        let first = fixture.payload("first", "2.2", 1, 10)?;
-        let second = fixture.payload("second", "2.2", 2, 11)?;
+        let first = fixture.payload("first", "1.1.1", 1, 10)?;
+        let second = fixture.payload("second", "1.1.1", 2, 11)?;
         assert_eq!(apply(&first, &root, false)?, ApplyOutcome::Installed);
         fs::write(root.join("my-settings"), b"keep me").map_err(error)?;
         assert_eq!(apply(&second, &root, true)?, ApplyOutcome::Installed);
@@ -459,8 +523,8 @@ mod tests {
     fn failed_upgrade_restores_previous_version() -> Result<(), String> {
         let fixture = Fixture::new()?;
         let root = fixture.root.join("installation");
-        let first = fixture.payload("first", "2.2", 1, 10)?;
-        let second = fixture.payload("second", "2.2", 2, 11)?;
+        let first = fixture.payload("first", "1.1.1", 1, 10)?;
+        let second = fixture.payload("second", "1.1.1", 2, 11)?;
         apply(&first, &root, false)?;
         let original = fs::read(root.join("IrisLiveSTT.exe")).map_err(error)?;
         let failure = begin_with_hook(&second, &root, true, |step| {
@@ -484,8 +548,8 @@ mod tests {
     fn interrupted_upgrade_can_be_recovered() -> Result<(), String> {
         let fixture = Fixture::new()?;
         let root = fixture.root.join("installation");
-        let first = fixture.payload("first", "2.2", 1, 10)?;
-        let second = fixture.payload("second", "2.2", 2, 11)?;
+        let first = fixture.payload("first", "1.1.1", 1, 10)?;
+        let second = fixture.payload("second", "1.1.1", 2, 11)?;
         apply(&first, &root, false)?;
         let prior = owned(&root)?;
         let incoming = owned(&second)?;
@@ -508,8 +572,8 @@ mod tests {
     fn unfinished_setup_is_rolled_back_until_explicit_commit() -> Result<(), String> {
         let fixture = Fixture::new()?;
         let root = fixture.root.join("installation");
-        let first = fixture.payload("first", "2.2", 1, 10)?;
-        let second = fixture.payload("second", "2.2", 2, 11)?;
+        let first = fixture.payload("first", "1.1.1", 1, 10)?;
+        let second = fixture.payload("second", "1.1.1", 2, 11)?;
         apply(&first, &root, false)?;
         assert_eq!(begin(&second, &root, true)?, ApplyOutcome::Installed);
         assert_eq!(owned(&root)?.identity.revision, 2);
@@ -526,8 +590,8 @@ mod tests {
     fn a_valid_committed_transaction_is_not_rolled_back() -> Result<(), String> {
         let fixture = Fixture::new()?;
         let root = fixture.root.join("installation");
-        let first = fixture.payload("first", "2.2", 1, 10)?;
-        let second = fixture.payload("second", "2.2", 2, 11)?;
+        let first = fixture.payload("first", "1.1.1", 1, 10)?;
+        let second = fixture.payload("second", "1.1.1", 2, 11)?;
         apply(&first, &root, false)?;
         begin(&second, &root, true)?;
         fs::write(transaction(&root).join("committed"), b"").map_err(error)?;
@@ -542,7 +606,7 @@ mod tests {
         let root = fixture.root.join("installation");
         fs::create_dir(&root).map_err(error)?;
         fs::write(root.join("unknown.exe"), b"foreign").map_err(error)?;
-        let pack = fixture.payload("pack", "2.2", 1, 10)?;
+        let pack = fixture.payload("pack", "1.1.1", 1, 10)?;
         assert!(apply(&pack, &root, false).is_err());
         assert!(apply(&pack, &fixture.root.join("not-installed"), true).is_err());
         assert!(root.join("unknown.exe").exists());

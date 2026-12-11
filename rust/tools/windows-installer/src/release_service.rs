@@ -104,9 +104,9 @@ mod tests {
 
     fn fixture(bytes: &[u8]) -> Result<(MockTransport, InstalledIdentity), String> {
         let repo = "https://github.com/KobaProduction/IrisLiveSTT/releases/download/nightly/";
-        let apk = "IrisLiveSTT-nightly-2.2.3-android.apk".to_owned();
-        let core = "IrisLiveSTT-nightly-2.2.3-android-core.apk".to_owned();
-        let setup = "IrisLiveSTT-nightly-2.2.3-windows-x64-setup.exe".to_owned();
+        let apk = "IrisLiveSTT-nightly-1.1.1.3-android.apk".to_owned();
+        let core = "IrisLiveSTT-nightly-1.1.1.3-android-core.apk".to_owned();
+        let setup = "IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe".to_owned();
         let filehash = digest(bytes);
         let mut packages = serde_json::Map::new();
         for (key, name, code) in [
@@ -121,7 +121,7 @@ mod tests {
             packages.insert(key.into(), item);
         }
         let manifest = json!({
-            "schema":3,"version":"2.2","channel":"nightly",
+            "schema":3,"version":"1.1.1","channel":"nightly",
             "sequence":45,"commit":"b".repeat(40),"packages":packages
         });
         let manifest_bytes = serde_json::to_vec(&manifest).map_err(|e| e.to_string())?;
@@ -154,7 +154,7 @@ mod tests {
             product: PRODUCT.into(),
             target: TARGET.into(),
             channel: "nightly".into(),
-            version: "2.2".into(),
+            version: "1.1.1".into(),
             sequence: 44,
             revision: 2,
             commit: "a".repeat(40),

@@ -30,7 +30,7 @@ fn trusted(url: &Url) -> bool {
 
 fn client() -> Result<Client, String> {
     Client::builder()
-        .user_agent("IrisLiveSTT/2.2 (on-demand Windows update)")
+        .user_agent("IrisLiveSTT/1.1.1 (on-demand Windows update)")
         .connect_timeout(Duration::from_secs(12))
         .timeout(Duration::from_mins(5))
         .redirect(redirect::Policy::custom(|attempt| {

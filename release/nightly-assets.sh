@@ -7,7 +7,7 @@
 
 nightly_owned_asset() {
   local name=$1
-  [[ "$name" =~ ^IrisLiveSTT-nightly-[0-9]+\.[0-9]+\.[0-9]+-(android(-core)?\.apk|windows-x64-setup\.exe)$ ]] ||
+  [[ "$name" =~ ^IrisLiveSTT-nightly-[0-9]+(\.[0-9]+){2,3}-(android(-core)?\.apk|windows-x64-setup\.exe)$ ]] ||
     [[ "$name" =~ ^release-manifest\.(previous\.[a-f0-9]{64}|[a-f0-9]{40}\.pending)\.json$ ]]
 }
 
@@ -75,7 +75,7 @@ nightly_read_active() {
     (.packages | (keys | sort) == (["android","android-core","windows-x86_64"] | sort))' \
     "$document" >/dev/null || return 1
   previous_manifest_digest=$sha
-  previous_version=$(jq -er '.version | select(type=="string" and test("^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$"))' "$document")
+  previous_version=$(jq -er '.version | select(type=="string" and test("^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)([.](0|[1-9][0-9]*))?$"))' "$document")
   previous_sequence=$(jq -er '.sequence | select(type=="number" and . > 0)' "$document")
   previous_commit=$(jq -er '.commit | select(type=="string" and test("^[a-f0-9]{40}$"))' "$document")
   mapfile -t previous_names < <(jq -er '

@@ -13,20 +13,17 @@ stable_publish() {
     echo 'Stable branch advanced; refusing release publication' >&2
     return 1
   }
-  # Only newer X.Y versions may become the latest non-prerelease.
-  local history previous old_major old_minor new_major new_minor
+  # Stable SemVer tags are immutable and may only move forward.
+  local history previous version new_version
   history=$(gh api --paginate "repos/$repo/releases?per_page=100")
-  new_major=${tag#v}
-  new_minor=${new_major#*.}
-  new_major=${new_major%%.*}
+  new_version=${tag#v}
   local published_tags
   published_tags=$(jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name' <<< "$history") || return 1
   while IFS= read -r previous; do
-    [[ "$previous" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || continue
-    old_major=${BASH_REMATCH[1]}
-    old_minor=${BASH_REMATCH[2]}
-    if (( old_major > new_major )) ||
-       (( old_major == new_major && old_minor >= new_minor )); then
+    [[ "$previous" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || continue
+    version=${previous#v}
+    if [[ "$version" == "$new_version" ||
+          "$(printf '%s\n%s\n' "$new_version" "$version" | sort -V | head -n 1)" == "$new_version" ]]; then
       echo "Stable version $tag is not newer than published $previous" >&2
       return 1
     fi

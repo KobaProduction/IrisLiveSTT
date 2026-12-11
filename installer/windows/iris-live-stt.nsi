@@ -15,7 +15,7 @@ ManifestDPIAware true
 !error "Pass -DCHANNEL=stable or nightly"
 !endif
 !ifndef VERSION
-!error "Pass -DVERSION=X.Y"
+!error "Pass -DVERSION=X.Y.Z"
 !endif
 !ifndef REVISION
 !error "Pass -DREVISION=<nightly revision, 0 for stable>"
@@ -40,12 +40,12 @@ ManifestDPIAware true
 
 Name "${PRODUCT_NAME}"
 OutFile "${SETUP_OUT}"
-VIProductVersion "${VERSION}.0.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey "CompanyName" "Koba Production"
 VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey "ProductVersion" "${DISPLAY_VERSION}"
 VIAddVersionKey "FileDescription" "Iris Live STT Windows Setup"
-VIAddVersionKey "FileVersion" "${VERSION}.0.0"
+VIAddVersionKey "FileVersion" "${VERSION}.0"
 VIAddVersionKey "LegalCopyright" "Copyright (c) Koba Production"
 InstallDir "$PROGRAMFILES64\Koba Production\${INSTALL_SUBDIR}"
 RequestExecutionLevel admin

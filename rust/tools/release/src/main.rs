@@ -1,5 +1,5 @@
 //! Offline release identity / manifest generator; never calls GitHub or signs.
-//! Blazer-style `Nightly X.Y.N`, Stable `vX.Y` and schema 3 manifest.
+//! Semantic `vX.Y.Z`, rolling `Nightly X.Y.Z.N` and schema 3 manifest.
 use std::{
     collections::BTreeMap,
     env,
@@ -57,7 +57,7 @@ fn channel(value: &str) -> Result<Channel, Error> {
 
 fn release_build(args: &[String]) -> Result<(Build, &str), Error> {
     let channel = channel(argument(args, 2, "channel")?)?;
-    let version = base_version(argument(args, 3, "base version X.Y")?)?;
+    let version = base_version(argument(args, 3, "base version X.Y.Z")?)?;
     let sequence = argument(args, 4, "sequence")?.parse()?;
     let revision = argument(args, 5, "nightly revision")?.parse()?;
     let commit = argument(args, 6, "commit SHA")?;
@@ -218,7 +218,7 @@ fn run() -> Result<(), Error> {
             let output = argument(&args, 9, "manifest output path")?;
             manifest(build, commit, [full, core, output], args.get(10).map(String::as_str))
         }
-        _ => Err("Usage: release plan <channel> <X.Y> <sequence> <revision> <sha>; or manifest <same> <full.apk> <core.apk> <output.json> [windows-setup.exe]".into()),
+        _ => Err("Usage: release plan <channel> <X.Y.Z> <sequence> <revision> <sha>; or manifest <same> <full.apk> <core.apk> <output.json> [windows-setup.exe]".into()),
     }
 }
 
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn produces_expected_asset_names() -> Result<(), &'static str> {
-        let v = "2.2".parse()?;
+        let v = "1.1.1".parse()?;
         let nightly = Build::new(
             v,
             Channel::Nightly,
@@ -255,14 +255,14 @@ mod tests {
         )?;
         assert_eq!(
             filename(nightly, false),
-            "IrisLiveSTT-nightly-2.2.4-android.apk"
+            "IrisLiveSTT-nightly-1.1.1.4-android.apk"
         );
         assert_eq!(
             filename(nightly, true),
-            "IrisLiveSTT-nightly-2.2.4-android-core.apk"
+            "IrisLiveSTT-nightly-1.1.1.4-android-core.apk"
         );
-        assert_eq!(filename(stable, false), "IrisLiveSTT-2.2-android.apk");
-        assert_eq!(filename(stable, true), "IrisLiveSTT-2.2-android-core.apk");
+        assert_eq!(filename(stable, false), "IrisLiveSTT-1.1.1-android.apk");
+        assert_eq!(filename(stable, true), "IrisLiveSTT-1.1.1-android-core.apk");
         Ok(())
     }
 }

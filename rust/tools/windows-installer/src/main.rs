@@ -92,7 +92,7 @@ fn run() -> Result<(), Error> {
         "verify-feed" if args.len() == 4 => verify_feed(&root, argument(&args, 3)?)?,
         _ => {
             return Err(
-                "Usage: stage <dir> <channel> <X.Y> <sequence> <revision> <commit>; verify <dir>; feed <dir> <setup.exe>; verify-feed <dir> <setup.exe>; install <payload> <destination> <channel> <install|update>; commit <destination>; recover <destination>".into(),
+                "Usage: stage <dir> <channel> <X.Y.Z> <sequence> <revision> <commit>; verify <dir>; feed <dir> <setup.exe>; verify-feed <dir> <setup.exe>; install <payload> <destination> <channel> <install|update>; commit <destination>; recover <destination>".into(),
             );
         }
     }

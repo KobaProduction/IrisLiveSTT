@@ -222,7 +222,7 @@ fn validate_manifest(
     let version: Version = manifest
         .version
         .parse()
-        .map_err(|_| "Invalid X.Y version")?;
+        .map_err(|_| "Invalid X.Y.Z version")?;
     let valid_channel = match manifest.channel.as_str() {
         "nightly" => release.tag_name == "nightly" && release.prerelease,
         "stable" => release.tag_name == format!("v{version}") && !release.prerelease,
@@ -344,7 +344,7 @@ mod tests {
             product: PRODUCT.into(),
             target: TARGET.into(),
             channel: "nightly".into(),
-            version: "2.2".into(),
+            version: "1.1.1".into(),
             sequence: 44,
             revision: 2,
             commit: "a".repeat(40),
@@ -358,7 +358,7 @@ mod tests {
             ("android-core", "android-core.apk", Some(1090)),
             ("windows-x86_64", "windows-x64-setup.exe", None),
         ] {
-            let name = format!("IrisLiveSTT-nightly-2.2.3-{suffix}");
+            let name = format!("IrisLiveSTT-nightly-1.1.1.3-{suffix}");
             let mut item = json!({"name":name,"size":128,"sha256":"b".repeat(64)});
             if let Some(value) = code {
                 item["version_code"] = json!(value);
@@ -366,7 +366,7 @@ mod tests {
             packages.insert(key.into(), item);
         }
         let manifest = json!({
-            "schema":3,"version":"2.2","channel":"nightly",
+            "schema":3,"version":"1.1.1","channel":"nightly",
             "sequence":45,"commit":"b".repeat(40),"packages":packages,
         });
         let bytes = serde_json::to_vec(&manifest).map_err(error)?;
@@ -414,7 +414,10 @@ mod tests {
         let next = check(&release, &bytes, &installed())?.ok_or("Expected update")?;
         assert_eq!(next.revision, 3);
         assert_eq!(next.sequence, 45);
-        assert_eq!(next.name, "IrisLiveSTT-nightly-2.2.3-windows-x64-setup.exe");
+        assert_eq!(
+            next.name,
+            "IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe"
+        );
         let mut current = installed();
         current.sequence = 45;
         current.revision = 3;
@@ -430,7 +433,7 @@ mod tests {
         assert!(check(&release, &bytes, &installed()).is_err());
         let (_, valid) = fixture()?;
         let list = release["assets"].as_array_mut().ok_or("Expected assets")?;
-        list.retain(|a| a["name"] != "IrisLiveSTT-nightly-2.2.3-windows-x64-setup.exe");
+        list.retain(|a| a["name"] != "IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe");
         assert!(check(&release, &valid, &installed()).is_err());
         Ok(())
     }

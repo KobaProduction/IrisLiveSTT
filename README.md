@@ -32,8 +32,8 @@ Already installed Preview 9 clients hard-code the previous repository URL
 and may reject renamed release asset links. A safe signed in-app migration
 is not yet verified; manual installation with the same package ID and
 signing certificate is the fallback.
-The target version/update contract follows Blazer's `Nightly X.Y.N` and
-immutable Stable `vX.Y`, with an explicit publish action and verified manifest:
+The target version/update contract follows Blazer's `Nightly X.Y.Z.N` and
+immutable Stable `vX.Y.Z`, with an explicit publish action and verified manifest:
 
 | Build | Size | Models | For |
 |---|---|---|---|
@@ -62,7 +62,7 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 
 The existing published Preview 9 uses the legacy `koba-v*` update lookup.
 The **local, not-yet-released** replacement follows Blazer: a signed/hashed
-`release-manifest.json`, a rolling `nightly` channel and immutable `vX.Y`
+`release-manifest.json`, a rolling `nightly` channel and immutable `vX.Y.Z`
 Stable releases. It compares release channel, full Git commit identity,
 versionCode, exact APK metadata, SHA-256 and the installed Android signature.
 The user still initiates checking/downloading and Android confirms installation.

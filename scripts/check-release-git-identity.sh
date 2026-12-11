@@ -22,7 +22,7 @@ GIT_AUTHOR_NAME='Local Release Fixture' \
 GIT_AUTHOR_EMAIL='fixture@example.invalid' \
 GIT_COMMITTER_NAME='Local Release Fixture' \
 GIT_COMMITTER_EMAIL='fixture@example.invalid' \
-  git commit --quiet -m 'synthetic base 2.2'
+  git commit --quiet -m 'synthetic base 1.1.1'
 nightly=$(bash scripts/release-identity.sh nightly)
 grep -Fxq 'APP_RELEASE_TAG=nightly' <<< "$nightly"
 grep -Fxq 'APP_RELEASE_REVISION=1' <<< "$nightly"
@@ -31,13 +31,13 @@ grep -Fxq 'APP_ANDROID_VERSION_CODE=1002' <<< "$nightly"
 git branch stable
 git switch --quiet stable
 stable=$(bash scripts/release-identity.sh stable)
-grep -Fxq 'APP_RELEASE_TAG=v2.2' <<< "$stable"
+grep -Fxq 'APP_RELEASE_TAG=v1.1.1' <<< "$stable"
 grep -Fxq 'APP_RELEASE_REVISION=0' <<< "$stable"
 grep -Fxq 'APP_ANDROID_VERSION_CODE=1003' <<< "$stable"
 git switch --quiet main
 # The immutable tag is still an accepted input for a tag-based manual fixture.
-git tag v2.2
-grep -Fxq 'APP_RELEASE_TAG=v2.2' <<< "$(bash scripts/release-identity.sh stable)"
+git tag v1.1.1
+grep -Fxq 'APP_RELEASE_TAG=v1.1.1' <<< "$(bash scripts/release-identity.sh stable)"
 printf '# unfinished change\n' >> rust/Cargo.toml
 if bash scripts/release-identity.sh nightly >/dev/null 2>&1; then
   echo 'Dirty working tree was accepted for release identity' >&2

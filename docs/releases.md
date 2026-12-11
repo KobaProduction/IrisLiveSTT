@@ -7,13 +7,13 @@
 
 ## Versions and release identity
 
-- The base is `X.Y` from the Rust workspace `version = "X.Y.0"` (currently `2.2`).
-- Stable is **`X.Y · Stable`**, immutable Git tag **`vX.Y`**. One stable per
+- The canonical base is SemVer `X.Y.Z` from the Rust workspace `version = "X.Y.Z"` (reset to `1.1.1`).
+- Stable is **`X.Y.Z · Stable`**, immutable Git tag **`vX.Y.Z`**. One stable per
   base version, no overwriting or republishing an existing stable tag/asset.
   The approved publisher marks Stable as GitHub's **latest** non-prerelease;
   the Android Stable updater reads `/releases/latest`. Nightly is never latest.
-- Nightly displays **`Nightly X.Y.N`**, `N` is the first-parent commit count
-  from the commit introducing the current `X.Y.0` base, **starting at 1**.
+- Nightly displays **`Nightly X.Y.Z.N`**, `N` is the first-parent commit count
+  from the commit introducing the current `X.Y.Z` base, **starting at 1**.
   One replaceable GitHub release/tag **`nightly`** stores the newest candidate,
   not one historical release per commit. Its manifest switches only after
   both signed APK variants are uploaded and verified.
@@ -43,19 +43,19 @@ Each published release contains one `release-manifest.json`, schema `3`:
 ```json
 {
   "schema": 3,
-  "version": "2.2",
+  "version": "1.1.1",
   "channel": "nightly",
   "sequence": 45,
   "commit": "0000000000000000000000000000000000000000",
   "packages": {
     "android": {
-      "name": "IrisLiveSTT-nightly-2.2.3-android.apk",
+      "name": "IrisLiveSTT-nightly-1.1.1.3-android.apk",
       "size": 50000000,
       "sha256": "<64 hex digits>",
       "version_code": 1090
     },
     "android-core": {
-      "name": "IrisLiveSTT-nightly-2.2.3-android-core.apk",
+      "name": "IrisLiveSTT-nightly-1.1.1.3-android-core.apk",
       "size": 500000,
       "sha256": "<64 hex digits>",
       "version_code": 1090
@@ -65,8 +65,8 @@ Each published release contains one `release-manifest.json`, schema `3`:
 ```
 
 This JSON is a **format example**, not a published release or actual digest.
-For Stable, asset names use `IrisLiveSTT-2.2-android.apk` and
-`IrisLiveSTT-2.2-android-core.apk`. Nightly assets use revision `N`.
+For Stable, asset names use `IrisLiveSTT-1.1.1-android.apk` and
+`IrisLiveSTT-1.1.1-android-core.apk`. Nightly assets use revision `N`.
 The Rust release tool validates the channel/version/sequence/versionCode and
 computes SHA-256 and exact sizes **from already signed APKs**. Reject absent,
 empty or oversized assets. The updater validates the GitHub release channel,
@@ -83,14 +83,16 @@ cannot be read through GitHub metadata; the APK signer validates the pinned
 original certificate fingerprint for every release. Never regenerate or replace
 the key, or use Android debug signing for Stable/Nightly. Because the package IDs
 are channel-specific, updates stay in the installed channel. Existing
-`koba-v2.2-voice-preview.*` tags are legacy historical releases, **not new
-Nightly versions**. Do not delete, retag or publish to those tags.
+`koba-v2.2-voice-preview.*` tags represent the obsolete pre-reset Preview
+line. Per operator decision, delete their GitHub releases and tags after the
+new 1.1.1 release is published. Existing Preview 9 updater endpoints then
+become unavailable; manually install a newly signed APK when migrating.
 
 **Known upgrade gap:** the installed Preview 9 only discovers `koba-v*` tags,
 `tinyasr-full-debug.apk` or `tinyasr-core-debug.apk`, and release asset URLs
 under `KobaProduction/tinyasr`. Those exact contracts were verified by
 compiling its immutable `koba-v2.2-voice-preview.9` Java `UpdateRules` source.
-The new updater can discover `KobaProduction/IrisLiveSTT` and Stable `vX.Y`. It
+The new updater can discover `KobaProduction/IrisLiveSTT` and Stable `vX.Y.Z`. It
 explicitly permits a *tagged legacy bridge* to move to the first Stable of the
 same base version if versionCode and first-parent sequence increase, without
 allowing replacement of an ordinary immutable Stable release.
@@ -120,8 +122,8 @@ verified Stable promotions. `.github/workflows/releases.yml` is configured
 to build and publish on pushes to `main` and `stable`; manual dispatch
 may also publish the branch channel. `build.yml` builds debug APKs manually without release signing.
 A `main` push intends one rolling Nightly. A `stable` push with a new
-`X.Y` builds the same Windows/Android candidates and creates immutable
-`vX.Y` only after all assets pass signing and integrity checks.
+`X.Y.Z` builds the same Windows/Android candidates and creates immutable
+`vX.Y.Z` only after all assets pass signing and integrity checks.
 Stable first stages a draft, verifies SHA-256 of every remote asset and then
 promotes it as the latest published release.
 Windows x64 Setup, signed Android Full/Core, one shared schema-3 manifest,
@@ -144,8 +146,8 @@ runtime acceptance.
 If GitHub repository/organization release immutability is enabled, rolling
 Nightly assets and tags cannot be replaced: check that policy before
 arming Nightly. This CI contract is still untested on GitHub runners.
-The old `koba-v*` previews are retained until legacy Android migration is
-resolved. GitHub cannot hide a published, publicly downloadable Nightly
+The obsolete `koba-v*` Preview releases are removed only as part of the
+operator-authorized version reset; old Android installs require manual migration. GitHub cannot hide a published, publicly downloadable Nightly
 prerelease from its Releases feed; one rolling release avoids producing one
 new entry per commit.
 
@@ -159,7 +161,7 @@ bash scripts/check-release-workflows.sh
 bash scripts/check-legacy-bridge.sh
 # An explicit plan (example commit is test data, not a release):
 cargo run --manifest-path rust/Cargo.toml --offline -p iris-live-stt-release -- \
-  plan nightly 2.2 45 3 0000000000000000000000000000000000000000
+  plan nightly 1.1.1 45 3 0000000000000000000000000000000000000000
 ```
 
 Full Android build, native APK signing, manifest/APK verification and
@@ -196,7 +198,7 @@ unknown channels and cross-channel or downgrade updates. The tool computes
 hashes from real payload bytes rather than trusting filenames.
 
 The Windows release feed and installed metadata now retain a numeric Nightly `revision`,
-rejecting decreasing `X.Y.N` or conflicting commits at the same sequence.
+rejecting decreasing `X.Y.Z.N` or conflicting commits at the same sequence.
 The NSIS template in `installer/windows/iris-live-stt.nsi` installs `IrisLiveSTT.exe` under
 `C:\Program Files\Koba Production\Iris Live STT` (Nightly: sibling `Iris Live STT Nightly`).
 The immutable Windows product identity is `KobaProduction.ASR.Windows`,

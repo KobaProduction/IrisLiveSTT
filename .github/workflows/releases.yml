@@ -75,7 +75,7 @@ jobs:
         run: |
           status=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '.draft' 2>/dev/null || true)
           if [[ "$status" == false ]]; then
-            echo "Stable $RELEASE_TAG already published; increment X.Y before promoting again." >&2
+            echo "Stable $RELEASE_TAG already published; increment X.Y.Z before promoting again." >&2
             exit 1
           fi
 

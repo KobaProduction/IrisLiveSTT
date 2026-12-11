@@ -8,9 +8,9 @@ def releaseChannel = System.getenv('APP_RELEASE_CHANNEL') ?: 'development'
 if (!(releaseChannel in ['development', 'nightly', 'stable'])) {
     throw new GradleException('APP_RELEASE_CHANNEL must be development, nightly or stable')
 }
-def baseVersion = System.getenv('APP_RELEASE_VERSION') ?: '2.2'
-if (!(baseVersion ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)/)) {
-    throw new GradleException('APP_RELEASE_VERSION must be X.Y')
+def baseVersion = System.getenv('APP_RELEASE_VERSION') ?: '1.1.1'
+if (!(baseVersion ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)/)) {
+    throw new GradleException('APP_RELEASE_VERSION must be X.Y.Z')
 }
 def releaseSequence = (System.getenv('APP_RELEASE_SEQUENCE') ?: '0').toInteger()
 def releaseRevision = (System.getenv('APP_RELEASE_REVISION') ?: '0').toInteger()

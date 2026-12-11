@@ -11,8 +11,8 @@ if [[ -n $(git status --porcelain --untracked-files=normal) ]]; then
 fi
 commit=$(git rev-parse --verify HEAD)
 if [[ ! "$commit" =~ ^[a-f0-9]{40}$ ]]; then exit 1; fi
-version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\([0-9][0-9]*\.[0-9][0-9]*\)\.0"/\1/p;}' rust/Cargo.toml | head -n 1)
-if [[ -z "$version" ]]; then echo 'Missing workspace X.Y.0 version' >&2; exit 1; fi
+version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"/\1/p;}' rust/Cargo.toml | head -n 1)
+if [[ -z "$version" ]]; then echo 'Missing workspace X.Y.Z version' >&2; exit 1; fi
 sequence=$(git rev-list --first-parent --count HEAD)
 if [[ ! "$sequence" =~ ^[1-9][0-9]*$ ]]; then exit 1; fi
 if [[ "$channel" == stable ]]; then
@@ -27,7 +27,7 @@ if [[ "$channel" == stable ]]; then
   fi
   revision=0
 else
-  marker="version = \"${version}.0\""
+  marker="version = \"${version}\""
   base=$(git log --first-parent -1 --format=%H -S"$marker" HEAD -- rust/Cargo.toml)
   if [[ ! "$base" =~ ^[a-f0-9]{40}$ ]]; then
     echo "No commit establishing Nightly base $version" >&2; exit 1

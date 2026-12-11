@@ -12,7 +12,8 @@ release/checksums.txt      # SHA-256 of every published file (generated)
 
 **Current status:** automatic two-branch release pipeline authorized for
 publication by the operator on 2026-12-11. The previous
-`koba-v2.2-voice-preview.*` releases remain available for compatibility.
+`koba-v2.2-voice-preview.*` is the retired Preview line; the operator has
+requested its removal after publishing the replacement `1.1.1` channel.
 The separate debug workflow is manual-only.
 Read the binding [versioning and updates contract](../docs/releases.md).
 
@@ -34,10 +35,10 @@ its original fingerprint; this requires no separate GitHub variable.
 
 The future release channels follow Blazer:
 
-- **Stable:** `stable` branch promotion creates one immutable `vX.Y`
-  Git tag after validated packaging; display `X.Y · Stable`.
+- **Stable:** `stable` branch promotion creates one immutable `vX.Y.Z`
+  Git tag after validated packaging; display `X.Y.Z · Stable`.
 - **Nightly:** `main` push targets one rolling `nightly` release,
-  display `Nightly X.Y.N`.
+  display `Nightly X.Y.Z.N`.
 - Both use a verified `release-manifest.json`, schema 3, containing
   Windows x64 Setup and both Android APKs, byte sizes, SHA-256, commit,
   channel and Android versionCode.
@@ -55,7 +56,7 @@ release/publish-github.sh     # branch-restricted publisher; rolling Nightly
 release/publish-stable.sh     # unpublished Stable draft -> verified/latest release
 release/nightly-assets.sh     # verified previous Nightly recovery and bounded cleanup
 scripts/check-nightly-assets.sh # fake paginated GitHub-API cleanup regression
-scripts/release-identity.sh  # read-only Git X.Y/N/versionCode calculation
+scripts/release-identity.sh  # read-only Git X.Y.Z/N/versionCode calculation
 scripts/check-release-contract.sh  # synthetic local fixture test
 ```
 

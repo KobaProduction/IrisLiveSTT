@@ -2,7 +2,7 @@
 # Never signs, installs or publishes an installer. Reject dirty/fake release identities.
 param(
   [ValidateSet('stable','nightly')][string]$Channel = 'nightly',
-  [ValidatePattern('^[0-9]+\.[0-9]+$')][string]$Version = '2.2',
+  [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '1.1.1',
   [ValidateRange(1,2100000000)][int]$Sequence = 1,
   [ValidateRange(0,2100000000)][int]$Revision = 0,
   [ValidatePattern('^[0-9a-f]{40}$')][string]$Commit,

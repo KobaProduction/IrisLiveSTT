@@ -9,15 +9,21 @@ final class UpdateRules {
     private UpdateRules() {}
 
     static boolean validVersion(String version) {
-        return version != null && version.matches("(?:0|[1-9][0-9]{0,3})\\.(?:0|[1-9][0-9]{0,2})")
+        if (version == null) return false;
+        // Parse the historical 2.2 installation identity so an old signed
+        // APK can be recognized without publishing any old Preview releases.
+        if ("2.2".equals(version)) return true;
+        return version.matches("(?:0|[1-9][0-9]{0,3})\\.(?:0|[1-9][0-9]{0,2})\\.(?:0|[1-9][0-9]{0,2})")
                 && Integer.parseInt(version.substring(0, version.indexOf('.'))) <= 2099;
     }
 
     static int versionOrder(String version) {
-        if (!validVersion(version)) throw new IllegalArgumentException("Invalid X.Y version");
-        int dot = version.indexOf('.');
-        return Integer.parseInt(version.substring(0, dot)) * 1000
-                + Integer.parseInt(version.substring(dot + 1));
+        if (!validVersion(version)) throw new IllegalArgumentException("Invalid X.Y.Z version");
+        String[] parts = version.split("\\.");
+        int major = Integer.parseInt(parts[0]);
+        int minor = Integer.parseInt(parts[1]);
+        int patch = parts.length == 2 ? 0 : Integer.parseInt(parts[2]);
+        return major * 1_000_000 + minor * 1_000 + patch;
     }
 
     static boolean validChannel(String channel) {
@@ -100,7 +106,7 @@ final class UpdateRules {
         if ("nightly".equals(availableChannel)) return availableSequence > installedSequence;
         if (versionOrder(availableVersion) > versionOrder(installedVersion)) return true;
         // Only an explicitly marked pre-Stable migration bridge may move to
-        // the first immutable Stable tag with the same X.Y version.
+        // the first immutable Stable tag with the same X.Y.Z version.
         return installedBridge && versionOrder(availableVersion) == versionOrder(installedVersion)
                 && availableSequence > installedSequence;
     }

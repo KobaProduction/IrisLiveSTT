@@ -9,22 +9,22 @@ printf 'synthetic core APK fixture\n' > "$work/core.apk"
 commit=0000000000000000000000000000000000000000
 for channel in stable nightly; do
   if [[ "$channel" = stable ]]; then
-    revision=0; code=1091; tag=v2.2
-    prefix='IrisLiveSTT-2.2-'
+    revision=0; code=1091; tag=v1.1.1
+    prefix='IrisLiveSTT-1.1.1-'
   else
     revision=3; code=1090; tag=nightly
-    prefix='IrisLiveSTT-nightly-2.2.3-'
+    prefix='IrisLiveSTT-nightly-1.1.1.3-'
   fi
   plan=$(cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
-    -p iris-live-stt-release -- plan "$channel" 2.2 45 "$revision" "$commit")
+    -p iris-live-stt-release -- plan "$channel" 1.1.1 45 "$revision" "$commit")
   grep -Fqx "APP_RELEASE_TAG=$tag" <<< "$plan"
   grep -Fqx "APP_ANDROID_VERSION_CODE=$code" <<< "$plan"
   cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
-    -p iris-live-stt-release -- manifest "$channel" 2.2 45 "$revision" \
+    -p iris-live-stt-release -- manifest "$channel" 1.1.1 45 "$revision" \
     "$commit" "$work/full.apk" "$work/core.apk" "$work/$channel.json"
   jq -e --arg ch "$channel" --arg commit "$commit" '
     (keys | sort) == (["channel", "commit", "packages", "schema", "sequence", "version"] | sort)
-    and .schema == 3 and .version == "2.2" and .channel == $ch
+    and .schema == 3 and .version == "1.1.1" and .channel == $ch
     and .sequence == 45 and .commit == $commit
     and ((.packages | keys) == ["android", "android-core"])
   ' "$work/$channel.json" >/dev/null
@@ -44,7 +44,7 @@ for channel in stable nightly; do
   windows="$work/${prefix}windows-x64-setup.exe"
   printf 'synthetic Windows x64 setup fixture: %s\n' "$channel" > "$windows"
   cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
-    -p iris-live-stt-release -- manifest "$channel" 2.2 45 "$revision" \
+    -p iris-live-stt-release -- manifest "$channel" 1.1.1 45 "$revision" \
     "$commit" "$work/full.apk" "$work/core.apk" "$work/$channel-with-windows.json" "$windows"
   expected_size=$(stat -c%s "$windows")
   expected_sha=$(sha256sum "$windows" | cut -d' ' -f1)
@@ -61,15 +61,15 @@ echo 'Windows/Android release manifests: channel identity, package names, SHA-25
 
 # Negative cases: bad sequence, stable revision and missing asset must fail.
 if cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
-    -p iris-live-stt-release -- plan nightly 2.2 0 1 "$commit" >"$work/bad" 2>&1; then
+    -p iris-live-stt-release -- plan nightly 1.1.1 0 1 "$commit" >"$work/bad" 2>&1; then
   echo 'Invalid release sequence was accepted' >&2; exit 1
 fi
 if cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
-    -p iris-live-stt-release -- plan stable 2.2 45 3 "$commit" >"$work/bad" 2>&1; then
+    -p iris-live-stt-release -- plan stable 1.1.1 45 3 "$commit" >"$work/bad" 2>&1; then
   echo 'Invalid Stable revision was accepted' >&2; exit 1
 fi
 if cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
-    -p iris-live-stt-release -- manifest nightly 2.2 45 3 "$commit" \
+    -p iris-live-stt-release -- manifest nightly 1.1.1 45 3 "$commit" \
     "$work/missing.apk" "$work/core.apk" "$work/broken.json" >"$work/bad" 2>&1; then
   echo 'Missing APK was accepted' >&2; exit 1
 fi
@@ -87,29 +87,29 @@ mkdir -p "$work/package-nightly/models"
 printf 'TZF3 synthetic bundled model' > "$work/package-nightly/models/en-ru-uk.tzf"
 printf 'synthetic Silero VAD' > "$work/package-nightly/models/silero_vad.onnx"
 cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
-  -p iris-live-stt-windows-installer -- stage "$work/package-nightly" nightly 2.2 45 3 "$commit"
+  -p iris-live-stt-windows-installer -- stage "$work/package-nightly" nightly 1.1.1 45 3 "$commit"
 jq -e '([.files[].path] | index("models/en-ru-uk.tzf") != null) and
   ([.files[].path] | index("models/silero_vad.onnx") != null)' \
   "$work/package-nightly/app-owned-files.json" >/dev/null
-windows="$work/package-nightly/IrisLiveSTT-nightly-2.2.3-windows-x64-setup.exe"
+windows="$work/package-nightly/IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe"
 printf 'synthetic Windows setup' > "$windows"
 cargo run --quiet --locked --offline --manifest-path rust/Cargo.toml \
   -p iris-live-stt-windows-installer -- feed "$work/package-nightly" "$windows"
-release/prepare-candidate.sh nightly 2.2 45 3 "$commit" "$work/package-nightly" "$windows"
+release/prepare-candidate.sh nightly 1.1.1 45 3 "$commit" "$work/package-nightly" "$windows"
 (cd "$work/package-nightly" && sha256sum -c checksums.txt)
-test -s "$work/package-nightly/IrisLiveSTT-nightly-2.2.3-android.apk"
-test -s "$work/package-nightly/IrisLiveSTT-nightly-2.2.3-android-core.apk"
-test -s "$work/package-nightly/IrisLiveSTT-nightly-2.2.3-windows-x64-setup.exe"
+test -s "$work/package-nightly/IrisLiveSTT-nightly-1.1.1.3-android.apk"
+test -s "$work/package-nightly/IrisLiveSTT-nightly-1.1.1.3-android-core.apk"
+test -s "$work/package-nightly/IrisLiveSTT-nightly-1.1.1.3-windows-x64-setup.exe"
 jq -e '(.packages | has("windows-x86_64"))' "$work/package-nightly/release-manifest.json" >/dev/null
 test ! -e "$work/package-nightly/iris-live-stt-full-debug.apk"
-if release/prepare-candidate.sh nightly 2.2 45 3 "$commit" \
+if release/prepare-candidate.sh nightly 1.1.1 45 3 "$commit" \
     "$work/package-nightly" >"$work/bad" 2>&1; then
   echo 'Repeated candidate packaging unexpectedly overwrote release assets' >&2
   exit 1
 fi
 
 # Publisher must refuse when invoked outside the repository Actions context.
-if GITHUB_REPOSITORY= bash release/publish-github.sh nightly nightly "$commit" \
+if GITHUB_REPOSITORY='' bash release/publish-github.sh nightly nightly "$commit" \
     "$work/package-nightly" >"$work/bad" 2>&1; then
   echo 'GitHub publishing was allowed outside the repository workflow' >&2
   exit 1
