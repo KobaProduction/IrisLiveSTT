@@ -5,9 +5,9 @@ use crate::{
     dictation_panel,
     hotkey::HotkeyListener,
     input_writer::{Command as EditorCommand, Event as EditorEvent, InputWriter},
-    model_dialog,
     tray::{Action as TrayAction, Tray},
     updates::WindowsUpdater,
+    voice_metrics::VoiceTelemetry,
 };
 use eframe::egui;
 use iris_live_stt_application::{Intent, SpeechApplication};
@@ -26,6 +26,7 @@ use std::{
         atomic::{AtomicU32, AtomicU64, Ordering},
         mpsc::{self, Receiver, Sender},
     },
+    time::{Duration, Instant},
 };
 
 pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
@@ -111,6 +112,8 @@ struct DesktopApp {
     had_focus: bool,
     microphone_name: String,
     microphone_level: Arc<AtomicU32>,
+    dropped_chunks: Arc<AtomicU64>,
+    voice_metrics: VoiceTelemetry,
     model_dir: ModelDirectory,
     import_notice: Option<String>,
     microphones: Vec<String>,
@@ -119,6 +122,8 @@ struct DesktopApp {
     input: InputWriter,
     input_ready: bool,
     pending_capture: bool,
+    needs_retarget: bool,
+    retry_after: Option<Instant>,
     last_sent_text: Option<u64>,
     last_delivered_text: Option<u64>,
     voice_palette: bool,
@@ -165,6 +170,8 @@ impl DesktopApp {
             microphone_name: MicStream::default_device_name()
                 .unwrap_or_else(|problem| format!("Unavailable ({problem})")),
             microphone_level: Arc::new(AtomicU32::new(0)),
+            dropped_chunks: Arc::new(AtomicU64::new(0)),
+            voice_metrics: VoiceTelemetry::default(),
             model_dir,
             import_notice: None,
             microphones: MicStream::device_names().unwrap_or_default(),
@@ -173,6 +180,8 @@ impl DesktopApp {
             input,
             input_ready: false,
             pending_capture: false,
+            needs_retarget: false,
+            retry_after: None,
             last_sent_text: None,
             last_delivered_text: None,
             voice_palette: false,
@@ -255,10 +264,16 @@ impl DesktopApp {
 
     fn show_palette(&mut self, ctx: &egui::Context) {
         if let (true, Some(snapshot)) = (self.voice_palette, self.client.snapshot()) {
+            let metrics = self.voice_metrics.sample(
+                snapshot.transcript.committed(),
+                self.dropped_chunks.load(Ordering::Relaxed),
+            );
             dictation_panel::show(
                 ctx,
                 &snapshot,
                 self.waveform.make_contiguous(),
+                metrics,
+                self.hotkey_error.as_deref(),
                 &self.palette_tx,
             );
         }
@@ -285,11 +300,14 @@ impl DesktopApp {
         let Some(snapshot) = self.client.snapshot() else {
             return;
         };
+        self.voice_metrics.observe(snapshot.phase);
         if self.pending_start && snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard) {
             self.pending_start = false;
             if self.stop_after_start {
                 self.stop_after_start = false;
                 self.pending_stop = self.client.send(Intent::Stop(Owner::VoiceKeyboard)).is_ok();
+            } else if self.needs_retarget {
+                let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
             }
         }
         if self.pending_start && snapshot.phase == Phase::Idle && snapshot.last_error.is_some() {
@@ -326,7 +344,11 @@ impl DesktopApp {
                 let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
             }
             (dictation_panel::Action::Resume, Some(Phase::Paused(Owner::VoiceKeyboard))) => {
-                let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
+                if self.needs_retarget {
+                    self.retry_capture();
+                } else {
+                    let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
+                }
             }
             (
                 dictation_panel::Action::Stop,
@@ -384,6 +406,7 @@ impl DesktopApp {
             self.errors_tx.clone(),
             wake,
             self.microphone_level.clone(),
+            self.dropped_chunks.clone(),
             selected.as_deref(),
         ) {
             Ok(mic) => self.capture = Some(mic),
@@ -407,22 +430,16 @@ impl DesktopApp {
                 continue;
             };
             match snapshot.phase {
-                Phase::Idle if snapshot.selected_model.is_some() => {
-                    let request = EditorCommand::Acquire {
-                        committed: snapshot.transcript.committed().to_owned(),
-                        generation: snapshot.transcript.generation(),
-                    };
-                    match self.input.offer(request) {
-                        Ok(true) => self.pending_capture = true,
-                        Ok(false) => {}
-                        Err(problem) => self.hotkey_error = Some(problem),
-                    }
-                }
+                Phase::Idle if snapshot.selected_model.is_some() => self.retry_capture(),
                 Phase::Capturing(Owner::VoiceKeyboard) => {
                     let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
                 }
                 Phase::Paused(Owner::VoiceKeyboard) => {
-                    let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
+                    if self.needs_retarget {
+                        self.retry_capture();
+                    } else {
+                        let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
+                    }
                 }
                 // Outside text fields and during unrelated recording there
                 // is no modal error or phantom voice OSD.
@@ -435,32 +452,74 @@ impl DesktopApp {
         let events: Vec<_> = self.input.events.try_iter().collect();
         for event in events {
             match event {
-                EditorEvent::Acquired => self.start_external_session(),
+                EditorEvent::Acquired if self.pending_capture => self.start_external_session(),
+                EditorEvent::Acquired => self.input.release(),
                 EditorEvent::Ignored => self.pending_capture = false,
-                EditorEvent::Delivered(revision) => self.last_delivered_text = Some(revision),
+                EditorEvent::Delivered { revision, latency } => {
+                    self.last_delivered_text = Some(revision);
+                    self.retry_after = None;
+                    self.voice_metrics.delivered(latency);
+                }
+                EditorEvent::Retry(_) => {
+                    // A verification failure before injection can be retried
+                    // with the latest snapshot; never replay an unknown send.
+                    self.voice_metrics.warning();
+                    self.last_sent_text = None;
+                    self.retry_after = Some(Instant::now() + Duration::from_millis(120));
+                }
                 EditorEvent::Failed(problem) => self.pause_for_editor_error(problem),
             }
         }
     }
 
+    fn retry_capture(&mut self) {
+        if self.pending_capture || self.pending_start || self.pending_stop {
+            return;
+        }
+        let Some(snapshot) = self.client.snapshot() else {
+            return;
+        };
+        let request = EditorCommand::Acquire {
+            committed: snapshot.transcript.committed().to_owned(),
+            generation: snapshot.transcript.generation(),
+        };
+        match self.input.offer(request) {
+            Ok(true) => self.pending_capture = true,
+            Ok(false) => {}
+            Err(problem) => self.hotkey_error = Some(problem),
+        }
+    }
+
     fn start_external_session(&mut self) {
         self.pending_capture = false;
-        let idle = self
-            .client
-            .snapshot()
-            .is_some_and(|snapshot| snapshot.phase == Phase::Idle);
-        if !idle {
+        let Some(snapshot) = self.client.snapshot() else {
+            self.clear_editor();
+            return;
+        };
+        let resuming = self.needs_retarget && snapshot.phase == Phase::Paused(Owner::VoiceKeyboard);
+        if !resuming && snapshot.phase != Phase::Idle {
             self.clear_editor();
             return;
         }
-        match self.client.send(Intent::Start(Owner::VoiceKeyboard)) {
+        let intent = if resuming {
+            Intent::Resume(Owner::VoiceKeyboard)
+        } else {
+            Intent::Start(Owner::VoiceKeyboard)
+        };
+        match self.client.send(intent) {
             Ok(_) => {
+                if !resuming {
+                    self.voice_metrics.begin(snapshot.transcript.committed());
+                    self.dropped_chunks.store(0, Ordering::Relaxed);
+                }
                 self.input_ready = true;
+                self.needs_retarget = false;
                 self.last_sent_text = None;
                 self.last_delivered_text = None;
+                self.retry_after = None;
                 self.hotkey_error = None;
                 self.voice_palette = true;
-                self.pending_start = true;
+                self.pending_start = !resuming;
             }
             Err(problem) => {
                 self.hotkey_error = Some(format!("Cannot start dictation: {problem:?}"));
@@ -470,7 +529,7 @@ impl DesktopApp {
     }
 
     fn sync_editor(&mut self) {
-        if !self.input_ready {
+        if !self.input_ready || self.retry_after.is_some_and(|until| Instant::now() < until) {
             return;
         }
         let Some(snapshot) = self.client.snapshot() else {
@@ -485,6 +544,7 @@ impl DesktopApp {
             partial: snapshot.transcript.partial().to_owned(),
             generation: snapshot.transcript.generation(),
             revision,
+            queued_at: Instant::now(),
         };
         match self.input.offer(request) {
             Ok(true) => self.last_sent_text = Some(revision),
@@ -496,24 +556,31 @@ impl DesktopApp {
     fn clear_editor(&mut self) {
         self.input_ready = false;
         self.pending_capture = false;
+        self.needs_retarget = false;
         self.last_sent_text = None;
         self.last_delivered_text = None;
-        let _ = self.input.offer(EditorCommand::Release);
+        self.retry_after = None;
+        self.voice_metrics.reset();
+        self.input.release();
     }
 
     fn pause_for_editor_error(&mut self, problem: String) {
         self.hotkey_error = Some(problem);
+        self.voice_metrics.warning();
         self.input_ready = false;
-        let phase = self.client.snapshot().map(|snapshot| snapshot.phase);
-        if let Some(Phase::Capturing(Owner::VoiceKeyboard) | Phase::Paused(Owner::VoiceKeyboard)) =
-            phase
-        {
-            self.pending_stop = self.client.send(Intent::Stop(Owner::VoiceKeyboard)).is_ok();
-        } else if self.pending_start {
-            self.stop_after_start = true;
-        } else {
-            self.voice_palette = false;
-            self.clear_editor();
+        self.needs_retarget = true;
+        self.retry_after = None;
+        self.input.release();
+        match self.client.snapshot().map(|state| state.phase) {
+            Some(Phase::Capturing(Owner::VoiceKeyboard)) => {
+                let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
+            }
+            Some(Phase::Paused(Owner::VoiceKeyboard)) => {}
+            Some(Phase::Idle) if self.pending_start => {}
+            _ => {
+                self.voice_palette = false;
+                self.clear_editor();
+            }
         }
     }
 }

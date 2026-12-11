@@ -25,6 +25,7 @@ struct CallbackContext {
     errors: Sender<String>,
     wake: Arc<dyn Fn() + Send + Sync>,
     level: Arc<AtomicU32>,
+    dropped_chunks: Arc<AtomicU64>,
 }
 
 impl MicStream {
@@ -52,6 +53,7 @@ impl MicStream {
         errors: Sender<String>,
         wake: Arc<dyn Fn() + Send + Sync>,
         level: Arc<AtomicU32>,
+        dropped_chunks: Arc<AtomicU64>,
         preferred_device: Option<&str>,
     ) -> Result<Self, String> {
         let device = select_input_device(preferred_device)?;
@@ -69,6 +71,7 @@ impl MicStream {
             errors,
             wake,
             level,
+            dropped_chunks,
         };
         let stream = match format.sample_format() {
             SampleFormat::F32 => build(&device, &config, resampler, callback, |value| value)?,
@@ -114,6 +117,7 @@ where
         errors,
         wake,
         level,
+        dropped_chunks,
     } = callback;
     let error_wake = Arc::clone(&wake);
     let mut last_wake = std::time::Instant::now();
@@ -136,8 +140,9 @@ where
                         pcm: chunk,
                     };
                     if client.send(command).is_err() {
-                        // The queue is bounded. Prefer dropping samples over blocking
-                        // a WASAPI callback, which would disrupt the OS microphone.
+                        // Never block a WASAPI callback; count dropped PCM for
+                        // local diagnostics instead of losing the evidence.
+                        dropped_chunks.fetch_add(1, Ordering::Relaxed);
                     }
                 }
             },

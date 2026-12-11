@@ -8,7 +8,7 @@ use iris_live_stt_domain::{
 };
 use redb::{Database, TableDefinition};
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 const CONFIG: TableDefinition<&str, &str> = TableDefinition::new("settings");
 const MAX_JSON: usize = 64 * 1024;
@@ -29,6 +29,60 @@ struct SettingsDocument {
     language_mode: String,
     languages: Vec<String>,
     selected_model: Option<String>,
+    #[serde(default)]
+    model_languages: BTreeMap<String, LanguageDocument>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct LanguageDocument {
+    mode: String,
+    codes: Vec<String>,
+}
+
+impl LanguageDocument {
+    fn from_selection(value: &LanguageSelection) -> Self {
+        Self {
+            mode: if value.is_automatic() {
+                "automatic"
+            } else {
+                "manual"
+            }
+            .into(),
+            codes: value
+                .selected()
+                .iter()
+                .map(|tag| tag.as_str().to_owned())
+                .collect(),
+        }
+    }
+
+    fn into_selection(self) -> Result<LanguageSelection, PortError> {
+        match self.mode.as_str() {
+            "automatic" if self.codes.is_empty() => Ok(LanguageSelection::Automatic),
+            "manual" => {
+                let selected: Vec<_> = self
+                    .codes
+                    .iter()
+                    .map(|code| {
+                        LanguageTag::parse(code)
+                            .map_err(|error| PortError::new(format!("{error:?}")))
+                    })
+                    .collect::<Result<_, _>>()?;
+                LanguageSelection::manual(selected.clone(), &selected)
+                    .map_err(|error| PortError::new(format!("{error:?}")))
+            }
+            _ => Err(PortError::new("Invalid recognition language selection")),
+        }
+    }
+}
+
+fn valid_model_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
 }
 
 impl SettingsDocument {
@@ -61,6 +115,13 @@ impl SettingsDocument {
                 .map(|code| code.as_str().to_owned())
                 .collect(),
             selected_model: settings.selected_model.clone(),
+            model_languages: settings
+                .model_languages
+                .iter()
+                .map(|(model, selection)| {
+                    (model.clone(), LanguageDocument::from_selection(selection))
+                })
+                .collect(),
         }
     }
 
@@ -79,29 +140,16 @@ impl SettingsDocument {
             "light" => Appearance::Light,
             _ => return Err(PortError::new("Invalid settings appearance")),
         };
-        let languages = match self.language_mode.as_str() {
-            "automatic" if self.languages.is_empty() => LanguageSelection::Automatic,
-            "manual" => {
-                let selected: Vec<_> = self
-                    .languages
-                    .iter()
-                    .map(|tag| {
-                        LanguageTag::parse(tag)
-                            .map_err(|error| PortError::new(format!("{error:?}")))
-                    })
-                    .collect::<Result<_, _>>()?;
-                LanguageSelection::manual(selected.clone(), &selected)
-                    .map_err(|error| PortError::new(format!("{error:?}")))?
-            }
-            _ => return Err(PortError::new("Invalid language mode")),
-        };
-        if self.selected_model.as_ref().is_some_and(|id| {
-            id.is_empty()
-                || id.len() > 64
-                || !id
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
-        }) {
+        let languages = LanguageDocument {
+            mode: self.language_mode,
+            codes: self.languages,
+        }
+        .into_selection()?;
+        if self
+            .selected_model
+            .as_deref()
+            .is_some_and(|id| !valid_model_id(id))
+        {
             return Err(PortError::new("Invalid stored model ID"));
         }
         if self.microphone_device.as_ref().is_some_and(|name| {
@@ -109,12 +157,23 @@ impl SettingsDocument {
         }) {
             return Err(PortError::new("Invalid stored microphone device"));
         }
+        if self.model_languages.len() > 64 {
+            return Err(PortError::new("Too many configured speech models"));
+        }
+        let mut model_languages = BTreeMap::new();
+        for (model, preference) in self.model_languages {
+            if !valid_model_id(&model) {
+                return Err(PortError::new("Invalid language model identifier"));
+            }
+            model_languages.insert(model, preference.into_selection()?);
+        }
         Ok(Settings {
             locale,
             appearance,
             microphone_meter: self.microphone_meter,
             microphone_device: self.microphone_device,
             language_selection: languages,
+            model_languages,
             selected_model: self.selected_model,
         })
     }
@@ -172,7 +231,10 @@ impl SettingsPort for RedbSettingsStore {
 #[cfg(test)]
 mod tests {
     use super::{RedbSettingsStore, SettingsPort};
-    use iris_live_stt_domain::settings::{Appearance, Settings};
+    use iris_live_stt_domain::{
+        language::{LanguageSelection, LanguageTag},
+        settings::{Appearance, Settings},
+    };
     use std::{
         fs,
         time::{SystemTime, UNIX_EPOCH},
@@ -185,6 +247,29 @@ mod tests {
             serde_json::from_str(source).map_err(|error| error.to_string())?;
         let parsed = legacy.into_settings().map_err(|error| error.detail)?;
         assert!(parsed.microphone_device.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn per_model_language_choices_roundtrip_and_legacy_settings() -> Result<(), String> {
+        let source = r#"{"schema":1,"locale":"ru","appearance":"system","microphone_meter":true,"language_mode":"manual","languages":["ru"],"selected_model":"en-ru-uk"}"#;
+        let document: super::SettingsDocument =
+            serde_json::from_str(source).map_err(|error| error.to_string())?;
+        let mut settings = document.into_settings().map_err(|error| error.detail)?;
+        settings.activate_model("en-ru-uk");
+        assert_eq!(settings.language_selection.selected()[0].as_str(), "ru");
+        settings.activate_model("en-fa");
+        settings.set_recognition_languages(LanguageSelection::Manual(vec![
+            LanguageTag::parse("en").map_err(|error| format!("{error:?}"))?,
+        ]));
+        let json = serde_json::to_string(&super::SettingsDocument::from_settings(&settings))
+            .map_err(|error| error.to_string())?;
+        let stored: super::SettingsDocument =
+            serde_json::from_str(&json).map_err(|error| error.to_string())?;
+        let mut restored = stored.into_settings().map_err(|error| error.detail)?;
+        assert_eq!(restored.language_selection.selected()[0].as_str(), "en");
+        restored.activate_model("en-ru-uk");
+        assert_eq!(restored.language_selection.selected()[0].as_str(), "ru");
         Ok(())
     }
 

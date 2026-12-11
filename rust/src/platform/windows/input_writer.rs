@@ -1,11 +1,16 @@
 //! Own the external editor's COM/UIA objects and live provisional text on one
 //! dedicated Windows thread. The eframe/OSD loop never blocks on a host editor.
-use crate::focused_input::EditorTarget;
+use crate::focused_input::{EditFailure, EditorTarget};
 use eframe::egui;
 use iris_live_stt_domain::transcript::Transcript;
 use std::{
-    sync::mpsc::{self, Receiver, SyncSender, TrySendError},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, SyncSender, TrySendError},
+    },
     thread,
+    time::{Duration, Instant},
 };
 
 pub enum Command {
@@ -18,6 +23,7 @@ pub enum Command {
         partial: String,
         generation: u64,
         revision: u64,
+        queued_at: Instant,
     },
     Release,
 }
@@ -25,28 +31,36 @@ pub enum Command {
 pub enum Event {
     Acquired,
     Ignored,
-    Delivered(u64),
+    Delivered { revision: u64, latency: Duration },
+    Retry(String),
     Failed(String),
 }
 
 pub struct InputWriter {
     commands: SyncSender<Command>,
     pub events: Receiver<Event>,
+    enabled: Arc<AtomicBool>,
 }
 
 impl InputWriter {
     pub fn spawn(ctx: egui::Context) -> Result<Self, String> {
         let (commands, requests) = mpsc::sync_channel(2);
         let (events_tx, events) = mpsc::channel();
+        let enabled = Arc::new(AtomicBool::new(false));
+        let worker_enabled = Arc::clone(&enabled);
         thread::Builder::new()
             .name("iris-editor-input".into())
-            .spawn(move || run(requests, events_tx, ctx))
+            .spawn(move || run(requests, events_tx, ctx, &worker_enabled))
             .map_err(|error| error.to_string())?;
-        Ok(Self { commands, events })
+        Ok(Self {
+            commands,
+            events,
+            enabled,
+        })
     }
 
-    /// A bounded queue coalesces interim ASR updates; the latest snapshot
-    /// is retried by DesktopApp if this queue is temporarily full.
+    /// A bounded queue coalesces queued interim revisions without blocking
+    /// the UI. The latest snapshot is retried if the worker is occupied.
     pub fn offer(&self, command: Command) -> Result<bool, String> {
         match self.commands.try_send(command) {
             Ok(()) => Ok(true),
@@ -54,64 +68,133 @@ impl InputWriter {
             Err(TrySendError::Disconnected(_)) => Err("Editor input worker stopped".into()),
         }
     }
+
+    /// Immediately prohibit any queued stale text from a closed session.
+    pub fn release(&self) {
+        self.enabled.store(false, Ordering::Release);
+        let _ = self.commands.try_send(Command::Release);
+    }
 }
 
-fn run(requests: Receiver<Command>, results: mpsc::Sender<Event>, ctx: egui::Context) {
+fn run(
+    requests: Receiver<Command>,
+    results: mpsc::Sender<Event>,
+    ctx: egui::Context,
+    enabled: &AtomicBool,
+) {
     let mut target = None;
     let mut cursor = Cursor::default();
-    while let Ok(command) = requests.recv() {
+    let mut deferred = None;
+    let mut failed_checks = 0u8;
+    while let Some(next) = deferred.take().or_else(|| requests.recv().ok()) {
+        let command = coalesce(next, &requests, &mut deferred);
         let event = match command {
             Command::Acquire {
                 committed,
                 generation,
-            } => match EditorTarget::capture() {
-                Ok(Some(editor)) => {
-                    let live = editor.supports_live_preview();
-                    cursor.begin(&committed, generation, live);
-                    target = Some(editor);
-                    Event::Acquired
+            } => {
+                let acquired = EditorTarget::capture();
+                match acquired {
+                    Ok(Some(editor)) => {
+                        cursor.begin(&committed, generation, editor.supports_live_preview());
+                        target = Some(editor);
+                        enabled.store(true, Ordering::Release);
+                        failed_checks = 0;
+                        Some(Event::Acquired)
+                    }
+                    Ok(None) => Some(Event::Ignored),
+                    Err(error) => Some(Event::Failed(error)),
                 }
-                Ok(None) => Event::Ignored,
-                Err(error) => Event::Failed(error),
-            },
+            }
             Command::Update {
                 committed,
                 partial,
                 generation,
                 revision,
-            } => {
-                if let Some(editor) = target.as_ref() {
-                    let result = cursor
-                        .plan(&committed, &partial, generation)
-                        .and_then(|next| {
-                            if next.previous != next.replacement {
-                                editor.replace_owned(&next.previous, &next.replacement)?;
-                            }
-                            cursor.commit(next);
-                            Ok(())
-                        });
-                    match result {
-                        Ok(()) => Event::Delivered(revision),
-                        Err(error) => {
-                            // Fail closed after a potentially partial keyboard injection:
-                            // never repeat an unknown number of already delivered keys.
-                            target = None;
-                            Event::Failed(error)
-                        }
-                    }
-                } else {
-                    Event::Ignored
-                }
-            }
+                queued_at,
+            } => update_editor(
+                &mut target,
+                &mut cursor,
+                enabled,
+                &mut failed_checks,
+                (&committed, &partial, generation),
+                (revision, queued_at),
+            ),
             Command::Release => {
                 target = None;
-                continue;
+                enabled.store(false, Ordering::Release);
+                None
             }
         };
-        if results.send(event).is_err() {
+        if let Some(event) = event {
+            if results.send(event).is_err() {
+                break;
+            }
+            ctx.request_repaint();
+        }
+    }
+}
+
+fn coalesce(
+    first: Command,
+    requests: &Receiver<Command>,
+    deferred: &mut Option<Command>,
+) -> Command {
+    if !matches!(first, Command::Update { .. }) {
+        return first;
+    }
+    let mut newest = first;
+    while let Ok(next) = requests.try_recv() {
+        if matches!(next, Command::Update { .. }) {
+            newest = next;
+        } else {
+            *deferred = Some(next);
             break;
         }
-        ctx.request_repaint();
+    }
+    newest
+}
+
+fn update_editor(
+    target: &mut Option<EditorTarget>,
+    cursor: &mut Cursor,
+    enabled: &AtomicBool,
+    failed_checks: &mut u8,
+    speech: (&str, &str, u64),
+    event: (u64, Instant),
+) -> Option<Event> {
+    if !enabled.load(Ordering::Acquire) {
+        return None;
+    }
+    let editor = target.as_ref()?;
+    let (committed, partial, generation) = speech;
+    let result = cursor
+        .plan(committed, partial, generation)
+        .map_err(EditFailure::Validation)
+        .and_then(|next| {
+            if next.previous != next.replacement {
+                editor.replace_owned(&next.previous, &next.replacement)?;
+            }
+            cursor.commit(next);
+            Ok(())
+        });
+    match result {
+        Ok(()) => {
+            *failed_checks = 0;
+            Some(Event::Delivered {
+                revision: event.0,
+                latency: event.1.elapsed(),
+            })
+        }
+        Err(EditFailure::Validation(problem)) if *failed_checks < 2 => {
+            *failed_checks += 1;
+            Some(Event::Retry(problem))
+        }
+        Err(EditFailure::Validation(problem) | EditFailure::Injection(problem)) => {
+            enabled.store(false, Ordering::Release);
+            *target = None;
+            Some(Event::Failed(problem))
+        }
     }
 }
 
@@ -183,7 +266,33 @@ impl Cursor {
 
 #[cfg(test)]
 mod tests {
-    use super::Cursor;
+    use super::{Command, Cursor, coalesce};
+    use std::{sync::mpsc, time::Instant};
+
+    #[test]
+    fn coalescing_retains_only_latest_hypothesis_without_skipping_stop() -> Result<(), String> {
+        let (sender, requests) = mpsc::channel();
+        for revision in [1, 2, 3] {
+            sender
+                .send(Command::Update {
+                    committed: String::new(),
+                    partial: format!("text{revision}"),
+                    generation: 1,
+                    revision,
+                    queued_at: Instant::now(),
+                })
+                .map_err(|error| error.to_string())?;
+        }
+        sender
+            .send(Command::Release)
+            .map_err(|error| error.to_string())?;
+        let first = requests.recv().map_err(|error| error.to_string())?;
+        let mut pending = None;
+        let newest = coalesce(first, &requests, &mut pending);
+        assert!(matches!(newest, Command::Update { revision: 3, .. }));
+        assert!(matches!(pending, Some(Command::Release)));
+        Ok(())
+    }
 
     #[test]
     fn text_appears_in_editor_before_finalization_without_duplication() -> Result<(), String> {

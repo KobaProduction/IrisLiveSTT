@@ -23,6 +23,8 @@ mod model_dialog;
 mod tray;
 #[cfg(windows)]
 mod updates;
+#[cfg(windows)]
+mod voice_metrics;
 
 #[cfg(all(windows, test))]
 mod integration_tests;

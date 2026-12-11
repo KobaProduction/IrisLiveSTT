@@ -116,8 +116,11 @@ fn run_core(
     observers: &Mutex<Observers>,
 ) {
     while let Some((_, command)) = queue.recv() {
+        let previous_revision = application.revision();
         application.dispatch(command);
-        publish(application.snapshot(), snapshot, observers);
+        if application.revision() != previous_revision {
+            publish(application.snapshot(), snapshot, observers);
+        }
     }
     // Dropping the last handle can never leave a microphone session running.
     match application.snapshot().phase {

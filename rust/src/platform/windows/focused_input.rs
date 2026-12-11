@@ -2,9 +2,14 @@
 //! injects into a password box; OS COM and keyboard FFI stay inside the crate.
 use uiautomation::{
     UIAutomation, UIElement,
-    patterns::UITextPattern,
+    patterns::{UITextPattern, UITextRange},
     types::{ControlType, TextPatternRangeEndpoint, TextUnit},
 };
+
+pub enum EditFailure {
+    Validation(String),
+    Injection(String),
+}
 
 #[derive(Clone)]
 pub struct EditorTarget {
@@ -100,31 +105,49 @@ impl EditorTarget {
             })
     }
 
-    /// Replace ONLY the interim text Iris itself inserted immediately before
-    /// the editor caret. Never select whole input values or use the clipboard.
-    pub fn replace_owned(&self, old: &str, replacement: &str) -> Result<(), String> {
+    /// Incrementally replace only changed provisional suffix characters.
+    /// Appends verify the caret against an owned suffix without selecting it.
+    /// No clipboard, whole-field rewrites or blind backspaces.
+    pub fn replace_owned(&self, old: &str, replacement: &str) -> Result<(), EditFailure> {
         if old == replacement {
             return Ok(());
         }
-        self.can_write()?;
-        if !old.is_empty() {
-            self.select_owned_suffix(old)?;
+        self.can_write().map_err(EditFailure::Validation)?;
+        let prefix = common_prefix(old, replacement);
+        let previous_tail = &old[prefix..];
+        let new_tail = &replacement[prefix..];
+        if !previous_tail.is_empty() {
+            self.select_owned_suffix(previous_tail)
+                .map_err(EditFailure::Validation)?;
+        } else if !old.is_empty() {
+            let start = old
+                .char_indices()
+                .rev()
+                .take(32)
+                .last()
+                .map_or(0, |(i, _)| i);
+            self.checked_owned_suffix(&old[start..])
+                .map_err(EditFailure::Validation)?;
         }
-        if replacement.is_empty() {
-            // A selected range is removed with a single Backspace. Never
-            // use this path when no verified owned range is selected.
+        if new_tail.is_empty() {
             self.element
                 .send_keys("{BACKSPACE}", 0)
-                .map_err(|error| error.to_string())
+                .map_err(|error| EditFailure::Injection(error.to_string()))
         } else {
             self.element
-                .send_text(replacement, 0)
-                .map_err(|error| error.to_string())
+                .send_text(new_tail, 0)
+                .map_err(|error| EditFailure::Injection(error.to_string()))
         }
     }
 
     fn select_owned_suffix(&self, old: &str) -> Result<(), String> {
-        let count = i32::try_from(old.chars().count()).map_err(|e| e.to_string())?;
+        self.checked_owned_suffix(old)?
+            .select()
+            .map_err(|error| error.to_string())
+    }
+
+    fn checked_owned_suffix(&self, old: &str) -> Result<UITextRange, String> {
+        let count = i32::try_from(old.chars().count()).map_err(|error| error.to_string())?;
         if count == 0 || count > 2048 {
             return Err("Provisional dictation text exceeded the safe selection limit".into());
         }
@@ -150,20 +173,28 @@ impl EditorTarget {
         if moved != -count || range.get_text(count).map_err(|error| error.to_string())? != old {
             return Err("Editor caret moved; provisional replacement was cancelled".into());
         }
-        range.select().map_err(|error| error.to_string())
+        Ok(range)
     }
+}
 
-    pub fn send(&self, text: &str) -> Result<(), String> {
-        if text.is_empty() {
-            return Ok(());
-        }
-        if !self.can_write()? {
-            return Err("Target editor is not ready for input".into());
-        }
-        // UI Automation's literal-text method uses keyboard input, not
-        // clipboard replacement or repeated partial ASR hypotheses.
-        self.element
-            .send_text(text, 0)
-            .map_err(|error| error.to_string())
+/// The longest equal UTF-8 prefix, ending at a character boundary.
+fn common_prefix(previous: &str, next: &str) -> usize {
+    previous
+        .chars()
+        .zip(next.chars())
+        .take_while(|(a, b)| a == b)
+        .map(char::len_utf8)
+        .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::common_prefix;
+
+    #[test]
+    fn prefix_can_append_without_replacing_existing_cyrillic() {
+        assert_eq!(common_prefix("прив", "привет"), "прив".len());
+        assert_eq!(common_prefix("привет", "приказ"), "при".len());
+        assert_eq!(common_prefix("", "согласие"), 0);
     }
 }

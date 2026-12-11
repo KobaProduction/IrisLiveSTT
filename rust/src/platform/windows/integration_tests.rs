@@ -68,6 +68,7 @@ fn live_microphone_reaches_rust_tinyasr_without_storing_audio() -> Result<(), St
         errors_tx,
         Arc::new(|| {}),
         Arc::new(AtomicU32::new(0)),
+        Arc::new(AtomicU64::new(0)),
         None,
     )?;
     let started = Instant::now();

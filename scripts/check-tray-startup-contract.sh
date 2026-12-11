@@ -21,6 +21,13 @@ for pair in \
   'rust/src/platform/windows/dictation_panel.rs|draw_levels' \
   'rust/src/platform/windows/input_writer.rs|EditorTarget::capture()' \
   'rust/src/platform/windows/input_writer.rs|cursor.plan' \
+  'rust/src/platform/windows/input_writer.rs|fn coalesce(' \
+  'rust/src/platform/windows/voice_metrics.rs|pub struct VoiceTelemetry' \
+  'rust/src/platform/windows/desktop.rs|self.voice_metrics.sample(' \
+  'rust/src/platform/windows/dictation_panel.rs|position_for_monitor' \
+  'rust/src/platform/windows/dictation_panel.rs|metrics.words' \
+  'rust/src/presentation/client-ui/screens.rs|Key::InterfaceLanguage' \
+  'rust/src/presentation/client-ui/screens.rs|Key::ModelLanguagesHint' \
   'rust/src/platform/windows/tray.rs|TrayIconBuilder' \
   'rust/src/platform/windows/tray.rs|Action::Exit' \
   'installer/windows/iris-live-stt.nsi|Page custom SetupOptionsPage SetupOptionsLeave' \
@@ -41,4 +48,8 @@ if grep -Eq 'transcript\.partial\(|● REC|fn status\(' rust/src/platform/window
   echo 'Voice OSD must not display recognition text or REC state' >&2
   exit 1
 fi
-echo 'Windows compact voice OSD, editor worker, hotkey and native startup wired'
+if grep -Fq 'Key::Languages' <(sed -n '/^pub fn settings(/,/^pub fn about(/p' rust/src/presentation/client-ui/screens.rs); then
+  echo 'Settings must distinguish interface locale from recognition languages' >&2
+  exit 1
+fi
+echo 'Windows bottom OSD, per-model languages, metrics, editor worker and native startup wired'

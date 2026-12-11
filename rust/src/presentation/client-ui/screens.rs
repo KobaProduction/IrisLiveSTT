@@ -138,28 +138,37 @@ pub fn models(
     });
     ui.add_space(10.0);
     card(ui, text(locale, Key::Languages), |ui| {
+        ui.weak(text(locale, Key::ModelLanguagesHint));
         let selection = &snapshot.settings.language_selection;
-        if ui
-            .radio(selection.is_automatic(), text(locale, Key::Auto))
-            .clicked()
-        {
-            submit(Intent::SetLanguages(LanguageSelection::Automatic));
-        }
-        if ui
-            .radio(!selection.is_automatic(), text(locale, Key::Manual))
-            .clicked()
-            && let Some(model) = selected_model(snapshot)
-            && let Some(first) = model.languages.first()
-        {
-            submit(Intent::SetLanguages(LanguageSelection::Manual(vec![
-                first.clone(),
-            ])));
-        }
-        if !selection.is_automatic()
-            && let Some(model) = selected_model(snapshot)
-        {
-            manual_languages(ui, model.languages.as_slice(), selection, submit);
-        }
+        let idle = snapshot.phase == Phase::Idle;
+        let model = selected_model(snapshot);
+        let Some(model) = model else {
+            ui.weak(text(locale, Key::MissingModel));
+            return;
+        };
+        ui.label(egui::RichText::new(&model.label).strong());
+        ui.add_enabled_ui(idle, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .radio(selection.is_automatic(), text(locale, Key::Auto))
+                    .clicked()
+                {
+                    submit(Intent::SetLanguages(LanguageSelection::Automatic));
+                }
+                if ui
+                    .radio(!selection.is_automatic(), text(locale, Key::Manual))
+                    .clicked()
+                    && let Some(first) = preferred_language(&model.languages, locale)
+                {
+                    submit(Intent::SetLanguages(LanguageSelection::Manual(vec![
+                        first.clone(),
+                    ])));
+                }
+            });
+            if !selection.is_automatic() {
+                manual_languages(ui, model.languages.as_slice(), selection, locale, submit);
+            }
+        });
     });
 }
 
@@ -170,27 +179,54 @@ fn selected_model(snapshot: &Snapshot) -> Option<&iris_live_stt_application::Mod
         .find(|model| snapshot.selected_model.as_ref() == Some(&model.id))
 }
 
+fn preferred_language(available: &[LanguageTag], locale: Locale) -> Option<&LanguageTag> {
+    let preferred = if locale == Locale::Russian {
+        "ru"
+    } else {
+        "en"
+    };
+    available
+        .iter()
+        .find(|tag| tag.as_str() == preferred)
+        .or_else(|| available.first())
+}
+
+fn language_name(tag: &LanguageTag, locale: Locale) -> &str {
+    match tag.as_str() {
+        "ru" => text(locale, Key::Russian),
+        "en" => text(locale, Key::English),
+        "uk" => text(locale, Key::Ukrainian),
+        _ => tag.as_str(),
+    }
+}
+
 fn manual_languages(
     ui: &mut Ui,
     available: &[LanguageTag],
     selection: &LanguageSelection,
+    locale: Locale,
     submit: &mut dyn FnMut(Intent),
 ) {
-    for tag in available {
-        let enabled = selection.selected().contains(tag);
-        let response = ui.selectable_label(enabled, tag.as_str());
-        if response.clicked() {
-            let mut selected = selection.selected().to_vec();
-            if enabled {
-                selected.retain(|candidate| candidate != tag);
-            } else {
-                selected.push(tag.clone());
-            }
-            if !selected.is_empty() {
-                submit(Intent::SetLanguages(LanguageSelection::Manual(selected)));
+    ui.horizontal_wrapped(|ui| {
+        for tag in available {
+            let enabled = selection.selected().contains(tag);
+            let mut chosen = enabled;
+            if ui
+                .checkbox(&mut chosen, language_name(tag, locale))
+                .changed()
+            {
+                let mut selected = selection.selected().to_vec();
+                if enabled {
+                    selected.retain(|candidate| candidate != tag);
+                } else {
+                    selected.push(tag.clone());
+                }
+                if !selected.is_empty() {
+                    submit(Intent::SetLanguages(LanguageSelection::Manual(selected)));
+                }
             }
         }
-    }
+    });
 }
 
 pub fn settings(
@@ -202,7 +238,7 @@ pub fn settings(
     let locale = snapshot.settings.locale;
     card(ui, text(locale, Key::Settings), |ui| {
         platform(PlatformSlot::Microphone, ui);
-        ui.label(text(locale, Key::Languages));
+        ui.label(text(locale, Key::InterfaceLanguage));
         ui.horizontal(|ui| {
             for (value, label) in [
                 (Locale::Russian, Key::Russian),

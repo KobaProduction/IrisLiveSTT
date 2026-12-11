@@ -35,6 +35,17 @@ real behavior behind a typed contract and verify it before deleting Java.
 
 ## Domain/application contracts
 
+Model recognition language selections are per model: domain `Settings` owns
+the invariant and active-model selection, infrastructure `RedbSettingsStore`
+serializes the bounded map compatibly with existing schema-1 settings, and
+shared presentation renders the active model's language checkboxes. Interface
+locale is independent of model language restrictions. On Windows, the OS/UIA
+input worker owns editor focus, caret validation and incremental replacement;
+in-memory voice telemetry counts duration/words, editor-delivery timing and
+dropped PCM without persistently capturing audio or text. The application
+worker only publishes state revisions on meaningful changes, not identical
+silent PCM frames.
+
 The domain expresses a single owner of an ASR session. A backgrounded Activity
 must release the microphone, and a queued IME session starts only after the
 previous native worker acknowledges teardown. UI selection/cursor events do

@@ -108,6 +108,12 @@ that editor and revised there, with an exact owned-suffix check before each
 replacement. Other editors receive only final text; focus/caret changes
 abort replacement rather than risking deletion of unrelated content.
 Pressing the global shortcut outside an editable field is a normal no-op.
+The OSD now anchors near the bottom of the monitor, adapts to screen width and
+shows elapsed speech duration, finalized word count, recognition language
+mode, and local editor-delivery timing. Failed editor validation pauses the
+session without dismissing the OSD; Resume lets the user reattach a supported
+field. UIA updates send only the changed draft suffix. Unchanged silent PCM
+no longer publishes full GUI snapshots; dropped chunks are counted locally.
 External-editor dictation is not mirrored in the main application's result.
 The toolbar contains neither a Clear Field action nor a settings panel. The
 main Settings screen has a persistable CPAL microphone selector; the Models

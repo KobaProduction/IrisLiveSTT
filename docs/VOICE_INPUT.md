@@ -138,9 +138,12 @@
 
 ## Windows desktop — global external-editor dictation
 
-The Windows Rust platform uses global **Ctrl+Alt+Space** and a fixed-size,
-nonactivating **OSD** (voice meter, Pause/Resume and Stop only). The OSD does
-**not** display recognition hypotheses or `REC`. The keyboard shortcut outside
+The Windows Rust platform uses global **Ctrl+Alt+Space** and a compact,
+**responsive OSD** centered near the lower edge of the current monitor. It
+shows waveform, active elapsed time (excluding explicit pauses), finalized
+word count, configured recognition languages, editor-delivery latency and
+Pause/Resume/Stop controls. It does **not** display recognition hypotheses
+or `REC`. Metrics stay in memory and never include audio/text uploads. The keyboard shortcut outside
 an eligible text field is a normal no-op, not an error dialog. A dedicated
 `iris-editor-input` thread captures the currently focused Windows UI Automation
 editor before starting `VoiceKeyboard`, so the egui thread never waits for a
@@ -150,10 +153,10 @@ The command is asynchronous: the UI retains the editor during the pending
 Start phase, **never** treating a still-`Idle` snapshot as completed Stop.
 Only an acknowledged Stop clears the editor and dismisses OSD. Clicking
 Stop while Start is pending queues the stop after capture becomes active.
-The pause/resume/stop buttons and shortcut use the same command owner. The
-OSD renders only the current WASAPI level history, without textual output.
-OSD button actions explicitly wake the hidden root viewport to process typed
-commands; microphone activity coalesces repaint requests at 40 ms intervals.
+The pause/resume/stop buttons and shortcut use the same command owner.
+The OSD renders WASAPI level history and counters without textual speech
+output. OSD actions wake the hidden root viewport to process typed commands;
+microphone activity coalesces repaint requests at 40 ms intervals.
 The parent eframe `logic` pass owns session state but never creates viewports:
 `show_viewport_deferred` runs from `App::ui`, using `RequestPaintWhileHidden`
 when the main application window is minimized or hidden.
@@ -165,16 +168,25 @@ editor by its dedicated UI Automation thread; no OSD/main-app transcript is
 used as an intermediate output. Where the editor exposes a collapsed UIA
 TextPattern selection, provisional words are shown immediately and the writer
 verifies the exact Iris-owned text preceding the caret before replacing it.
-When selection verification is unavailable, the writer safely falls back to
-finalized-only insertion (no destructive blind Backspace or clipboard). The
-writer never sends the same finalized delta twice. Password/disabled editors
-are excluded. A focus/caret change stops the old session rather than
-silently redirecting it into a new editor. Changing fields starts a new
-session with a fresh hotkey invocation. Real Windows acceptance remains
-required for Notepad, Chrome and rich editors.
+Only the changed suffix is delivered (rather than retyping each full interim
+hypothesis), and queued obsolete partial revisions are coalesced. When
+selection verification is unavailable, the writer safely falls back to
+finalized-only insertion (no destructive blind Backspace or clipboard).
+Recoverable verification failures are retried with the newest revision.
+If the editor cannot safely accept any more input, the voice session **pauses
+without closing the OSD**, retaining finalized words; the operator may focus
+a supported editor and Resume, explicitly reattaching it. A brief silence
+is never interpreted as an explicit Stop. Password/disabled targets are
+excluded. Real Windows acceptance remains required for Notepad, Chrome and
+rich editors.
 
-After Pause or Stop, in-flight WASAPI PCM already queued on the worker is
-discarded without generating a false `No active microphone session` error.
+The `SpeechApplication`/`client-core` sends new GUI snapshots only when text,
+phase or error changes, avoiding allocations and repaints on identical/silent
+WASAPI packets. The UIA worker measures delivery latency; the WASAPI adapter
+counts dropped audio chunks and exposes the figure in OSD diagnostics. These
+metrics do **not** yet measure acoustic onset-to-text latency or establish
+hardware performance. After Pause or Stop, in-flight WASAPI PCM queued on
+the worker is discarded without false `No active microphone session` errors.
 Restarting resumes a serialized active capture; hotkey/OSD never takes
 microphone ownership directly from the UI.
 

@@ -172,8 +172,14 @@ fn pause_resume_does_not_transfer_microphone_ownership() -> Result<(), String> {
     let (mut app, stats) = fixture(false)?;
     app.dispatch(Intent::SelectModel("multilingual".into()));
     app.dispatch(Intent::Start(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Audio {
+        generation: 0,
+        pcm: vec![0.4],
+    });
+    assert_eq!(app.snapshot().transcript.partial(), "текст");
     app.dispatch(Intent::Pause(Owner::VoiceKeyboard));
     assert_eq!(app.snapshot().phase, Phase::Paused(Owner::VoiceKeyboard));
+    assert!(app.snapshot().transcript.partial().is_empty());
     app.dispatch(Intent::Start(Owner::ActivityLive));
     assert_eq!(app.snapshot().phase, Phase::Paused(Owner::VoiceKeyboard));
     app.dispatch(Intent::Resume(Owner::VoiceKeyboard));
@@ -207,6 +213,43 @@ fn stale_wasapi_audio_after_pause_and_stop_is_not_an_error() -> Result<(), Strin
     assert_eq!(app.snapshot().phase, Phase::Idle);
     assert!(app.snapshot().last_error.is_none());
     assert_eq!(stats.lock().map_err(|error| error.to_string())?.pushes, 0);
+    Ok(())
+}
+
+#[test]
+fn repeated_silent_hypotheses_do_not_trigger_gui_revisions() -> Result<(), String> {
+    let (mut app, _) = fixture(false)?;
+    app.dispatch(Intent::SelectModel("multilingual".into()));
+    app.dispatch(Intent::Start(Owner::VoiceKeyboard));
+    let generation = app.snapshot().transcript.generation();
+    app.dispatch(Intent::Audio {
+        generation,
+        pcm: vec![0.4],
+    });
+    let changed = app.revision();
+    app.dispatch(Intent::Audio {
+        generation,
+        pcm: vec![0.4],
+    });
+    assert_eq!(app.revision(), changed);
+    app.dispatch(Intent::Stop(Owner::VoiceKeyboard));
+    assert!(app.revision() > changed);
+    Ok(())
+}
+
+#[test]
+fn recognition_language_setting_is_stored_for_selected_model() -> Result<(), String> {
+    let (mut app, _) = fixture(false)?;
+    app.dispatch(Intent::SelectModel("multilingual".into()));
+    let ru = LanguageTag::parse("ru").map_err(|error| format!("{error:?}"))?;
+    app.dispatch(Intent::SetLanguages(LanguageSelection::Manual(vec![
+        ru.clone(),
+    ])));
+    assert!(app.snapshot().last_error.is_none());
+    assert_eq!(
+        app.snapshot().settings.model_languages["multilingual"].selected(),
+        &[ru]
+    );
     Ok(())
 }
 

@@ -41,7 +41,11 @@ impl SpeechApplication {
             last_error = Some(format!("Model {id}: {}", error.detail));
             selected_model = None;
         }
-        settings.selected_model.clone_from(&selected_model);
+        if let Some(id) = selected_model.as_deref() {
+            settings.activate_model(id);
+        } else {
+            settings.selected_model = None;
+        }
         Ok(Self {
             engine,
             settings_port,
@@ -68,11 +72,25 @@ impl SpeechApplication {
         }
     }
 
-    /// Executes one command; the caller must serialize invocations.
+    #[must_use]
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Audio with unchanged hypotheses is not a GUI state change: avoid
+    /// cloning large transcripts and repainting every silent WASAPI frame.
     pub fn dispatch(&mut self, intent: Intent) {
+        let audio = matches!(&intent, Intent::Audio { .. });
+        let transcript_revision = self.transcript.revision();
+        let previous_error = self.last_error.clone();
         let result = self.execute(intent);
         self.last_error = result.err().map(|error| error.detail);
-        self.revision = self.revision.saturating_add(1);
+        if !audio
+            || self.transcript.revision() != transcript_revision
+            || self.last_error != previous_error
+        {
+            self.revision = self.revision.saturating_add(1);
+        }
     }
 
     fn execute(&mut self, intent: Intent) -> Result<(), PortError> {
@@ -121,9 +139,11 @@ impl SpeechApplication {
         }
         self.models = models;
         self.selected_model = selected;
-        self.settings
-            .selected_model
-            .clone_from(&self.selected_model);
+        if let Some(id) = self.selected_model.as_deref() {
+            self.settings.activate_model(id);
+        } else {
+            self.settings.selected_model = None;
+        }
         Ok(())
     }
 
@@ -138,8 +158,10 @@ impl SpeechApplication {
             .ok_or_else(|| PortError::new("Unknown model"))?;
         let languages = self.engine.languages(&id)?;
         self.models[slot].languages = languages;
-        Self::validate_languages(&self.settings.language_selection, &self.models[slot])?;
-        self.edit_settings(|settings| settings.selected_model = Some(id.clone()))?;
+        let mut candidate = self.settings.clone();
+        candidate.activate_model(&id);
+        Self::validate_languages(&candidate.language_selection, &self.models[slot])?;
+        self.edit_settings(|settings| settings.activate_model(&id))?;
         self.selected_model = Some(id);
         Ok(())
     }
@@ -161,7 +183,7 @@ impl SpeechApplication {
         if let Some(model) = self.active_model() {
             Self::validate_languages(&selection, model)?;
         }
-        self.edit_settings(|settings| settings.language_selection = selection)
+        self.edit_settings(|settings| settings.set_recognition_languages(selection))
     }
 
     fn validate_languages(
@@ -205,6 +227,11 @@ impl SpeechApplication {
         }
         let events = self.engine.finish()?;
         self.apply_events(events)?;
+        // A paused decoder has no live interim hypothesis. Do not replay a
+        // stale partial when Windows reattaches to an external editor.
+        self.transcript
+            .set_partial(self.transcript.generation(), "")
+            .map_err(|error| PortError::new(format!("Transcript pause: {error:?}")))?;
         self.session.dispatch(Command::Pause(owner));
         Ok(())
     }
@@ -233,6 +260,9 @@ impl SpeechApplication {
         match result {
             Ok(events) => {
                 self.apply_events(events)?;
+                self.transcript
+                    .set_partial(self.transcript.generation(), "")
+                    .map_err(|error| PortError::new(format!("Transcript stop: {error:?}")))?;
                 self.session.dispatch(Command::Released(owner));
                 Ok(())
             }
