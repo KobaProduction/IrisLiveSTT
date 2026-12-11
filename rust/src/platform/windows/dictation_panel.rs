@@ -22,9 +22,14 @@ pub fn show(
     problem: Option<&str>,
     sender: &Sender<Action>,
 ) {
+    let show_problem = problem.is_some() || snapshot.last_error.is_some();
     let builder = ViewportBuilder::default()
         .with_title(TITLE)
-        .with_inner_size([500.0, 182.0])
+        .with_inner_size(if show_problem {
+            [570.0, 300.0]
+        } else {
+            [500.0, 182.0]
+        })
         .with_min_inner_size([420.0, 170.0])
         .with_position([24.0, 36.0])
         .with_taskbar(false)
@@ -72,8 +77,12 @@ fn panel(
         show_error(ui.ctx(), error, russian, sender);
     }
     if ui.ctx().input(|input| input.viewport().close_requested()) {
-        let _ = sender.send(Action::Stop);
+        send_action(ui.ctx(), sender, Action::Stop);
     }
+    // The waveform has its own viewport and should repaint even when the main
+    // Iris window is hidden in the tray.
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(40));
 }
 
 fn header(
@@ -92,7 +101,7 @@ fn header(
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("✕").clicked() {
-                let _ = sender.send(Action::Stop);
+                send_action(ui.ctx(), sender, Action::Stop);
             }
         });
     });
@@ -123,11 +132,15 @@ fn controls(ui: &mut egui::Ui, active: bool, paused: bool, russian: bool, sender
             .add_enabled(active || paused, egui::Button::new(toggle))
             .clicked()
         {
-            let _ = sender.send(if active {
-                Action::Pause
-            } else {
-                Action::Resume
-            });
+            send_action(
+                ui.ctx(),
+                sender,
+                if active {
+                    Action::Pause
+                } else {
+                    Action::Resume
+                },
+            );
         }
         let stop = if russian {
             "Остановить"
@@ -135,7 +148,7 @@ fn controls(ui: &mut egui::Ui, active: bool, paused: bool, russian: bool, sender
             "Stop"
         };
         if ui.button(stop).clicked() {
-            let _ = sender.send(Action::Stop);
+            send_action(ui.ctx(), sender, Action::Stop);
         }
     });
 }
@@ -153,9 +166,17 @@ fn show_error(ctx: &egui::Context, error: &str, russian: bool, sender: &Sender<A
             ui.separator();
             ui.label(error);
             if ui.button(if russian { "Понятно" } else { "OK" }).clicked() {
-                let _ = sender.send(Action::DismissError);
+                send_action(ui.ctx(), sender, Action::DismissError);
             }
         });
+}
+
+fn send_action(ctx: &egui::Context, sender: &Sender<Action>, action: Action) {
+    if sender.send(action).is_ok() {
+        // Child viewports have their own event loop. Wake the hidden parent,
+        // whose single session owner processes Pause/Resume/Stop.
+        ctx.request_repaint_of(ViewportId::ROOT);
+    }
 }
 
 fn draw_levels(ui: &mut egui::Ui, values: &[f32], color: egui::Color32) {

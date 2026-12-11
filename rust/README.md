@@ -89,22 +89,27 @@ long-duration dictation.
 The Windows file picker exists as a prototype. Cross-platform release
 identities, an opt-in bounded GitHub transport and a verified on-demand
 Windows update use case are implemented and covered by host Rust tests.
-The Windows UI still does not invoke that use case or install updates;
-native Windows acceptance is outstanding.
+The Windows Settings screen now invokes that use case on demand: it checks the
+installed channel, downloads the verified Setup in a background worker, and
+requests Windows UAC before launching silent in-place installation. The existing
+process closes only when the NSIS maintenance operation begins. Real end-user
+acceptance (network failures, UAC, rollback and restart) is still required.
 
 ## Windows voice keyboard candidate (not yet device accepted)
 
 The native Windows-only platform adapters now define a prototype global
 **Ctrl+Alt+Space** hotkey. It captures the current foreground editor before
 opening a compact, nonactivating egui dictation panel with Pause/Resume and
-Stop. Only newly committed text is inserted using Unicode `SendInput`, and
-foreground/control changes pause the session to avoid typing into another app.
+Stop. Only newly committed text is inserted through Windows UI Automation's
+`UIElement::send_text`, and foreground/control changes pause the session to
+avoid typing into another app. External-editor dictation is not mirrored in
+the main application's results panel.
 The toolbar contains neither a Clear Field action nor a settings panel. The
 main Settings screen has a persistable CPAL microphone selector; the Models
 screen has a safe native `.tzf`/Silero VAD import dialog. The updates section
-currently opens the actual GitHub Releases page rather than pretending to
-check an unpublished Windows update feed. A verified in-app updater remains
-future work.
+now performs a verified GitHub release check and downloads
+only the installed channel's Windows Setup. Both download and UAC launch are
+explicit user actions; GitHub Releases also opens through the Windows shell.
 
 These remain **source changes pending native Windows build and UI acceptance**.
 UI Automation-provided `IsPassword` is used to reject password fields; browser
@@ -211,6 +216,7 @@ transaction-aware NSIS source has so far only been syntax-compiled using
 mock executables on Linux with NSIS 3.08. Its Rust maintenance CLI passed
 isolated fault-injection tests and bundled-model inventory checks; no new
 native Windows installation or update has been performed. The source now has an opt-in network transport
-and validated release check/download composition but does not yet invoke
-or launch the installer from the Windows GUI. Authenticode signing is
-not implemented. No automatic update polling has been introduced.
+and validated release check/download composition now invoked from the Windows
+Settings GUI. An explicit Install button launches the verified NSIS Setup with
+UAC and `/S /UPDATE`; Authenticode signing is not implemented. No automatic
+update polling has been introduced.

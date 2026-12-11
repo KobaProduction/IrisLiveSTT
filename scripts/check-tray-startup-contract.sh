@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 for pair in \
   'rust/src/platform/windows/main.rs|windows_subsystem = "windows"' \
+  'rust/tools/windows-installer/src/main.rs|windows_subsystem = "windows"' \
   'rust/src/platform/windows/main.rs|--background' \
   'rust/src/platform/windows/desktop.rs|ViewportCommand::CancelClose' \
   'rust/src/platform/windows/desktop.rs|ViewportCommand::Visible(false)' \
@@ -25,7 +26,7 @@ for pair in \
   'installer/windows/iris-live-stt.nsi|WriteRegStr HKLM "${STARTUP_REG}"' \
   'installer/windows/iris-live-stt.nsi|DeleteRegValue HKLM "${STARTUP_REG}"' \
   'rust/tools/windows-installer/src/native.rs|IrisLive.Close.v1' \
-  'installer/windows/test-setup-native.ps1|not a GUI subsystem executable'; do
+  'installer/windows/test-setup-native.ps1|Unexpected console subsystem'; do
   file=${pair%%|*}
   pattern=${pair#*|}
   if ! grep -Fq -- "$pattern" "$file"; then

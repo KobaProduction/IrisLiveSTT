@@ -6,4 +6,5 @@ mod theme;
 mod view;
 
 pub use layout::Viewport;
+pub use screens::PlatformSlot;
 pub use view::SpeechView;

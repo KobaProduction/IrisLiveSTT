@@ -1,4 +1,5 @@
-//! Offline installation metadata generator. Never downloads or installs software.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+//! Native Windows installation maintenance helper. No console during setup.
 #[cfg(windows)]
 mod native;
 use iris_live_stt_windows_installer::{
@@ -34,17 +35,17 @@ fn run() -> Result<(), Error> {
             {
                 return Err("Uninstaller channel does not match the managed installation".into());
             }
-            writeln!(
+            let _ = writeln!(
                 io::stdout(),
                 "Windows installation checksums match manifest"
-            )?;
+            );
         }
         "install" if args.len() == 6 => install_payload(&args, &root)?,
         "close" if args.len() == 3 => {
             #[cfg(windows)]
             {
                 native::close_installed(&root)?;
-                writeln!(io::stdout(), "IRIS_APP_CLOSED")?;
+                let _ = writeln!(io::stdout(), "IRIS_APP_CLOSED");
             }
             #[cfg(not(windows))]
             return Err("Process shutdown is available only on Windows".into());
@@ -56,10 +57,11 @@ fn run() -> Result<(), Error> {
                 let identity: InstalledIdentity = load(&root.join(META))?;
                 identity.validate()?;
             }
-            writeln!(io::stdout(), "IRIS_SETUP_COMMITTED")?;
+            let _ = writeln!(io::stdout(), "IRIS_SETUP_COMMITTED");
         }
         "recover" if args.len() == 3 => {
-            writeln!(io::stdout(), "IRIS_SETUP_RECOVERY: {:?}", recover(&root)?)?;
+            let outcome = recover(&root)?;
+            let _ = writeln!(io::stdout(), "IRIS_SETUP_RECOVERY: {outcome:?}");
         }
         "feed" if args.len() == 4 => stage_feed(&root, argument(&args, 3)?)?,
         "verify-feed" if args.len() == 4 => verify_feed(&root, argument(&args, 3)?)?,
@@ -90,7 +92,7 @@ fn install_payload(args: &[String], root: &std::path::Path) -> Result<(), Error>
     } else {
         "IRIS_SETUP_ALREADY_INSTALLED"
     };
-    writeln!(io::stdout(), "{text}")?;
+    let _ = writeln!(io::stdout(), "{text}");
     Ok(())
 }
 
@@ -108,10 +110,10 @@ fn stage_identity(args: &[String], root: &std::path::Path) -> Result<(), Error> 
     let manifest = stage(root, identity)?;
     save(&root.join(META), &manifest.identity)?;
     save(&root.join(OWNED), &manifest)?;
-    writeln!(
+    let _ = writeln!(
         io::stdout(),
         "Windows installation metadata staged without publishing"
-    )?;
+    );
     Ok(())
 }
 
@@ -147,17 +149,17 @@ fn stage_feed(root: &std::path::Path, location: &str) -> Result<(), Error> {
     feed.validate()?;
     feed.verify_download(&installer_path)?;
     save(&root.join("windows-update-manifest.json"), &feed)?;
-    writeln!(
+    let _ = writeln!(
         io::stdout(),
         "Windows update manifest staged without publishing"
-    )?;
+    );
     Ok(())
 }
 
 fn verify_feed(root: &std::path::Path, location: &str) -> Result<(), Error> {
     let feed: WindowsUpdateFeed = load(&root.join("windows-update-manifest.json"))?;
     feed.verify_download(std::path::Path::new(location))?;
-    writeln!(io::stdout(), "Windows installer matches update manifest")?;
+    let _ = writeln!(io::stdout(), "Windows installer matches update manifest");
     Ok(())
 }
 

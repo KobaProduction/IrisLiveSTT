@@ -151,7 +151,10 @@ Stop while Start is pending queues the stop after capture becomes active.
 The pause/resume/stop buttons and shortcut use the same command owner. The
 OSD displays the live WASAPI peak-level history (40 samples) and the interim
 ASR hypothesis, and presents errors as a modal overlay within its viewport.
-Closing the main window leaves OSD/hotkey/tray alive.
+OSD button actions explicitly wake the hidden root viewport to process typed
+commands; microphone activity coalesces repaint requests at 40 ms intervals.
+External-editor text is not mirrored in the main transcript view. Closing the
+main window leaves OSD/hotkey/tray alive.
 
 A finalized ASR text delta goes directly to the captured external Windows
 editor via UI Automation `send_text`, restoring that exact editor's focus

@@ -7,7 +7,8 @@ Reference checked on 2026-12-11: `blazer/scripts/installer/blazer.nsi`,
 Iris owns `installer/windows/iris-live-stt.nsi` and the native Rust
 `IrisMaintenance.exe` transaction and shutdown helper in
 `rust/tools/windows-installer`. The shipped setup/uninstaller run
-**no PowerShell scripts**.
+**no PowerShell scripts**. Both the main app and `IrisMaintenance.exe` use the
+Windows GUI subsystem, so normal maintenance does not open a console window.
 
 | Behavior | Blazer reference | Iris decision / implementation |
 | --- | --- | --- |
@@ -63,8 +64,9 @@ These are not claimed as equivalent to Blazer:
 - Offline NSIS 3.08 mock-payload compilation checks both Stable and Nightly.
   This is **syntax/packaging verification**, not user-visible runtime behavior.
 - The release workflow's Windows 2025 runner checks compiled NSIS 3.13,
-  exercises the native shutdown helper and performs real silent install/uninstall
-  with a directory containing spaces and a missing intermediate parent.
+  exercises the native shutdown helper and performs real silent install,
+  in-place `/S /UPDATE` and uninstall with a directory containing spaces and a
+  missing intermediate parent; it checks both binaries have the GUI subsystem.
   Do not report that as passing until the workflow run actually succeeds.
 - Native GUI acceptance on the operator's Windows machine is distinct:
   visible directory selection and browsing, existing-path reuse, process

@@ -115,6 +115,8 @@ where
         wake,
         level,
     } = callback;
+    let error_wake = Arc::clone(&wake);
+    let mut last_wake = std::time::Instant::now();
     device
         .build_input_stream(
             config,
@@ -124,6 +126,10 @@ where
                     .iter()
                     .fold(0.0_f32, |acc, sample| acc.max(sample.abs()));
                 level.store(peak.clamp(0.0, 1.0).to_bits(), Ordering::Release);
+                if last_wake.elapsed() >= std::time::Duration::from_millis(40) {
+                    last_wake = std::time::Instant::now();
+                    wake();
+                }
                 for chunk in converter.feed(&mono) {
                     let command = Intent::Audio {
                         generation: generation.load(Ordering::Acquire),
@@ -137,7 +143,7 @@ where
             },
             move |error| {
                 let _ = errors.send(error.to_string());
-                wake();
+                error_wake();
             },
             None,
         )

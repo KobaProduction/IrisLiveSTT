@@ -1,8 +1,12 @@
 //! UI reads one borrowed snapshot and emits typed application commands.
-use crate::{layout::Viewport, screens, theme};
+use crate::{
+    layout::Viewport,
+    screens::{self, PlatformSlot},
+    theme,
+};
 use egui::{Context, Ui};
 use iris_live_stt_application::{Intent, Snapshot};
-use iris_live_stt_domain::settings::Locale;
+use iris_live_stt_domain::{Owner, Phase, settings::Locale};
 use iris_live_stt_presentation::{Controller, Key, Screen, text};
 
 pub struct SpeechView {
@@ -10,6 +14,7 @@ pub struct SpeechView {
     screen: Screen,
     viewport: Viewport,
     appearance: iris_live_stt_domain::settings::Appearance,
+    external_dictation: bool,
 }
 
 impl SpeechView {
@@ -22,28 +27,54 @@ impl SpeechView {
             screen: Screen::Home,
             viewport: Viewport::Mobile,
             appearance,
+            external_dictation: false,
         }
     }
 
     pub fn ui(&mut self, ui: &mut Ui) {
+        self.ui_with(ui, &mut |slot, ui| {
+            if slot == PlatformSlot::Updates {
+                ui.weak("Обновление доступно через установленное приложение Windows или Android.");
+            }
+        });
+    }
+
+    pub fn ui_with(&mut self, ui: &mut Ui, platform: &mut dyn FnMut(PlatformSlot, &mut Ui)) {
         self.controller.refresh();
         let snapshot = self.controller.snapshot().clone();
+        match snapshot.phase {
+            Phase::Capturing(Owner::VoiceKeyboard) | Phase::Paused(Owner::VoiceKeyboard) => {
+                self.external_dictation = true;
+            }
+            Phase::Capturing(Owner::ActivityLive) => self.external_dictation = false,
+            _ => {}
+        }
         if self.appearance != snapshot.settings.appearance {
             theme::apply(ui.ctx(), snapshot.settings.appearance);
             self.appearance = snapshot.settings.appearance;
         }
         self.viewport = Viewport::from_width(ui.available_width());
-        self.render(ui, &snapshot);
+        self.render(ui, &snapshot, platform);
     }
 
-    fn render(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
+    fn render(
+        &mut self,
+        ui: &mut Ui,
+        snapshot: &Snapshot,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+    ) {
         match self.viewport {
-            Viewport::Mobile => self.mobile(ui, snapshot),
-            Viewport::Tablet | Viewport::Desktop => self.wide(ui, snapshot),
+            Viewport::Mobile => self.mobile(ui, snapshot, platform),
+            Viewport::Tablet | Viewport::Desktop => self.wide(ui, snapshot, platform),
         }
     }
 
-    fn mobile(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
+    fn mobile(
+        &mut self,
+        ui: &mut Ui,
+        snapshot: &Snapshot,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+    ) {
         Self::title(ui, snapshot);
         ui.add_space(12.0);
         // Navigation must remain visible even when the transcript scrolls.
@@ -52,10 +83,15 @@ impl SpeechView {
         egui::ScrollArea::vertical()
             .id_salt("iris-mobile-scroll")
             .auto_shrink([false, false])
-            .show(ui, |content| self.content(content, snapshot));
+            .show(ui, |content| self.content(content, snapshot, platform));
     }
 
-    fn wide(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
+    fn wide(
+        &mut self,
+        ui: &mut Ui,
+        snapshot: &Snapshot,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+    ) {
         let nav_width = self.viewport.sidebar_width();
         let available_width = ui.available_width();
         let gap = 2.0_f32.mul_add(ui.spacing().item_spacing.x, 2.0);
@@ -78,7 +114,7 @@ impl SpeechView {
                     egui::ScrollArea::vertical()
                         .id_salt("iris-desktop-scroll")
                         .auto_shrink([false, false])
-                        .show(page, |content| self.content(content, snapshot));
+                        .show(page, |content| self.content(content, snapshot, platform));
                 },
             );
         });
@@ -134,14 +170,19 @@ impl SpeechView {
         }
     }
 
-    fn content(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
+    fn content(
+        &mut self,
+        ui: &mut Ui,
+        snapshot: &Snapshot,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+    ) {
         let mut submit = |intent: Intent| {
             self.controller.submit(intent);
         };
         match self.screen {
-            Screen::Home => screens::home(ui, snapshot, &mut submit),
-            Screen::Models => screens::models(ui, snapshot, &mut submit),
-            Screen::Settings => screens::settings(ui, snapshot, &mut submit),
+            Screen::Home => screens::home(ui, snapshot, !self.external_dictation, &mut submit),
+            Screen::Models => screens::models(ui, snapshot, &mut submit, platform),
+            Screen::Settings => screens::settings(ui, snapshot, &mut submit, platform),
             Screen::About => screens::about(ui, snapshot),
         }
         if let Some(error) = &snapshot.last_error {

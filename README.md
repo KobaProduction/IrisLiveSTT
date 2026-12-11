@@ -84,13 +84,12 @@ are preserved by uninstall. See [the Blazer installer parity audit](docs/windows
 
 ## Windows global dictation prototype
 
-The Windows-only source is being extended with a **Ctrl+Alt+Space** voice
-keyboard and a compact pause/resume/stop overlay that should keep the selected
-editor focused and insert only finalized ASR text. Local models are importable
-through the Windows file chooser, and Settings supports selecting a microphone.
-**This is a local engineering candidate, not an accepted/released Windows
-feature:** actual hotkey operation, focus retention and cross-app text delivery
-need native Windows testing. See [voice-input contract](docs/VOICE_INPUT.md).
+The Windows client includes a **Ctrl+Alt+Space** external-editor voice keyboard,
+compact OSD with microphone activity and Pause/Resume/Stop controls, and an
+on-demand updater in Settings. Models and microphone sources are managed inside
+their respective pages. Only finalized ASR text is delivered to the selected
+external editor. **Native acceptance is still required** for window focus,
+long dictation, silent update/UAC and cross-app text delivery. See [voice-input contract](docs/VOICE_INPUT.md).
 
 ## Set up voice typing
 

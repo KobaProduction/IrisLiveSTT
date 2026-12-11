@@ -8,6 +8,8 @@ mod audio;
 #[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
+mod desktop_chrome;
+#[cfg(windows)]
 mod dictation_panel;
 #[cfg(windows)]
 mod focused_input;
@@ -17,6 +19,8 @@ mod hotkey;
 mod model_dialog;
 #[cfg(windows)]
 mod tray;
+#[cfg(windows)]
+mod updates;
 
 #[cfg(all(windows, test))]
 mod integration_tests;

@@ -65,15 +65,23 @@ try {
         throw 'Installed identity does not match the built setup channel/version.'
     }
     # PE32+ Subsystem=2 is a Windows GUI app; Subsystem=3 would flash a console.
-    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
-    try {
-        $reader.BaseStream.Position = 0x3c
-        $pe = $reader.ReadInt32()
-        $reader.BaseStream.Position = $pe + 24 + 68
-        if ($reader.ReadUInt16() -ne 2) {
-            throw 'IrisLive.exe is not a GUI subsystem executable.'
-        }
-    } finally { $reader.Dispose() }
+    foreach ($program in @($exe, $helper)) {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($program))
+        try {
+            $reader.BaseStream.Position = 0x3c
+            $pe = $reader.ReadInt32()
+            $reader.BaseStream.Position = $pe + 24 + 68
+            if ($reader.ReadUInt16() -ne 2) {
+                throw "Unexpected console subsystem: $program"
+            }
+        } finally { $reader.Dispose() }
+    }
+
+    # The embedded updater uses /S /UPDATE: UAC is the only confirmation.
+    $upgrade = Start-Process -FilePath $setup -ArgumentList '/S /UPDATE' -Wait -PassThru
+    if ($upgrade.ExitCode -ne 0) {
+        throw "Silent in-place update failed ($($upgrade.ExitCode))."
+    }
 
     # NSIS owns login via HKLM Run; Windows launches the value in the
     # signed-in user's ordinary session. No PowerShell or Task Scheduler.

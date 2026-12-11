@@ -9,6 +9,13 @@ use iris_live_stt_domain::{
 };
 use iris_live_stt_presentation::{Key, primary_action, text};
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PlatformSlot {
+    ModelImport,
+    Microphone,
+    Updates,
+}
+
 fn card(ui: &mut Ui, heading: &str, body: impl FnOnce(&mut Ui)) {
     let content_width = (ui.available_width() - 26.0).max(0.0);
     egui::Frame::group(ui.style())
@@ -22,7 +29,12 @@ fn card(ui: &mut Ui, heading: &str, body: impl FnOnce(&mut Ui)) {
         });
 }
 
-pub fn home(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
+pub fn home(
+    ui: &mut Ui,
+    snapshot: &Snapshot,
+    show_transcript: bool,
+    submit: &mut dyn FnMut(Intent),
+) {
     let locale = snapshot.settings.locale;
     card(ui, text(locale, Key::Live), |ui| {
         ui.label(
@@ -57,6 +69,14 @@ pub fn home(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
         });
     });
     ui.add_space(10.0);
+    if !show_transcript {
+        ui.weak(if locale == Locale::Russian {
+            "Внешняя диктовка: текст направляется прямо в выбранное поле."
+        } else {
+            "External dictation: words go directly into the selected field."
+        });
+        return;
+    }
     card(ui, text(locale, Key::Transcript), |ui| {
         let transcript = &snapshot.transcript;
         if transcript.is_empty() {
@@ -84,7 +104,12 @@ pub fn home(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
     });
 }
 
-pub fn models(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
+pub fn models(
+    ui: &mut Ui,
+    snapshot: &Snapshot,
+    submit: &mut dyn FnMut(Intent),
+    platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+) {
     let locale = snapshot.settings.locale;
     card(ui, text(locale, Key::Models), |ui| {
         if snapshot.models.is_empty() {
@@ -96,9 +121,20 @@ pub fn models(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) 
                 submit(Intent::SelectModel(model.id.clone()));
             }
         }
-        if ui.button("↻").clicked() {
-            submit(Intent::RefreshModels);
-        }
+        ui.horizontal(|row| {
+            if row
+                .button(if locale == Locale::Russian {
+                    "Обновить список"
+                } else {
+                    "Refresh models"
+                })
+                .clicked()
+            {
+                submit(Intent::RefreshModels);
+            }
+        });
+        ui.separator();
+        platform(PlatformSlot::ModelImport, ui);
     });
     ui.add_space(10.0);
     card(ui, text(locale, Key::Languages), |ui| {
@@ -157,9 +193,15 @@ fn manual_languages(
     }
 }
 
-pub fn settings(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
+pub fn settings(
+    ui: &mut Ui,
+    snapshot: &Snapshot,
+    submit: &mut dyn FnMut(Intent),
+    platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+) {
     let locale = snapshot.settings.locale;
     card(ui, text(locale, Key::Settings), |ui| {
+        platform(PlatformSlot::Microphone, ui);
         ui.label(text(locale, Key::Languages));
         ui.horizontal(|ui| {
             for (value, label) in [
@@ -200,12 +242,7 @@ pub fn settings(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)
     });
     ui.add_space(10.0);
     card(ui, text(locale, Key::Updates), |ui| {
-        ui.weak(text(locale, Key::UpdateNotIntegrated));
-        if ui.button(text(locale, Key::CheckUpdates)).clicked() {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(
-                "https://github.com/KobaProduction/IrisLiveSTT/releases",
-            ));
-        }
+        platform(PlatformSlot::Updates, ui);
     });
 }
 

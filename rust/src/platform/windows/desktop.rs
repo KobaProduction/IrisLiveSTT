@@ -1,20 +1,21 @@
 //! Blazer-style eframe shell: one Rust core, one egui view, Windows WASAPI.
 use crate::{
     audio::MicStream,
+    desktop_chrome::DesktopChrome,
     dictation_panel,
     focused_input::{EditorTarget, TextCursor},
     hotkey::HotkeyListener,
     model_dialog,
     tray::{Action as TrayAction, Tray},
+    updates::WindowsUpdater,
 };
 use eframe::egui;
 use iris_live_stt_application::{Intent, SpeechApplication};
 use iris_live_stt_client_core::ClientHandle;
 use iris_live_stt_client_ui::SpeechView;
-use iris_live_stt_domain::{Owner, Phase, settings::Locale};
+use iris_live_stt_domain::{Owner, Phase};
 use iris_live_stt_infrastructure::{ModelDirectory, NativeRecognizer, RedbSettingsStore};
 use iris_live_stt_presentation::Controller;
-use iris_live_stt_presentation::Screen;
 use iris_live_stt_windows_installer::{InstalledIdentity, META, load};
 use std::{
     collections::VecDeque,
@@ -65,6 +66,7 @@ pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
                 creation.egui_ctx.clone(),
                 models,
                 close_signal,
+                program_dir.to_path_buf(),
             )?))
         }),
     )?;
@@ -126,6 +128,7 @@ struct DesktopApp {
     tray: Tray,
     exit_requested: bool,
     close_signal: PathBuf,
+    updater: WindowsUpdater,
 }
 
 impl DesktopApp {
@@ -135,6 +138,7 @@ impl DesktopApp {
         repaint: egui::Context,
         model_dir: ModelDirectory,
         close_signal: PathBuf,
+        program_dir: PathBuf,
     ) -> Result<Self, String> {
         let tray = Tray::new(&repaint).map_err(|error| error.to_string())?;
         let (errors_tx, errors) = mpsc::channel();
@@ -145,6 +149,7 @@ impl DesktopApp {
             Err(problem) => (None, Some(problem)),
         };
         let show_initial_error = hotkey_error.is_some();
+        let updater = WindowsUpdater::new(&program_dir, repaint.clone());
         Ok(Self {
             view,
             client,
@@ -174,6 +179,7 @@ impl DesktopApp {
             tray,
             exit_requested: false,
             close_signal,
+            updater,
         })
     }
 
@@ -221,19 +227,20 @@ impl DesktopApp {
         self.poll_hotkey();
         self.process_palette_actions();
         self.update_capture();
+        self.updater.poll();
         self.reconcile_voice_session();
         self.insert_committed_text();
         self.update_waveform();
         self.show_palette(ctx);
         // Installer requests are stored in the protected installation
         // directory, including while the main window is hidden in the tray.
-        ctx.request_repaint_after(std::time::Duration::from_millis(
-            if self.capture.is_some() || self.voice_palette {
-                80
-            } else {
-                250
-            },
-        ));
+        ctx.request_repaint_after(std::time::Duration::from_millis(if self.voice_palette {
+            33
+        } else if self.capture.is_some() {
+            80
+        } else {
+            250
+        }));
         if self.voice_palette {
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
         }
@@ -504,101 +511,6 @@ impl DesktopApp {
             let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
         }
     }
-
-    fn show_model_import(&mut self, ui: &mut egui::Ui) {
-        let idle = self
-            .client
-            .snapshot()
-            .is_some_and(|snapshot| snapshot.phase == Phase::Idle);
-        ui.horizontal(|row| {
-            if row
-                .add_enabled(idle, egui::Button::new("Импорт модели .tzf / Silero VAD…"))
-                .clicked()
-            {
-                self.import_notice = Some(self.import_selected_model());
-            }
-        });
-        if let Some(message) = &self.import_notice {
-            ui.label(message);
-        }
-        ui.separator();
-    }
-
-    fn import_selected_model(&self) -> String {
-        let Some(selected) = model_dialog::select_model_file() else {
-            return "Импорт отменён".into();
-        };
-        match self.model_dir.import_file(&selected) {
-            Ok(name) => {
-                let _ = self.client.send(Intent::RefreshModels);
-                format!("Импортировано: {name}")
-            }
-            Err(error) => format!("Ошибка импорта: {}", error.detail),
-        }
-    }
-
-    fn show_microphone_status(&mut self, ui: &mut egui::Ui) {
-        let Some(snapshot) = self.client.snapshot() else {
-            return;
-        };
-        let chosen = snapshot.settings.microphone_device.as_deref();
-        let idle = snapshot.phase == Phase::Idle;
-        let label = chosen.unwrap_or("Системный микрофон");
-        ui.horizontal_wrapped(|row| {
-            row.label("Источник звука:");
-            row.add_enabled_ui(idle, |row| {
-                egui::ComboBox::from_id_salt("iris-microphone-source")
-                    .selected_text(label)
-                    .show_ui(row, |choices| {
-                        if choices
-                            .selectable_label(chosen.is_none(), "Системный микрофон")
-                            .clicked()
-                        {
-                            let _ = self.client.send(Intent::SetMicrophoneDevice(None));
-                        }
-                        for name in &self.microphones {
-                            if choices
-                                .selectable_label(chosen == Some(name), name)
-                                .clicked()
-                            {
-                                let _ = self
-                                    .client
-                                    .send(Intent::SetMicrophoneDevice(Some(name.clone())));
-                            }
-                        }
-                    });
-            });
-            if row.button("↻").clicked() {
-                self.microphones = MicStream::device_names().unwrap_or_default();
-            }
-        });
-        self.show_microphone_meter(ui, chosen);
-    }
-
-    fn show_microphone_meter(&self, ui: &mut egui::Ui, chosen: Option<&str>) {
-        if !self
-            .client
-            .snapshot()
-            .is_some_and(|snapshot| snapshot.settings.microphone_meter)
-        {
-            return;
-        }
-        let level = if self.capture.is_some() {
-            f32::from_bits(self.microphone_level.load(Ordering::Acquire))
-        } else {
-            0.0
-        };
-        ui.horizontal_wrapped(|ui| {
-            ui.label(if self.view.locale() == Locale::Russian {
-                "Микрофон:"
-            } else {
-                "Microphone:"
-            });
-            ui.weak(chosen.unwrap_or(&self.microphone_name));
-            ui.add(egui::ProgressBar::new(level.clamp(0.0, 1.0)).desired_width(100.0));
-        });
-        ui.separator();
-    }
 }
 
 impl eframe::App for DesktopApp {
@@ -618,16 +530,19 @@ impl eframe::App for DesktopApp {
             let _ = self.client.send(Intent::Backgrounded(Owner::ActivityLive));
         }
         self.had_focus = focused;
-        if self.view.screen() == Screen::Settings {
-            self.show_microphone_status(ui);
-        }
-        if self.view.screen() == Screen::Models {
-            self.show_model_import(ui);
-        }
-        if let Some(error) = &self.hotkey_error {
-            ui.colored_label(egui::Color32::from_rgb(240, 110, 110), error);
-        }
-        self.view.ui(ui);
+
+        let mut chrome = DesktopChrome {
+            client: &self.client,
+            model_dir: &self.model_dir,
+            import_notice: &mut self.import_notice,
+            microphones: &mut self.microphones,
+            microphone_name: &self.microphone_name,
+            microphone_level: &self.microphone_level,
+            capturing: self.capture.is_some(),
+            updater: &mut self.updater,
+        };
+        self.view
+            .ui_with(ui, &mut |slot, content| chrome.render(slot, content));
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
