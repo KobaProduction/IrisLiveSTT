@@ -37,7 +37,7 @@
   already recognized words in local preferences. A WAV recording is closed to
   release the mic and offered for transcription on return; it is not decoded
   secretly in the background. This avoids monopolizing the engine when the
-  user switches to Koba Speech's voice keyboard in another app.
+  user switches to Iris Live STT's voice keyboard in another app.
 - `LiveRecognition` still serializes all native use on `Engine`'s single worker.
   If Activity Live already requested Stop, the voice keyboard may reserve the
   next slot; it never runs the native model handle concurrently. Handoff and
@@ -135,6 +135,46 @@
   Because `REQUEST_INSTALL_PACKAGES` is subject to Google Play policy, the
   current updater targets sideloaded GitHub APK distribution. A future Play
   Store build may need to delegate updates to the Play installer instead.
+
+## Windows desktop — global voice keyboard candidate
+
+The Windows-only Rust platform adapter owns a prototype **Ctrl+Alt+Space**
+global hotkey (`RegisterHotKey`, no low-level keyboard hook or keylogging).
+When invoked while a *different* app is active, it captures that app's focused
+HWND, starts the existing exclusive `VoiceKeyboard` session, and requests a
+compact egui viewport with **Pause/Resume** and **Stop**. Repeating the hotkey
+while this session is active toggles Pause/Resume; Stop finalizes and releases
+the mic. The palette requests a nonactivating viewport via egui/winit
+(`with_active(false)`). Clicking its controls can temporarily move focus;
+the UI Automation adapter restores focus to the original editor only while
+that editor remains the authorized target. Native Windows acceptance is still
+required.
+
+The platform text adapter sends **only newly finalized** transcript characters
+through UI Automation's literal-text keyboard API, never the ever-changing
+partial hypothesis. It does not modify the clipboard, erase the field, replay
+old committed text, or send to an unrelated focused editor. It pauses when
+focus moves to a different application or editable element. The adapter
+requires a focusable `Edit` or `Document` UI Automation element and checks
+`IsPassword` before sending characters, including browser-exposed password
+inputs. Providers that do not report accurate UI Automation properties and
+elevated/UIPI-protected editors still require real-app acceptance.
+
+Windows source-selection is persisted as an optional CPAL input-device name
+under the existing transactionally stored settings; the system default is the
+fallback. Changing a device is disabled during an active session. Main-page
+`Models` offers a native file picker for `.tzf` or `silero_vad.onnx` and an
+atomic import into the per-channel models folder, refusing collisions, unsafe
+names and unexpected TZF magic. A manual GitHub Releases link is available,
+but in-app verified updater downloads and installation are not yet integrated;
+there are no published Windows installers as of this local work.
+
+**Validation boundary:** source/host Rust checks are not Windows hotkey, focus,
+input insertion, mic-switching or editor compatibility tests. Before claiming
+Windows completion, compile and run the new binary on KOBA-LAPTOP; verify
+Notepad/browser fields, modal overlay nonactivation, UTF-16 insertion, Stop,
+Pause/Resume, focus changes, password input and different DPI settings. Do
+not install, push, publish or enable autostart without explicit authorization.
 
 ## Host regression checks
 

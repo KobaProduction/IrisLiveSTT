@@ -951,15 +951,15 @@ public class MainActivity extends Activity {
                 R.string.update_retry, null);
         io.execute(() -> {
             try {
-                ReleaseUpdater.Release release = ReleaseUpdater.findLatest(getPackageName());
+                ReleaseUpdater.Release release = ReleaseUpdater.findLatest(this);
                 ui.post(() -> {
                     completeUpdateOperation();
                     if (!updateDialogVisible()) return;
-                    if (release.tag.equals(getString(R.string.built_release_tag))) {
+                    if (release == null) {
                         updateDialogState(getString(R.string.update_current), false,
                                 R.string.update_close, () -> updateDialog.dismiss());
                     } else {
-                        updateDialogState(getString(R.string.update_prompt, release.tag), false,
+                        updateDialogState(getString(R.string.update_prompt, release.display), false,
                                 R.string.update_download, () -> downloadUpdate(release));
                     }
                 });
@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
                     completeUpdateOperation();
                     downloadedUpdate = apk;
                     if (!updateDialogVisible()) return;
-                    updateDialogState(getString(R.string.update_verified, release.tag), false,
+                    updateDialogState(getString(R.string.update_verified, release.display), false,
                             R.string.update_install, this::installDownloadedUpdate);
                 });
             } catch (Exception e) {

@@ -73,6 +73,25 @@ Upstream `dkaraush/tinyasr` also publishes newer **TZF3** generations of some of
 these (`ar`, `fr-de`, `id-ms`, `zh`, and refreshed `en-fa` / `en-ru-uk`). Both
 generations load; the packs above are the ones Telegram currently serves.
 
+### Pinned upstream TZF3 models for the Rust Windows/Android preview
+
+The model archives in upstream `dkaraush/tinyasr` commit
+`e034289132667fa8e87dd8d474a4dc59d447b2dc` were decompressed and
+independently SHA-256 checked on KOBA-LAPTOP on 2026-12-10. These are **not**
+the older Telegram TZF2 downloads above; do not overwrite the historical
+hashes with TZF3 digests. Both TZF3 packs have `TZF3` file magic.
+
+| Pinned upstream file | Uncompressed bytes | SHA-256 |
+|---|---:|---|
+| `en-ru-uk.tzf` | 38,257,705 | `78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69` |
+| `en-fa.tzf` | 34,619,127 | `35464d05b0f542c898a1194fb7d5abcb99f2743760abcf4dc48934e08a0583c8` |
+| `silero_vad.onnx` | 2,327,524 | `1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3` |
+
+`scripts/stage-android-models.ps1` verifies this pinned TZF3 set and stages
+it under the ignored Rust target and Android Full assets.
+`scripts/install-windows-models.ps1` copies verified files into the selected
+Windows application data directory without overwriting existing models.
+
 Each language pack contains **English** as its first language (the shared
 token block), which is why auto-detect so readily lands on `en`.
 

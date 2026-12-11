@@ -1,14 +1,16 @@
 <div align="center">
 
-# Koba Speech (tinyasr Android fork)
+# Iris Live STT
 
-**Offline, on-device speech recognition for Android — no account and no audio uploads.**
+by **Koba Production** · Windows x64 and Android ARM64
+
+**Private live speech-to-text on Windows and Android — no account and no audio uploads.**
 
 Captions while you speak · transcribe any audio file · be the phone's dictation engine
 
-[![build](https://github.com/KobaProduction/tinyasr/actions/workflows/build.yml/badge.svg)](https://github.com/KobaProduction/tinyasr/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/KobaProduction/tinyasr?include_prereleases&label=preview&color=2a6fdb)](https://github.com/KobaProduction/tinyasr/releases)
-[![downloads](https://img.shields.io/github/downloads/KobaProduction/tinyasr/total?color=2a6fdb)](https://github.com/KobaProduction/tinyasr/releases)
+[![build](https://github.com/KobaProduction/IrisLiveSTT/actions/workflows/build.yml/badge.svg)](https://github.com/KobaProduction/IrisLiveSTT/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/KobaProduction/IrisLiveSTT?include_prereleases&label=preview&color=2a6fdb)](https://github.com/KobaProduction/IrisLiveSTT/releases)
+[![downloads](https://img.shields.io/github/downloads/KobaProduction/IrisLiveSTT/total?color=2a6fdb)](https://github.com/KobaProduction/IrisLiveSTT/releases)
 ![platform](https://img.shields.io/badge/platform-Android%2023%2B%20arm64-3ddc84)
 ![engine](https://img.shields.io/badge/engine-tinyasr%20(Zipformer%20RNN--T)-b45)
 ![license](https://img.shields.io/badge/engine%20license-GPL--3.0-blue)
@@ -20,7 +22,18 @@ Captions while you speak · transcribe any audio file · be the phone's dictatio
 
 ## Download
 
-Get a signed Koba Speech preview APK from [**KobaProduction Releases**](https://github.com/KobaProduction/tinyasr/releases) (tagged `koba-v*`):
+The last already-published Android preview is available from
+[**Iris Live STT Releases**](https://github.com/KobaProduction/IrisLiveSTT/releases)
+(tagged `koba-v*`). That is the **historical** format, not a tag used for new
+builds. All further development is currently **local only**; no new APK is
+being published until release validation is authorized.
+The GitHub repository has been renamed to `KobaProduction/IrisLiveSTT`.
+Already installed Preview 9 clients hard-code the previous repository URL
+and may reject renamed release asset links. A safe signed in-app migration
+is not yet verified; manual installation with the same package ID and
+signing certificate is the fallback.
+The target version/update contract follows Blazer's `Nightly X.Y.N` and
+immutable Stable `vX.Y`, with an explicit publish action and verified manifest:
 
 | Build | Size | Models | For |
 |---|---|---|---|
@@ -38,7 +51,7 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 | 🎧 **Audio file** | Any file the phone decodes — m4a, mp3, ogg, wav, flac, 3gp… Transcribed with the full-context pass (best punctuation). |
 | 🎙️ **Record** | Capture a note, then transcribe it the same way. |
 | ⚡ **Live captions** | Engines' streaming mode: committed words stay, the not-yet-final tail is shown in the accent colour and replaced as it firms up. |
-| 📤 **Share to tinyasr** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
+| 📤 **Share to Iris Live STT** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
 | 🗣️ **Phone speech engine** | Registers an `android.speech.RecognitionService` for apps that use Android's speech API. |
 | ⌨️ **Voice input** | Auxiliary voice IME and default-capable voice-only keyboard. Live text appears directly in the active editor. |
 | 🌐 **Recognition languages** | One selection per model: Auto (all model languages) or one/more explicit languages; detect only among the selected languages. |
@@ -47,20 +60,38 @@ pick `*.tzf` files plus `silero_vad.onnx`.
 
 ## Optional GitHub updates
 
-Tap **Check for updates** in Koba Speech to query public KobaProduction GitHub
-Releases in a dedicated dialog. If `api.github.com` cannot be resolved, the
-app also tries the public Atom feed at `github.com`; network failures are shown
-inside the dialog with Retry and a shortcut to Android app settings where
-per-app mobile data may need to be enabled. The app does not check automatically. Confirm a download to obtain
-an APK for the current flavor (`full` or `core`). It verifies GitHub's SHA-256
-digest, package identity, signing certificate and increasing Android version
-code before opening the Android installer. Installation requires separate user
-confirmation; Android may ask permission to install packages from Koba Speech.
-No microphone recording or transcript is uploaded during this operation.
+The existing published Preview 9 uses the legacy `koba-v*` update lookup.
+The **local, not-yet-released** replacement follows Blazer: a signed/hashed
+`release-manifest.json`, a rolling `nightly` channel and immutable `vX.Y`
+Stable releases. It compares release channel, full Git commit identity,
+versionCode, exact APK metadata, SHA-256 and the installed Android signature.
+The user still initiates checking/downloading and Android confirms installation.
+No automatic checks, audio uploads or release publication are enabled.
+See [release/update contract](docs/releases.md), including the explicit
+Preview 9-to-Stable compatibility limitation.
+
+## Windows desktop preview
+
+The local Rust/egui Windows x64 client uses pinned tinyasr TZF3 models with
+Silero VAD. The on-device default microphone is captured through WASAPI and
+normalized to 16kHz mono. See [`rust/README.md`](rust/README.md) for verified
+model staging and Stable/Nightly model directories. The native Windows EXE and
+installer were compiled locally, but are **not yet published or production
+accepted**; spoken-word recognition remains to be verified end to end.
+
+## Windows global dictation prototype
+
+The Windows-only source is being extended with a **Ctrl+Alt+Space** voice
+keyboard and a compact pause/resume/stop overlay that should keep the selected
+editor focused and insert only finalized ASR text. Local models are importable
+through the Windows file chooser, and Settings supports selecting a microphone.
+**This is a local engineering candidate, not an accepted/released Windows
+feature:** actual hotkey operation, focus retention and cross-app text delivery
+need native Windows testing. See [voice-input contract](docs/VOICE_INPUT.md).
 
 ## Set up voice typing
 
-1. Open Koba Speech, select the desired model, and tap **Recognition languages**.
+1. Open Iris Live STT, select the desired model, and tap **Recognition languages**.
    Choose Auto for all model languages, or Manual to enable the language
    selector (for example English + Russian, without Ukrainian). Auto clears
    and disables that selector. One language pins recognition; several let
@@ -68,8 +99,8 @@ No microphone recording or transcript is uploaded during this operation.
 2. The same selection applies to recordings, files, Live, the voice keyboard,
    and RecognitionService. There is no second language selector.
 3. Tap **Enable keyboards**, grant microphone access, and enable the desired
-   input method in Android settings. **Koba Speech voice input** is an auxiliary
-   voice IME; **Koba Speech voice keyboard** can be made the system default.
+   input method in Android settings. **Iris Live STT voice input** is an auxiliary
+   voice IME; **Iris Live STT voice keyboard** can be made the system default.
    Both are voice-only, with no text keys or secondary transcript field.
 4. Selecting the voice IME begins dictation. **Pause** releases the microphone
    and preserves already recognized text; **Resume / Пуск** restarts recognition
@@ -109,16 +140,28 @@ or non-text input fields. See [voice-input verification](docs/VOICE_INPUT.md).
 </p>
 -->
 
-## Rust migration
+## Engineering contract and Rust migration
 
-The next architecture is modeled on the separation used by
+**Clean Architecture / DDD is mandatory** for new and migrated Iris Live STT
+code. The authoritative [agent entry map](AGENTS.md),
+[architecture](docs/architecture.md) and [local development/quality gates](docs/development.md)
+require inward dependencies and strict Clippy cognitive complexity ≤20,
+plus an additional Briareus-style structural function analysis.
+Development stays local until a new explicit publication request.
+
+
+The next architecture is now being implemented locally and modeled on the separation used by
 [KobaProduction/Blazer](https://github.com/KobaProduction/Blazer): a shared
-Rust domain/application/core, native egui main screens, and small Android
-platform adapters for microphone, IME and system updates. The initial Rust
-session-ownership crate and the staged plan are in
-[`docs/RUST_MIGRATION.md`](docs/RUST_MIGRATION.md). The current signed APK
-still runs the existing Java/JNI integration; no parallel native decoder or
-re-signing has been introduced.
+Rust domain/application/core, egui 0.37 main screens shared by Windows and
+Android, and small platform adapters for microphone, IME and updates. New
+Rust crates include a real tinyasr decoder adapter, settings storage, event-driven
+client-core, UI and Windows/Android platform entrypoints. Read
+[`docs/RUST_MIGRATION.md`](docs/RUST_MIGRATION.md) and
+[`rust/README.md`](rust/README.md) for precise implementation and test status.
+The current signed APK still runs the existing Java/JNI integration. An
+optional `rustPreview` Android build type now contains a locally integrated
+Rust egui renderer and microphone bridge; its APK **has been compiled and verified structurally, but not device-tested**. See [Rust workspace](rust/README.md). Nothing has been
+published or switched over to the Rust GUI.
 
 ## Documentation
 
@@ -126,6 +169,8 @@ re-signing has been introduced.
 |---|---|
 | [`docs/IDEA.md`](docs/IDEA.md) | The idea, the architecture, and the design decisions behind it |
 | [`docs/RUST_MIGRATION.md`](docs/RUST_MIGRATION.md) | Rust migration, Blazer reference, Android ownership and signing contracts |
+| [`docs/releases.md`](docs/releases.md) | Stable/Nightly versions, signed manifest, compatibility and update policy |
+| [`docs/development.md`](docs/development.md) | Strict Rust Clippy, AST architecture checks and offline quality commands |
 | [`docs/FORENSIC.md`](docs/FORENSIC.md) | How Telegram's on-device transcription was reverse-engineered, step by step |
 | [`docs/MODELS.md`](docs/MODELS.md) | Engine and pack reference: sizes, SHA-256, TZF container, architecture |
 | [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) | Checklist to reproduce all of this on a future Telegram version |
@@ -171,15 +216,17 @@ export ANDROID_HOME=/path/to/android-sdk
 ./gradlew assembleDebug        # -> app/build/outputs/apk/{core,full}/debug/
 ```
 
-`core` ships the engine only (`dev.tinyasr.app.core`, so it installs alongside
-`full`); `full` bundles `en-fa`, `en-ru-uk` and `silero_vad.onnx`. Both are
+`core` ships the engine only (the historical signed Stable package ID is
+`dev.tinyasr.app.core`, so it installs alongside full); `full` bundles
+`en-fa`, `en-ru-uk` and `silero_vad.onnx`. Current local debug builds use
+`.debug` package IDs so they cannot overwrite the signed Stable app. Both are
 guarded by `scripts/check-layout.sh` and Android Lint (0 errors) in CI —
 `.github/workflows/build.yml` builds both APKs on every push.
 
 ## Getting the models
 
 Every pack Telegram currently serves is attached to
-[**Releases**](https://github.com/KobaProduction/tinyasr/releases) — `en`, `es`,
+[**Releases**](https://github.com/KobaProduction/IrisLiveSTT/releases) — `en`, `es`,
 `fa`, `uz`, `km`, plus `silero_vad.onnx` and `tinylid.bin`. A `core` install
 needs just one `*.tzf` and `silero_vad.onnx`.
 

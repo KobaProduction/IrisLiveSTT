@@ -1,0 +1,23 @@
+{
+  "source_revision": "e034289132667fa8e87dd8d474a4dc59d447b2dc",
+  "models": [
+    {
+      "name": "en-fa.tzf",
+      "compressed": "en-fa.tzf.gz",
+      "size": 34619127,
+      "sha256": "35464d05b0f542c898a1194fb7d5abcb99f2743760abcf4dc48934e08a0583c8"
+    },
+    {
+      "name": "en-ru-uk.tzf",
+      "compressed": "en-ru-uk.tzf.gz",
+      "size": 38257705,
+      "sha256": "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69"
+    },
+    {
+      "name": "silero_vad.onnx",
+      "compressed": "silero_vad.onnx.gz",
+      "size": 2327524,
+      "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+    }
+  ]
+}

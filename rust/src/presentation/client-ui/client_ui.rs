@@ -1,0 +1,9 @@
+//! Shared egui 0.37 application for Windows and the Android renderer.
+//! Uses Blazer's adaptive screen/navigation pattern with speech-owned state.
+mod layout;
+mod screens;
+mod theme;
+mod view;
+
+pub use layout::Viewport;
+pub use view::SpeechView;

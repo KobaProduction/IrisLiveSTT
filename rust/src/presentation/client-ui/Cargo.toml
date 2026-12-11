@@ -1,0 +1,20 @@
+[package]
+name = "iris-live-stt-client-ui"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "client_ui.rs"
+
+[dependencies]
+egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
+iris-live-stt-application = { path = "../../application" }
+iris-live-stt-domain = { path = "../../domain" }
+iris-live-stt-presentation = { path = "../shared" }
+
+[lints]
+workspace = true

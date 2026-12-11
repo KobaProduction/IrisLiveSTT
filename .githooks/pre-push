@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Offline repository gate. Publishing authorization remains a separate rule.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+bash scripts/verify-local.sh

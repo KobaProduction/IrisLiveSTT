@@ -1,0 +1,109 @@
+# Iris Live STT — Rust-only local quality gate
+
+## Единственный источник правил Briareus: V1
+
+За основу взята **только ветка `v1`** репозитория
+[`KobaProduction/Briareus`](https://github.com/KobaProduction/Briareus/tree/v1),
+её действующие документы `docs/operations/testing.md`,
+`scripts/quality-native/src/rust_structure.rs` и
+`scripts/quality-native/src/lib.rs`. Применяется собственный Rust-анализатор
+Iris Live STT, адаптированный к текущему Cargo workspace.
+
+В Briareus V1 структурный анализ на `syn` задаёт следующие *точные* пределы:
+
+| Параметр | Production | Тесты |
+| --- | ---: | ---: |
+| Структурный branch/nesting score | **20** | **35** |
+| Строки тела функции | 80 | 160 |
+| Глубина вложенности | 4 | 5 |
+| Аргументы | 7 | 7 |
+
+Важно: структурный score в V1 — отдельная AST-эвристика, **не** метрика
+`clippy::cognitive_complexity`. Отдельного порога Clippy для когнитивной
+сложности Briareus V1 не задаёт. Поэтому для Iris Live STT установлен
+**собственный порог Clippy 20**, согласованный с V1 production score,
+но не приписываемый оригинальному репозиторию.
+
+Briareus V1 использует Rustfmt, Clippy `--all-targets -- -D warnings`,
+Rust-тесты и собственную проверку структуры функций. В Iris Live STT
+дополнительно сохранены проектные Rust-проверки `pedantic` и `nursery`,
+запреты `panic`, `unwrap`/`expect`, `todo`, `dbg!` и `unsafe` внутри domain.
+Эти дополнения — **правила Iris Live STT**, а не заимствование из другой ветки.
+
+## Язык реализации
+
+**Новая кодовая база, Rust-ядро, quality-gates и release tooling — Rust.**
+Допускается минимальная оболочка Android на Java/JNI, необходимая для
+`InputMethodService`, `AudioRecord` и системного PackageInstaller, а также
+обычные декларативные конфигурации и Bash-оркестрация. Новый Python как
+язык реализации, генераторов, release/quality-инструментов и новых тестовых
+хранилищ не допускается. Существующие исторические Python-скрипты старого
+проекта не становятся образцом для переноса или расширения.
+
+Clean Architecture — самостоятельное обязательное правило Iris Live STT,
+описанное в [architecture.md](architecture.md), со ссылкой на универсальный
+[AI Agent Workflow](https://github.com/ArthurKoba/ai-agent-workflow).
+
+## Локальная проверка
+
+Из корня репозитория, без публикации:
+
+```sh
+bash scripts/verify-rust.sh
+bash scripts/verify-local.sh
+```
+
+Rust-gate запускает `cargo fmt` только для first-party crates, Clippy с порогом
+20, Rust unit-тесты, структурный анализ на `syn`, проверку Cargo-зависимостей
+и ABI-smoke для JNI-объявлений. Он не форматирует `third_party/tinyasr`.
+JNI-smoke компилирует host `.so` и сверяет 16 JNI-методов с Java-объявлениями;
+тестирует EGR2-пакеты, касания, восстановление атласа и PCM16-конвертер.
+Это не подменяет сборку `aarch64-linux-android`, компиляцию нового Java Activity
+или реальный тест на устройстве. Вариант `rustPreview` проверяется статически
+через `scripts/check-rust-android-variant.sh`.
+Полный локальный gate дополняет их проверкой версионирования Stable/Nightly,
+трёхплатформенного манифеста (два Android APK и Windows x64 Setup),
+синтетической транзакции установки/отката с двумя встроенными моделями,
+проверкой единого `scripts/pinned-models.json` против источника tinyasr и
+всех трёх Windows PowerShell-потребителей,
+paginated Nightly asset cleanup (предшественник и часовой grace period)
+и текущими Android host-тестами. Дополнительный транспорт обновлений
+проверяется адресно с `--features github-updates`; обычный офлайн-гейт
+не обращается к GitHub.
+
+Команды не запускают GitHub Actions, не создают релизы и не затрагивают
+ключ подписи. Android APK/Gradle/JNI и физическое устройство требуют
+отдельной приёмки. Не подменять отсутствие Android SDK успешным Cargo test.
+
+## Защита Git и публикации
+
+Отслеживаемые `.githooks/pre-commit` проверяют пробелы и Rustfmt;
+`.githooks/pre-push` запускает полный `scripts/verify-local.sh`.
+В новом checkout их можно подключить локальной конфигурацией Git,
+когда публикация будет разрешена оператором. Наличие hooks не отменяет
+прямой запрет на push и релизы в текущей задаче.
+
+## Windows hardware acceptance tests
+
+The default local gate never opens the microphone or requires model downloads.
+For an explicit local Windows microphone/model test after verified pinned packs
+have been installed, run the two intentionally ignored integration tests. They
+do not record or upload audio:
+
+```powershell
+$env:IRIS_MODEL_DIR = "$env:LOCALAPPDATA\Koba Production\Iris Live STT\models"
+cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-infrastructure --lib verified_models_load_and_process_silent_audio -- --ignored --nocapture
+cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLiveSTT live_wasapi_input_receives_samples_without_recording_audio -- --ignored --nocapture
+cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLiveSTT live_microphone_reaches_rust_tinyasr_without_storing_audio -- --ignored --nocapture
+```
+
+The third test checks the actual microphone -> resampler -> model -> ASR
+worker path without saving audio. The tests do **not** prove recognition
+accuracy with speech, capture in an unfocused window, or long dictation.
+
+## Windows packaging status
+
+Strict Rust checks include `iris-live-stt-windows-installer`, whose offline
+unit tests validate installation identity, owned file paths, SHA-256 and
+update-feed channel/version rules. Full Windows NSIS compilation is an
+independent platform acceptance gate and is **not** inferred from Rust tests.

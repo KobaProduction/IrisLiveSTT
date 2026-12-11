@@ -1,7 +1,8 @@
-name: build
+name: Iris Live STT checks and unsigned APK artifacts
 
+# Standalone debug APKs are operator-triggered. main/stable run the complete
+# cross-platform release gate in releases.yml, without duplicate unsigned builds.
 on:
-  push:
   workflow_dispatch:
 
 jobs:
@@ -9,6 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Needed for immutable Preview 9 source compatibility check.
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -26,13 +30,11 @@ jobs:
       - name: Install SDK packages
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
-      # First Rust migration slice is independent of Android and needs no network.
-      - name: Check Koba Speech Rust core contract
+      - name: Check local-equivalent strict source gate
         run: |
           rustup component add rustfmt clippy
-          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
-          cargo test --manifest-path rust/Cargo.toml --locked --offline
-          cargo clippy --manifest-path rust/Cargo.toml --all-targets --offline -- -D warnings
+          cargo fetch --manifest-path rust/Cargo.toml --locked
+          bash scripts/verify-local.sh
 
       # Builds the tinyasr engine for arm64 from its pinned revision and stages
       # the static library, the header and the model packs for the "full" flavor.
@@ -41,80 +43,28 @@ jobs:
           rustup target add aarch64-linux-android
           scripts/build-engine.sh
 
-      - name: Check language policy, dictation and layouts
-        run: |
-          scripts/check-language-policy.sh
-          scripts/check-dictation-draft.sh
-          scripts/check-incremental-dictation.sh
-          scripts/check-live-timing.sh
-          scripts/check-update-rules.sh
-          scripts/check-layout.sh
-          scripts/check-voice-panel-ui.sh
-          scripts/check-voice-pause.sh
-          scripts/check-audio-sharing.sh
-          scripts/check-screen-awake.sh
-
       - name: Assemble debug APKs
         run: |
-          # Run numbers increase within this workflow, including across release tags.
-          export TINYASR_VERSION_CODE=$((4 + GITHUB_RUN_NUMBER))
-          export KOBA_RELEASE_TAG="$GITHUB_REF_NAME"
+          # Ordinary CI builds are local-development identity, never signed
+          # with the permanent release key, and never published as releases.
           gradle assembleCoreDebug assembleFullDebug --no-daemon
 
       - name: Prepare and verify installable APKs
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/core/debug/app-core-debug.apk dist/tinyasr-core-debug.apk
-          cp app/build/outputs/apk/full/debug/app-full-debug.apk dist/tinyasr-full-debug.apk
+          cp app/build/outputs/apk/core/debug/app-core-debug.apk dist/iris-live-stt-core-debug.apk
+          cp app/build/outputs/apk/full/debug/app-full-debug.apk dist/iris-live-stt-full-debug.apk
           for apk in dist/*.apk; do
             "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
           done
 
-      - name: Sign release APKs with the persistent key
-        if: github.repository == 'KobaProduction/tinyasr' && startsWith(github.ref, 'refs/tags/koba-v')
-        env:
-          SIGNING_BUNDLE: ${{ secrets.KOBA_SPEECH_ANDROID_SIGNING_KEY }}
-        run: |
-          if [ -z "$SIGNING_BUNDLE" ]; then
-            echo "Configure the persistent signing key before publishing preview releases." >&2
-            exit 1
-          fi
-          printf '%s' "$SIGNING_BUNDLE" | release/sign-preview-apks.sh dist
-
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum *.apk > checksums.txt
+          sha256sum -- ./*.apk > checksums.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tinyasr-debug-apk
+          name: iris-live-stt-debug-apk
           path: dist/
           if-no-files-found: error
-
-  # Only an explicitly pushed preview tag publishes a release. Ordinary pushes
-  # and upstream contributors continue to get CI artifacts without publishing.
-  publish-preview:
-    if: github.repository == 'KobaProduction/tinyasr' && startsWith(github.ref, 'refs/tags/koba-v')
-    needs: apk
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: tinyasr-debug-apk
-          path: dist
-      - name: Verify release checksums
-        run: |
-          cd dist
-          sha256sum -c checksums.txt
-      - name: Publish standalone APKs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --prerelease --latest=false \
-            --title "Koba Speech $GITHUB_REF_NAME" \
-            --notes "Android ARM64 preview. Download tinyasr-full-debug.apk directly for voice input with bundled models, or tinyasr-core-debug.apk to import models yourself. Signed with the persistent Koba Speech Android key. The first migration from an older debug-signed APK requires a reinstall; subsequent builds with the same package and signing key can update normally. Device acceptance testing is pending. Source and GPL engine license are included in the tagged repository." \
-            dist/tinyasr-full-debug.apk dist/tinyasr-core-debug.apk dist/checksums.txt

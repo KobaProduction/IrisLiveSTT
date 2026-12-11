@@ -1,0 +1,12 @@
+//! Outer-layer implementations of the ports owned by `application`.
+mod audio;
+mod decoder;
+#[cfg(feature = "github-updates")]
+pub mod github_http;
+mod model_directory;
+mod settings_file;
+
+pub use audio::{PcmResampler, ResampleError};
+pub use decoder::NativeRecognizer;
+pub use model_directory::ModelDirectory;
+pub use settings_file::RedbSettingsStore;

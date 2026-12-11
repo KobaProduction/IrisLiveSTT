@@ -1,0 +1,18 @@
+[package]
+name = "iris-live-stt-presentation"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "presentation.rs"
+
+[dependencies]
+iris-live-stt-application = { path = "../../application" }
+iris-live-stt-domain = { path = "../../domain" }
+
+[lints]
+workspace = true

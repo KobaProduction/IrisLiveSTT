@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fast offline source checks, not a bypass for the full pre-push gate.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+git diff --cached --check
+bash scripts/verify-rust.sh

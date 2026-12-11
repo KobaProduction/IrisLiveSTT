@@ -1,0 +1,226 @@
+//! Iris Live STT's own screens. No VPN domain or platform-specific code.
+use crate::theme;
+use egui::{Color32, Ui};
+use iris_live_stt_application::{Intent, Snapshot};
+use iris_live_stt_domain::{
+    Phase,
+    language::{LanguageSelection, LanguageTag},
+    settings::{Appearance, Locale},
+};
+use iris_live_stt_presentation::{Key, primary_action, text};
+
+fn card(ui: &mut Ui, heading: &str, body: impl FnOnce(&mut Ui)) {
+    let content_width = (ui.available_width() - 26.0).max(0.0);
+    egui::Frame::group(ui.style())
+        .corner_radius(12.0)
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |card| {
+            card.set_min_width(content_width);
+            card.heading(heading);
+            card.add_space(8.0);
+            body(card);
+        });
+}
+
+pub fn home(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
+    let locale = snapshot.settings.locale;
+    card(ui, text(locale, Key::Live), |ui| {
+        ui.label(
+            snapshot
+                .selected_model
+                .as_deref()
+                .unwrap_or_else(|| text(locale, Key::MissingModel)),
+        );
+        ui.horizontal(|ui| {
+            let (action, intent) = primary_action(snapshot);
+            if ui
+                .add_enabled(
+                    action.enabled,
+                    egui::Button::new(text(locale, action.label)),
+                )
+                .clicked()
+                && let Some(intent) = intent
+            {
+                submit(intent);
+            }
+            let owner = match snapshot.phase {
+                Phase::Capturing(owner) | Phase::Paused(owner) => Some(owner),
+                Phase::Idle | Phase::Releasing(_) => None,
+            };
+            if ui
+                .add_enabled(owner.is_some(), egui::Button::new(text(locale, Key::Stop)))
+                .clicked()
+                && let Some(owner) = owner
+            {
+                submit(Intent::Stop(owner));
+            }
+        });
+    });
+    ui.add_space(10.0);
+    card(ui, text(locale, Key::Transcript), |ui| {
+        let transcript = &snapshot.transcript;
+        if transcript.is_empty() {
+            ui.weak(text(locale, Key::EmptyTranscript));
+            ui.add_space(60.0);
+        } else {
+            ui.label(transcript.committed());
+        }
+        if !transcript.partial().is_empty() {
+            ui.label(
+                egui::RichText::new(transcript.partial())
+                    .color(theme::accent())
+                    .italics(),
+            );
+        }
+        if ui
+            .add_enabled(
+                !transcript.is_empty(),
+                egui::Button::new(text(locale, Key::Clear)),
+            )
+            .clicked()
+        {
+            submit(Intent::ClearTranscript);
+        }
+    });
+}
+
+pub fn models(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
+    let locale = snapshot.settings.locale;
+    card(ui, text(locale, Key::Models), |ui| {
+        if snapshot.models.is_empty() {
+            ui.label(text(locale, Key::EmptyModels));
+        }
+        for model in &snapshot.models {
+            let selected = snapshot.selected_model.as_deref() == Some(model.id.as_str());
+            if ui.selectable_label(selected, &model.label).clicked() {
+                submit(Intent::SelectModel(model.id.clone()));
+            }
+        }
+        if ui.button("↻").clicked() {
+            submit(Intent::RefreshModels);
+        }
+    });
+    ui.add_space(10.0);
+    card(ui, text(locale, Key::Languages), |ui| {
+        let selection = &snapshot.settings.language_selection;
+        if ui
+            .radio(selection.is_automatic(), text(locale, Key::Auto))
+            .clicked()
+        {
+            submit(Intent::SetLanguages(LanguageSelection::Automatic));
+        }
+        if ui
+            .radio(!selection.is_automatic(), text(locale, Key::Manual))
+            .clicked()
+            && let Some(model) = selected_model(snapshot)
+            && let Some(first) = model.languages.first()
+        {
+            submit(Intent::SetLanguages(LanguageSelection::Manual(vec![
+                first.clone(),
+            ])));
+        }
+        if !selection.is_automatic()
+            && let Some(model) = selected_model(snapshot)
+        {
+            manual_languages(ui, model.languages.as_slice(), selection, submit);
+        }
+    });
+}
+
+fn selected_model(snapshot: &Snapshot) -> Option<&iris_live_stt_application::ModelDescriptor> {
+    snapshot
+        .models
+        .iter()
+        .find(|model| snapshot.selected_model.as_ref() == Some(&model.id))
+}
+
+fn manual_languages(
+    ui: &mut Ui,
+    available: &[LanguageTag],
+    selection: &LanguageSelection,
+    submit: &mut dyn FnMut(Intent),
+) {
+    for tag in available {
+        let enabled = selection.selected().contains(tag);
+        let response = ui.selectable_label(enabled, tag.as_str());
+        if response.clicked() {
+            let mut selected = selection.selected().to_vec();
+            if enabled {
+                selected.retain(|candidate| candidate != tag);
+            } else {
+                selected.push(tag.clone());
+            }
+            if !selected.is_empty() {
+                submit(Intent::SetLanguages(LanguageSelection::Manual(selected)));
+            }
+        }
+    }
+}
+
+pub fn settings(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
+    let locale = snapshot.settings.locale;
+    card(ui, text(locale, Key::Settings), |ui| {
+        ui.label(text(locale, Key::Languages));
+        ui.horizontal(|ui| {
+            for (value, label) in [
+                (Locale::Russian, Key::Russian),
+                (Locale::English, Key::English),
+            ] {
+                if ui
+                    .radio(snapshot.settings.locale == value, text(locale, label))
+                    .clicked()
+                {
+                    submit(Intent::SetLocale(value));
+                }
+            }
+        });
+        ui.separator();
+        ui.label(text(locale, Key::Appearance));
+        ui.horizontal(|ui| {
+            for (value, label) in [
+                (Appearance::System, Key::System),
+                (Appearance::Dark, Key::Dark),
+                (Appearance::Light, Key::Light),
+            ] {
+                if ui
+                    .selectable_label(snapshot.settings.appearance == value, text(locale, label))
+                    .clicked()
+                {
+                    submit(Intent::SetAppearance(value));
+                }
+            }
+        });
+        let mut meter = snapshot.settings.microphone_meter;
+        if ui
+            .checkbox(&mut meter, text(locale, Key::MicrophoneMeter))
+            .changed()
+        {
+            submit(Intent::ShowMicLevel(meter));
+        }
+    });
+    ui.add_space(10.0);
+    card(ui, text(locale, Key::Updates), |ui| {
+        ui.weak(text(locale, Key::UpdateNotIntegrated));
+        if ui.button(text(locale, Key::CheckUpdates)).clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(
+                "https://github.com/KobaProduction/IrisLiveSTT/releases",
+            ));
+        }
+    });
+}
+
+pub fn about(ui: &mut Ui, snapshot: &Snapshot) {
+    let locale = snapshot.settings.locale;
+    card(ui, text(locale, Key::About), |ui| {
+        ui.label(
+            egui::RichText::new("Iris Live STT")
+                .strong()
+                .color(theme::accent()),
+        );
+        ui.label("Koba Production");
+        ui.label(text(locale, Key::SharedCore));
+        ui.label(text(locale, Key::Offline));
+        ui.label("Windows · Android");
+        ui.colored_label(Color32::GRAY, text(locale, Key::MicrophoneCapture));
+    });
+}

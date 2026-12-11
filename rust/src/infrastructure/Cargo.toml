@@ -1,0 +1,29 @@
+[package]
+name = "iris-live-stt-infrastructure"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "infrastructure.rs"
+
+[features]
+# GitHub transport exists only when a desktop update adapter explicitly
+# requests it; Android/device recognition stays offline by default.
+github-updates = ["dep:reqwest", "dep:sha2"]
+
+[dependencies]
+iris-live-stt-domain = { path = "../domain" }
+iris-live-stt-application = { path = "../application" }
+tinyasr = { path = "../../../third_party/tinyasr", default-features = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+redb = "=2.6.3"
+reqwest = { version = "=0.12.28", default-features = false, features = ["blocking", "rustls-tls"], optional = true }
+sha2 = { version = "0.10", optional = true }
+
+[lints]
+workspace = true

@@ -1,9 +1,14 @@
-//! Platform-independent capture/session ownership contract for Koba Speech.
+//! Platform-independent capture/session ownership contract for Iris Live STT.
 //!
 //! This is the first **non-integrated** Rust migration slice. The existing
 //! Android engine and IME remain authoritative until the JNI adapter ships.
 //! Follows Blazer's domain/application/platform separation, not its VPN types.
 #![forbid(unsafe_code)]
+
+pub mod language;
+pub mod release;
+pub mod settings;
+pub mod transcript;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Owner {
@@ -14,6 +19,7 @@ pub enum Owner {
 }
 
 impl Owner {
+    #[must_use]
     pub const fn ends_on_background(self) -> bool {
         matches!(self, Self::ActivityLive | Self::ActivityNote)
     }
@@ -75,7 +81,8 @@ pub struct SessionCoordinator {
 }
 
 impl SessionCoordinator {
-    pub fn snapshot(&self) -> Snapshot {
+    #[must_use]
+    pub const fn snapshot(&self) -> Snapshot {
         Snapshot {
             phase: self.phase,
             next_owner: self.next_owner,
@@ -85,7 +92,7 @@ impl SessionCoordinator {
 
     /// The effects are commands, **not** acknowledgements. Platform adapters
     /// must invoke `Released` only after the mic and native session are freed.
-    /// A queued new owner never gets BeginCapture while release is pending.
+    /// A queued new owner never gets `BeginCapture` while release is pending.
     pub fn dispatch(&mut self, command: Command) -> Transition {
         let mut effects = Vec::new();
         let outcome = match (self.phase, command) {
@@ -150,16 +157,16 @@ impl SessionCoordinator {
 mod tests {
     use super::*;
 
-    fn applied(transition: Transition, effect: Effect) {
+    fn applied(transition: &Transition, effect: Effect) {
         assert_eq!(transition.outcome, Outcome::Applied);
-        assert_eq!(transition.effects, vec![effect]);
+        assert_eq!(transition.effects, [effect]);
     }
 
     #[test]
     fn activity_releases_native_session_before_voice_keyboard_starts() {
         let mut core = SessionCoordinator::default();
         applied(
-            core.dispatch(Command::Start(Owner::ActivityLive)),
+            &core.dispatch(Command::Start(Owner::ActivityLive)),
             Effect::BeginCapture(Owner::ActivityLive),
         );
         assert_eq!(
@@ -167,7 +174,7 @@ mod tests {
             Outcome::Rejected
         );
         applied(
-            core.dispatch(Command::Backgrounded(Owner::ActivityLive)),
+            &core.dispatch(Command::Backgrounded(Owner::ActivityLive)),
             Effect::EndCapture(Owner::ActivityLive),
         );
         let queued = core.dispatch(Command::Start(Owner::VoiceKeyboard));
@@ -176,7 +183,7 @@ mod tests {
         assert_eq!(core.snapshot().phase, Phase::Releasing(Owner::ActivityLive));
         assert_eq!(core.snapshot().next_owner, Some(Owner::VoiceKeyboard));
         applied(
-            core.dispatch(Command::Released(Owner::ActivityLive)),
+            &core.dispatch(Command::Released(Owner::ActivityLive)),
             Effect::BeginCapture(Owner::VoiceKeyboard),
         );
         assert_eq!(
@@ -184,7 +191,7 @@ mod tests {
             Phase::Capturing(Owner::VoiceKeyboard)
         );
         applied(
-            core.dispatch(Command::Stop(Owner::VoiceKeyboard)),
+            &core.dispatch(Command::Stop(Owner::VoiceKeyboard)),
             Effect::EndCapture(Owner::VoiceKeyboard),
         );
         assert_eq!(
@@ -200,7 +207,7 @@ mod tests {
         let mut core = SessionCoordinator::default();
         core.dispatch(Command::Start(Owner::VoiceKeyboard));
         applied(
-            core.dispatch(Command::Pause(Owner::VoiceKeyboard)),
+            &core.dispatch(Command::Pause(Owner::VoiceKeyboard)),
             Effect::SuspendCapture(Owner::VoiceKeyboard),
         );
         assert_eq!(core.snapshot().phase, Phase::Paused(Owner::VoiceKeyboard));
@@ -209,7 +216,7 @@ mod tests {
             Outcome::Rejected
         );
         applied(
-            core.dispatch(Command::Resume(Owner::VoiceKeyboard)),
+            &core.dispatch(Command::Resume(Owner::VoiceKeyboard)),
             Effect::ResumeCapture(Owner::VoiceKeyboard),
         );
         assert_eq!(
@@ -260,7 +267,7 @@ mod tests {
             Outcome::Rejected
         );
         applied(
-            core.dispatch(Command::Released(Owner::ActivityLive)),
+            &core.dispatch(Command::Released(Owner::ActivityLive)),
             Effect::BeginCapture(Owner::VoiceKeyboard),
         );
     }
@@ -270,7 +277,7 @@ mod tests {
         let mut core = SessionCoordinator::default();
         core.dispatch(Command::Start(Owner::ActivityNote));
         applied(
-            core.dispatch(Command::Backgrounded(Owner::ActivityNote)),
+            &core.dispatch(Command::Backgrounded(Owner::ActivityNote)),
             Effect::EndCapture(Owner::ActivityNote),
         );
         core.dispatch(Command::Released(Owner::ActivityNote));

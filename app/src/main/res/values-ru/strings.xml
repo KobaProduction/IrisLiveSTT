@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Koba Speech</string>
+    <string name="app_name">Iris Live STT</string>
     <string name="app_tagline">Приватное распознавание речи без интернета</string>
     <string name="section_models">Модели</string>
     <string name="section_transcribe">Распознавание</string>
@@ -10,7 +10,7 @@
     <string name="select_language">Выберите авто или хотя бы один язык</string>
     <string name="live_no_text">Речь не распознана. Скопируйте журнал для диагностики (%1$s).</string>
     <string name="finish_current">Сначала завершите текущую операцию</string>
-    <string name="voice_input">Koba Speech — голосовой ввод</string>
+    <string name="voice_input">Iris Live STT — голосовой ввод</string>
     <string name="voice_start">Говорить</string>
     <string name="voice_pause">Пауза</string>
     <string name="voice_resume">Пуск</string>
@@ -23,34 +23,34 @@
     <string name="voice_settings">Настройки диктовки</string>
     <string name="update_check">Проверить обновления</string>
     <string name="update_checking">Проверка GitHub Releases…</string>
-    <string name="update_title">Обновление Koba Speech</string>
+    <string name="update_title">Обновление Iris Live STT</string>
     <string name="update_available">Последний релиз: %1$s</string>
     <string name="update_prompt">На GitHub доступен релиз %1$s. Скачать APK, проверить подпись и предложить установку?</string>
     <string name="update_current">Этот релиз уже установлен.</string>
     <string name="update_close">Закрыть</string>
     <string name="update_ready">Подписанное обновление скачано. Можно установить его сейчас.</string>
     <string name="update_app_settings">Настройки приложения</string>
-    <string name="update_network_unavailable">Нет подключения к GitHub. Проверьте Wi-Fi, доступ Koba Speech к мобильному интернету в настройках приложения или DNS. Затем нажмите «Повторить».</string>
+    <string name="update_network_unavailable">Нет подключения к GitHub. Проверьте Wi-Fi, доступ Iris Live STT к мобильному интернету в настройках приложения или DNS. Затем нажмите «Повторить».</string>
     <string name="update_retry">Повторить</string>
     <string name="update_download">Скачать</string>
     <string name="update_downloading">Загрузка подписанного APK…</string>
     <string name="update_verified">APK %1$s скачан и проверен</string>
     <string name="update_install">Установить скачанное обновление</string>
-    <string name="update_allow_install">Разрешите установку от Koba Speech в настройках Android. Затем вернитесь и нажмите «Установить».</string>
+    <string name="update_allow_install">Разрешите установку от Iris Live STT в настройках Android. Затем вернитесь и нажмите «Установить».</string>
     <string name="update_failed">Обновление: %1$s</string>
     <string name="voice_meter">Индикатор уровня микрофона</string>
-    <string name="voice_languages_loading">Языки станут доступны после загрузки модели. Выберите модель в приложении Koba Speech.</string>
+    <string name="voice_languages_loading">Языки станут доступны после загрузки модели. Выберите модель в приложении Iris Live STT.</string>
     <string name="voice_languages_next_session">Новые языки применятся при следующей диктовке.</string>
     <string name="voice_setup">Настроить голосовую клавиатуру</string>
-    <string name="voice_setup_hint">Включите голосовой ввод Koba Speech или голосовую клавиатуру Koba Speech в настройках Android. Обе работают только с голосом; переключайтесь через системное меню клавиатур.</string>
-    <string name="voice_permission">Откройте Koba Speech и разрешите доступ к микрофону.</string>
+    <string name="voice_setup_hint">Включите голосовой ввод Iris Live STT или голосовую клавиатуру Iris Live STT в настройках Android. Обе работают только с голосом; переключайтесь через системное меню клавиатур.</string>
+    <string name="voice_permission">Откройте Iris Live STT и разрешите доступ к микрофону.</string>
     <string name="voice_unavailable_editor">В этом поле голосовой ввод недоступен.</string>
     <string name="voice_insert_failed">Не удалось вставить окончательный текст в это поле.</string>
     <string name="voice_inline_unavailable">Это поле не поддерживает потоковый ввод. Будет вставлен окончательный текст.</string>
     <string name="voice_clear">Очистить</string>
     <string name="voice_microphone_silenced">Android заглушил микрофон. Отключите микрофон при записи экрана или остановите запись экрана.</string>
     <string name="voice_clear_failed">Не удалось очистить всё поле в этом приложении.</string>
-    <string name="full_keyboard">Koba Speech — голосовая клавиатура</string>
+    <string name="full_keyboard">Iris Live STT — голосовая клавиатура</string>
     <string name="voice_stopping">Завершение распознавания…</string>
     <string name="voice_editor_changed">Поле изменилось. Диктовка остановлена, уже введённый текст сохранён.</string>
     <string name="audio_file">Аудиофайл</string>
@@ -77,7 +77,7 @@
     <string name="transcribing">Распознавание…</string>
     <string name="recording">Запись…</string>
     <string name="recording_interrupted_title">Запись остановлена</string>
-    <string name="recording_interrupted_message">При сворачивании Koba Speech освободил микрофон. Распознать сохранённую запись?</string>
+    <string name="recording_interrupted_message">При сворачивании Iris Live STT освободил микрофон. Распознать сохранённую запись?</string>
     <string name="recording_interrupted_status">Запись остановлена при сворачивании. Аудио сохранено локально.</string>
     <string name="recording_empty">запись пустая</string>
     <string name="live_starting">Начало распознавания…</string>
@@ -110,7 +110,7 @@
     <string name="nothing_to_share">Нечем поделиться</string>
     <string name="share_transcript">Поделиться текстом</string>
     <string name="how_it_works">Как это работает</string>
-    <string name="about_text">Аудиофайл — выберите запись, которую телефон умеет декодировать.\nЗапись — создайте голосовую заметку и распознайте её.\nВ реальном времени — диктуйте, пока текст уточняется.\nОбщий доступ — отправьте аудиофайл в Koba Speech из другого приложения.\nСистемный распознаватель — выберите Koba Speech в настройках речи Android.\n\nАудио и текст остаются на устройстве. Модели сохраняются после обновлений.</string>
-    <string name="stt_hint">Выберите Koba Speech из списка. Одной установки недостаточно.</string>
-    <string name="stt_manual">Откройте Настройки → Система → Языки → Речь и выберите Koba Speech</string>
+    <string name="about_text">Koba Production — Iris Live STT.\nАудиофайл — выберите запись, которую телефон умеет декодировать.\nЗапись — создайте голосовую заметку и распознайте её.\nВ реальном времени — диктуйте, пока текст уточняется.\nОбщий доступ — отправьте аудиофайл в Iris Live STT из другого приложения.\nСистемный распознаватель — выберите Iris Live STT в настройках речи Android.\n\nАудио и текст остаются на устройстве. Модели сохраняются после обновлений.</string>
+    <string name="stt_hint">Выберите Iris Live STT из списка. Одной установки недостаточно.</string>
+    <string name="stt_manual">Откройте Настройки → Система → Языки → Речь и выберите Iris Live STT</string>
 </resources>

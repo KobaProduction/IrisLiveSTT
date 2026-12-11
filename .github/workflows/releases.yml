@@ -1,0 +1,252 @@
+name: Iris Live STT Nightly and Stable
+
+on:
+  push:
+    branches: [main, stable]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep one publisher per channel; a newer main commit supersedes an older
+# candidate at the preflight/publish checks rather than racing the manifest.
+concurrency:
+  group: iris-release-${{ github.ref == 'refs/heads/stable' && 'stable' || 'nightly' }}
+  # A newer queued main commit supersedes an obsolete candidate.
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'KobaProduction/IrisLiveSTT'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      channel: ${{ steps.identity.outputs.APP_RELEASE_CHANNEL }}
+      version: ${{ steps.identity.outputs.APP_RELEASE_VERSION }}
+      revision: ${{ steps.identity.outputs.APP_RELEASE_REVISION }}
+      sequence: ${{ steps.identity.outputs.APP_RELEASE_SEQUENCE }}
+      commit: ${{ steps.identity.outputs.APP_RELEASE_COMMIT }}
+      tag: ${{ steps.identity.outputs.APP_RELEASE_TAG }}
+      version_code: ${{ steps.identity.outputs.APP_ANDROID_VERSION_CODE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Choose only the current branch head
+        id: branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF" in
+            refs/heads/main) channel=nightly; branch=main ;;
+            refs/heads/stable) channel=stable; branch=stable ;;
+            *) echo 'Only main and stable may produce release candidates' >&2; exit 1 ;;
+          esac
+          remote=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq '.object.sha')
+          if [[ "$remote" != "$GITHUB_SHA" ]]; then
+            echo "Superseded $branch commit; no release candidate will be built."
+            exit 0
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+      - name: Install pinned Rust toolchain
+        if: steps.branch.outputs.channel != ''
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --component rustfmt,clippy
+          rustup default 1.95.0
+          cargo fetch --manifest-path rust/Cargo.toml --locked
+      - name: Verify the full local-equivalent source contract
+        if: steps.branch.outputs.channel != ''
+        run: bash scripts/verify-local.sh
+      - name: Resolve immutable build identity
+        if: steps.branch.outputs.channel != ''
+        id: identity
+        env:
+          APP_CHANNEL: ${{ steps.branch.outputs.channel }}
+        run: bash scripts/release-identity.sh "$APP_CHANNEL" >> "$GITHUB_OUTPUT"
+      - name: Reject a previously published Stable version
+        if: steps.branch.outputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.identity.outputs.APP_RELEASE_TAG }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '.draft' 2>/dev/null || true)
+          if [[ "$status" == false ]]; then
+            echo "Stable $RELEASE_TAG already published; increment X.Y before promoting again." >&2
+            exit 1
+          fi
+
+  windows:
+    needs: preflight
+    if: needs.preflight.outputs.channel != ''
+    runs-on: windows-2025
+    timeout-minutes: 65
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned Rust/MSVC toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.95.0-x86_64-pc-windows-msvc --profile minimal --component rustfmt,clippy
+          if ($LASTEXITCODE -ne 0) { throw 'MSVC Rust toolchain installation failed.' }
+          rustup default 1.95.0-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Could not select the pinned toolchain.' }
+      - name: Stage pinned offline speech models for Windows Setup
+        shell: pwsh
+        run: ./scripts/stage-android-models.ps1
+      - name: Build native Windows executable
+        shell: pwsh
+        run: ./scripts/build-windows.ps1
+      - name: Build and verify Windows x64 setup
+        shell: pwsh
+        env:
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          REVISION: ${{ needs.preflight.outputs.revision }}
+          SEQUENCE: ${{ needs.preflight.outputs.sequence }}
+          COMMIT: ${{ needs.preflight.outputs.commit }}
+        run: |
+          ./scripts/package-windows.ps1 -Channel $env:CHANNEL -Version $env:VERSION -Revision ([int]$env:REVISION) -Sequence ([int]$env:SEQUENCE) -Commit $env:COMMIT
+      - name: Stage verified installer and update metadata
+        shell: pwsh
+        env:
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
+        run: |
+          $stage = Join-Path (Get-Location) "rust/target/windows-staging/$env:CHANNEL"
+          $out = Join-Path $env:RUNNER_TEMP 'iris-windows-output'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $setups = @(Get-ChildItem -LiteralPath $stage -Filter 'IrisLiveSTT-*-windows-x64-setup.exe' -File)
+          if ($setups.Count -ne 1) { throw 'Expected exactly one Windows setup.' }
+          Copy-Item -LiteralPath $setups[0].FullName -Destination $out
+          Copy-Item -LiteralPath (Join-Path $stage 'windows-update-manifest.json') -Destination $out
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        id: upload
+        with:
+          name: iris-windows-${{ github.sha }}
+          path: ${{ runner.temp }}/iris-windows-output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  android:
+    needs: preflight
+    if: needs.preflight.outputs.channel != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Install pinned Android SDK and Rust toolchain
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          rustup default 1.95.0
+          rustup target add aarch64-linux-android
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Build pinned tinyasr engine
+        run: bash scripts/build-engine.sh
+      - name: Assemble both release-flavor APKs
+        env:
+          APP_RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+          APP_RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+          APP_RELEASE_SEQUENCE: ${{ needs.preflight.outputs.sequence }}
+          APP_RELEASE_REVISION: ${{ needs.preflight.outputs.revision }}
+          APP_RELEASE_COMMIT: ${{ needs.preflight.outputs.commit }}
+          APP_ANDROID_VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
+          APP_RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: gradle assembleCoreRelease assembleFullRelease --no-daemon
+      - name: Stage unsigned Android packages
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/core/release/app-core-release-unsigned.apk dist/iris-live-stt-core-debug.apk
+          cp app/build/outputs/apk/full/release/app-full-release-unsigned.apk dist/iris-live-stt-full-debug.apk
+      - name: Sign with the original Android certificate
+        env:
+          SIGNING_BUNDLE: ${{ secrets.ANDROID_RELEASE_SIGNING_BUNDLE }}
+        run: |
+          test -n "$SIGNING_BUNDLE"
+          printf '%s' "$SIGNING_BUNDLE" | release/sign-android-apks.sh dist
+      - name: Verify signatures and package structure
+        run: |
+          set -euo pipefail
+          for apk in dist/*.apk; do
+            unzip -t "$apk" | tail -1
+            "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$apk"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        id: upload
+        with:
+          name: iris-android-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    needs: [preflight, windows, android]
+    if: needs.preflight.outputs.channel != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ format('{0},{1}', needs.windows.outputs.artifact_id, needs.android.outputs.artifact_id) }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          merge-multiple: true
+          path: dist/
+      - name: Install release metadata toolchain
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          rustup default 1.95.0
+          cargo fetch --manifest-path rust/Cargo.toml --locked
+      - name: Verify combined Windows and Android release bytes
+        env:
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          REVISION: ${{ needs.preflight.outputs.revision }}
+          SEQUENCE: ${{ needs.preflight.outputs.sequence }}
+          COMMIT: ${{ needs.preflight.outputs.commit }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          setups=(dist/IrisLiveSTT-*-windows-x64-setup.exe)
+          test "${#setups[@]}" -eq 1
+          release/prepare-candidate.sh "$CHANNEL" "$VERSION" "$SEQUENCE" "$REVISION" "$COMMIT" dist "${setups[0]}"
+          (cd dist && sha256sum -c checksums.txt)
+      - name: Publish only the validated channel and branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: bash release/publish-github.sh "$RELEASE_CHANNEL" "$RELEASE_TAG" "$GITHUB_SHA" dist

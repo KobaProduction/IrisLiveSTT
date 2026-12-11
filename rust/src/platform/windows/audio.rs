@@ -1,0 +1,207 @@
+//! WASAPI microphone callback -> shared Rust 16kHz mono audio normalization.
+//! No heavy ASR decoding or blocking I/O executes on the capture callback.
+use cpal::{
+    SampleFormat, Stream, StreamConfig,
+    traits::{DeviceTrait, HostTrait, StreamTrait},
+};
+use iris_live_stt_application::Intent;
+use iris_live_stt_client_core::ClientHandle;
+use iris_live_stt_infrastructure::PcmResampler;
+use std::{
+    sync::mpsc::Sender,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, AtomicU64, Ordering},
+    },
+};
+
+pub struct MicStream {
+    _stream: Stream,
+}
+
+struct CallbackContext {
+    client: ClientHandle,
+    generation: Arc<AtomicU64>,
+    errors: Sender<String>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+    level: Arc<AtomicU32>,
+}
+
+impl MicStream {
+    pub fn device_names() -> Result<Vec<String>, String> {
+        let devices = cpal::default_host()
+            .input_devices()
+            .map_err(|error| error.to_string())?;
+        let mut names: Vec<_> = devices.filter_map(|device| device.name().ok()).collect();
+        names.sort();
+        names.dedup();
+        Ok(names)
+    }
+
+    pub fn default_device_name() -> Result<String, String> {
+        cpal::default_host()
+            .default_input_device()
+            .ok_or_else(|| "No default microphone device is configured".to_owned())?
+            .name()
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn open(
+        client: ClientHandle,
+        generation: Arc<AtomicU64>,
+        errors: Sender<String>,
+        wake: Arc<dyn Fn() + Send + Sync>,
+        level: Arc<AtomicU32>,
+        preferred_device: Option<&str>,
+    ) -> Result<Self, String> {
+        let device = select_input_device(preferred_device)?;
+        let format = device
+            .default_input_config()
+            .map_err(|error| error.to_string())?;
+        let rate = format.sample_rate().0;
+        let channels = format.channels();
+        let config: StreamConfig = format.config();
+        let resampler = PcmResampler::new(rate, channels)
+            .map_err(|error| format!("Unsupported capture format: {error:?}"))?;
+        let callback = CallbackContext {
+            client,
+            generation,
+            errors,
+            wake,
+            level,
+        };
+        let stream = match format.sample_format() {
+            SampleFormat::F32 => build(&device, &config, resampler, callback, |value| value)?,
+            SampleFormat::I16 => build(&device, &config, resampler, callback, |value: i16| {
+                f32::from(value) / 32768.0
+            })?,
+            SampleFormat::U16 => build(&device, &config, resampler, callback, |value: u16| {
+                (f32::from(value) - 32768.0) / 32768.0
+            })?,
+            other => return Err(format!("Unsupported microphone sample format: {other:?}")),
+        };
+        stream.play().map_err(|error| error.to_string())?;
+        Ok(Self { _stream: stream })
+    }
+}
+
+fn select_input_device(preferred: Option<&str>) -> Result<cpal::Device, String> {
+    let host = cpal::default_host();
+    let Some(name) = preferred else {
+        return host
+            .default_input_device()
+            .ok_or_else(|| "No default input device".to_owned());
+    };
+    host.input_devices()
+        .map_err(|error| error.to_string())?
+        .find(|device| device.name().as_deref() == Ok(name))
+        .ok_or_else(|| format!("Selected microphone is unavailable: {name}"))
+}
+
+fn build<T>(
+    device: &cpal::Device,
+    config: &StreamConfig,
+    mut converter: PcmResampler,
+    callback: CallbackContext,
+    normalize: impl Fn(T) -> f32 + Send + Copy + 'static,
+) -> Result<Stream, String>
+where
+    T: cpal::SizedSample + Copy + Send + 'static,
+{
+    let CallbackContext {
+        client,
+        generation,
+        errors,
+        wake,
+        level,
+    } = callback;
+    device
+        .build_input_stream(
+            config,
+            move |data: &[T], _| {
+                let mono: Vec<f32> = data.iter().copied().map(normalize).collect();
+                let peak = mono
+                    .iter()
+                    .fold(0.0_f32, |acc, sample| acc.max(sample.abs()));
+                level.store(peak.clamp(0.0, 1.0).to_bits(), Ordering::Release);
+                for chunk in converter.feed(&mono) {
+                    let command = Intent::Audio {
+                        generation: generation.load(Ordering::Acquire),
+                        pcm: chunk,
+                    };
+                    if client.send(command).is_err() {
+                        // The queue is bounded. Prefer dropping samples over blocking
+                        // a WASAPI callback, which would disrupt the OS microphone.
+                    }
+                }
+            },
+            move |error| {
+                let _ = errors.send(error.to_string());
+                wake();
+            },
+            None,
+        )
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DeviceTrait, HostTrait, SampleFormat, Stream, StreamConfig, StreamTrait};
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicU64, Ordering},
+        },
+        time::Duration,
+    };
+
+    fn probe<T: cpal::SizedSample + Send + 'static>(
+        device: &cpal::Device,
+        config: &StreamConfig,
+        frames: Arc<AtomicU64>,
+        errors: Arc<AtomicU64>,
+    ) -> Result<Stream, String> {
+        device
+            .build_input_stream(
+                config,
+                move |data: &[T], _| {
+                    frames.fetch_add(data.len() as u64, Ordering::Relaxed);
+                },
+                move |_| {
+                    errors.fetch_add(1, Ordering::Relaxed);
+                },
+                None,
+            )
+            .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    #[ignore = "requires physical Windows microphone access"]
+    fn live_wasapi_input_receives_samples_without_recording_audio() -> Result<(), String> {
+        let device = cpal::default_host()
+            .default_input_device()
+            .ok_or("No default Windows microphone device")?;
+        let format = device
+            .default_input_config()
+            .map_err(|error| error.to_string())?;
+        let counter = Arc::new(AtomicU64::new(0));
+        let errors = Arc::new(AtomicU64::new(0));
+        let config = format.config();
+        let stream = match format.sample_format() {
+            SampleFormat::F32 => probe::<f32>(&device, &config, counter.clone(), errors.clone())?,
+            SampleFormat::I16 => probe::<i16>(&device, &config, counter.clone(), errors.clone())?,
+            SampleFormat::U16 => probe::<u16>(&device, &config, counter.clone(), errors.clone())?,
+            other => return Err(format!("Unsupported test sample format: {other:?}")),
+        };
+        stream.play().map_err(|error| error.to_string())?;
+        std::thread::sleep(Duration::from_secs(2));
+        let received = counter.load(Ordering::Relaxed);
+        if received == 0 {
+            return Err("The default microphone delivered zero samples".into());
+        }
+        if errors.load(Ordering::Relaxed) != 0 {
+            return Err("The default microphone reported an asynchronous capture error".into());
+        }
+        Ok(())
+    }
+}

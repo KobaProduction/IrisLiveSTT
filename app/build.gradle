@@ -2,19 +2,53 @@ plugins {
     id 'com.android.application'
 }
 
+// Release identity is prepared from Git/Cargo by release-identity.sh.
+// Local debug builds remain unsigned by the persistent release key.
+def releaseChannel = System.getenv('APP_RELEASE_CHANNEL') ?: 'development'
+if (!(releaseChannel in ['development', 'nightly', 'stable'])) {
+    throw new GradleException('APP_RELEASE_CHANNEL must be development, nightly or stable')
+}
+def baseVersion = System.getenv('APP_RELEASE_VERSION') ?: '2.2'
+if (!(baseVersion ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)/)) {
+    throw new GradleException('APP_RELEASE_VERSION must be X.Y')
+}
+def releaseSequence = (System.getenv('APP_RELEASE_SEQUENCE') ?: '0').toInteger()
+def releaseRevision = (System.getenv('APP_RELEASE_REVISION') ?: '0').toInteger()
+def releaseCommit = System.getenv('APP_RELEASE_COMMIT') ?: '0000000000000000000000000000000000000000'
+def code = (System.getenv('APP_ANDROID_VERSION_CODE') ?: '34').toInteger()
+if (releaseChannel != 'development') {
+    def expected = 1000 + 2 * releaseSequence + (releaseChannel == 'stable' ? 1 : 0)
+    if (releaseSequence <= 0 || code != expected || code > 2100000000 ||
+            (releaseChannel == 'stable' && releaseRevision != 0) ||
+            (releaseChannel == 'nightly' && (releaseRevision <= 0 || releaseRevision > releaseSequence)) ||
+            !(releaseCommit ==~ /[0-9a-f]{40}/)) {
+        throw new GradleException('Inconsistent signed release identity')
+    }
+}
+
 android {
     namespace 'dev.tinyasr.app'
     compileSdk 34
     ndkVersion '27.0.12077973'
 
     defaultConfig {
-        applicationId "dev.tinyasr.app"
+        // Preserve installed Stable identity; nightly/debug install alongside it.
+        def channelSuffix = releaseChannel == 'nightly' ? '.nightly' :
+                (releaseChannel == 'development' ? '.debug' : '')
+        applicationId = "dev.tinyasr.app${channelSuffix}"
         minSdk 23
         targetSdk 34
-        versionCode = (System.getenv("TINYASR_VERSION_CODE") ?: "5").toInteger()
-        versionName "2.2"
-        // Metadata for the manual, opt-in GitHub release updater.
-        resValue "string", "built_release_tag", System.getenv("KOBA_RELEASE_TAG") ?: "development"
+        versionCode = code
+        versionName baseVersion
+        // Read by the Blazer-style installed-channel updater (both flavors).
+        manifestPlaceholders = [
+            appReleaseChannel: releaseChannel,
+            appReleaseSequence: releaseSequence.toString(),
+            appReleaseRevision: releaseRevision.toString(),
+            appReleaseCommit: "git:${releaseCommit}",
+            appReleaseDelivery: 'github',
+        ]
+        resValue "string", "built_release_tag", System.getenv('APP_RELEASE_TAG') ?: 'development'
 
         ndk { abiFilters 'arm64-v8a' }
     }
@@ -22,6 +56,22 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+        }
+        // Opt-in Rust/egui preview: debug-signed, separate package identity.
+        // Existing coreDebug/fullDebug and signed release variants remain unchanged.
+        rustPreview {
+            initWith debug
+            matchingFallbacks = ['debug']
+            applicationIdSuffix '.rustpreview'
+            versionNameSuffix '-rust-preview'
+            debuggable true
+        }
+    }
+
+    sourceSets {
+        rustPreview {
+            java.srcDir '../rust/src/platform/android/packaging/java'
+            jniLibs.srcDir '../rust/target/android-jnilibs'
         }
     }
 
@@ -31,7 +81,6 @@ android {
         core {
             dimension 'bundle'
             applicationIdSuffix '.core'
-            versionNameSuffix '-core'
         }
         full {
             dimension 'bundle'

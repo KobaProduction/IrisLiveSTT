@@ -1,0 +1,73 @@
+# Iris Live STT — Clean Architecture and DDD
+
+**Binding architectural rule:** dependencies point inward. This is the
+mandatory project adaptation of
+[AI Agent Workflow / Clean Architecture and DDD](https://github.com/ArthurKoba/ai-agent-workflow/blob/main/skills/software-engineering/clean-architecture-ddd.md).
+Do not treat the VPN domain of [Blazer](https://github.com/KobaProduction/Blazer)
+as reusable speech functionality: reuse its layering, typed state and UI
+integration model instead.
+
+## Layer owners
+
+| Owner | Owns | Forbidden dependencies |
+| --- | --- | --- |
+| `rust/src/domain` | Audio session ownership, language selection, transcript/release value objects and invariants | OS, JNI, network, eframe/egui, Android, persistence |
+| `rust/src/application` | Typed use cases, commands, results, ports for mic/ASR/storage/update; lifecycle orchestration | Concrete filesystem/HTTP/Android implementations, GUI |
+| `rust/src/infrastructure` | ASR engine adapter, local persistence, network/update service, codecs | UI state, platform Activity |
+| `rust/src/client-core` | One serialized session coordinator, bounded queues, cancellation and progress snapshots | Android UI, global app singleton |
+| `rust/src/presentation/shared` | Screen state, typed localization and view-model adaptation | OS APIs, ASR implementation |
+| `rust/src/presentation/client-ui` | Adaptive egui screens and widgets | Direct native microphone/IME, HTTP |
+| `rust/src/platform/windows` | Windows eframe/Glow desktop, WASAPI capture, future installer/update adapter | Android SDK |
+| `rust/src/platform/android` | Rust JNI core, egui/EGR2 renderer, thin Java Activity, Android `AudioRecord`/IME and permissions | Speech rules, Windows APIs |
+
+The platform composition root wires implementations of application ports.
+On Windows the composition root reads the installed `app-installation.json`
+through the pure `iris-live-stt-windows-installer` metadata library; it
+validates the installed release channel before choosing the Stable or Nightly
+user-data directory. Neither metadata parsing nor channel identity is domain I/O.
+The first concrete Rust layer owners are now in `rust/src` (not only a domain
+placeholder). The common UI uses egui 0.37 as in Blazer, and the platform
+executable/Android bridge depends on the same presentation/controller types.
+No Linux, macOS or iOS product target is included.
+Don't create empty layers solely to match a diagram. Existing Java code is
+*transition debt*, not the target architecture. A migration gate must move
+real behavior behind a typed contract and verify it before deleting Java.
+
+## Domain/application contracts
+
+The domain expresses a single owner of an ASR session. A backgrounded Activity
+must release the microphone, and a queued IME session starts only after the
+previous native worker acknowledges teardown. UI selection/cursor events do
+not mean Stop. Pausing an IME releases its AudioRecord but preserves text.
+
+The application owns transitions from `Command` to `Effect`/`Snapshot`, not
+Android lifecycle callbacks. Use-cases return typed outcomes and progress,
+without constructing platform adapters or launching processes. Android callbacks
+adapt these transitions, and backend/storage/network adapters own the I/O.
+
+## Non-negotiable external boundaries
+
+- Android's `InputMethodService` and `InputConnection` remain necessary for
+  focus, composing text and input in arbitrary host apps. An egui view alone
+  cannot replace them. Password fields are never recorded.
+- `AudioRecord` and native tinyasr model handles are released/consumed on their
+  owning thread; do not introduce concurrency to "fix" serialization without
+  proving the model is thread-safe.
+- `FLAG_KEEP_SCREEN_ON` is scoped to a visible capture; screen-off background
+  recording is a separate microphone foreground-service product decision.
+- Updater verifies channel, version identity, commit, asset hashes, original
+  Android signing certificate and monotonic versionCode. GitHub transport and
+  Android PackageInstaller are infrastructure/platform adapters, never domain.
+- Domain code uses only std; the native `syn` architecture/structural gate
+  also checks Cargo dependencies for forbidden outward edges. No Python
+  implementation is part of the new Rust workspace.
+
+## Testing levels
+
+`source reviewed → cargo fmt/clippy/AST/architecture → Rust tests → Android
+build → emulator/runtime → physical-device acceptance`. Never infer the next
+level from the previous one. Versioning and lint gates must be runnable locally
+without triggering GitHub or publishing releases.
+
+Task-specific phases: [Rust migration](RUST_MIGRATION.md),
+[releases](releases.md), [local development](development.md).

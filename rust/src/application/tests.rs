@@ -1,0 +1,196 @@
+use std::sync::{Arc, Mutex};
+
+use iris_live_stt_domain::{
+    Owner, Phase,
+    language::{LanguageSelection, LanguageTag},
+    settings::{Appearance, Settings},
+};
+
+use crate::{
+    Intent, ModelDescriptor, PortError, SettingsPort, SpeechApplication, SpeechEvent, SpeechPort,
+};
+
+#[derive(Default)]
+struct Statistics {
+    starts: usize,
+    pushes: usize,
+    finishes: usize,
+    clear_segments: usize,
+    saves: usize,
+}
+
+struct ModelFake {
+    stats: Arc<Mutex<Statistics>>,
+    active: bool,
+}
+
+impl SpeechPort for ModelFake {
+    fn models(&self) -> Result<Vec<ModelDescriptor>, PortError> {
+        let ru = LanguageTag::parse("ru").map_err(|error| PortError::new(format!("{error:?}")))?;
+        let en = LanguageTag::parse("en").map_err(|error| PortError::new(format!("{error:?}")))?;
+        Ok(vec![ModelDescriptor {
+            id: "multilingual".into(),
+            label: "RU/EN".into(),
+            languages: vec![ru, en],
+        }])
+    }
+
+    fn languages(&self, model: &str) -> Result<Vec<LanguageTag>, PortError> {
+        self.models()?
+            .into_iter()
+            .find(|item| item.id == model)
+            .map(|item| item.languages)
+            .ok_or_else(|| PortError::new("Missing model"))
+    }
+
+    fn start(&mut self, model: &str, _: &LanguageSelection) -> Result<(), PortError> {
+        if self.active || model != "multilingual" {
+            return Err(PortError::new("Invalid model start"));
+        }
+        self.active = true;
+        if let Ok(mut stats) = self.stats.lock() {
+            stats.starts += 1;
+        }
+        Ok(())
+    }
+
+    fn push(&mut self, pcm: &[f32]) -> Result<Vec<SpeechEvent>, PortError> {
+        if !self.active {
+            return Err(PortError::new("Inactive decoder"));
+        }
+        if let Ok(mut stats) = self.stats.lock() {
+            stats.pushes += 1;
+        }
+        if pcm.first().copied() == Some(0.5) {
+            Ok(vec![SpeechEvent::Final("Привет".into())])
+        } else {
+            Ok(vec![SpeechEvent::Partial("текст".into())])
+        }
+    }
+
+    fn finish(&mut self) -> Result<Vec<SpeechEvent>, PortError> {
+        self.active = false;
+        if let Ok(mut stats) = self.stats.lock() {
+            stats.finishes += 1;
+        }
+        Ok(vec![])
+    }
+
+    fn clear_segment(&mut self) -> Result<(), PortError> {
+        if let Ok(mut stats) = self.stats.lock() {
+            stats.clear_segments += 1;
+        }
+        Ok(())
+    }
+}
+
+struct SettingsFake {
+    stats: Arc<Mutex<Statistics>>,
+    fail_saves: bool,
+}
+
+impl SettingsPort for SettingsFake {
+    fn load(&self) -> Result<Settings, PortError> {
+        Ok(Settings::default())
+    }
+    fn save(&mut self, _settings: &Settings) -> Result<(), PortError> {
+        if self.fail_saves {
+            return Err(PortError::new("Disk full"));
+        }
+        if let Ok(mut stats) = self.stats.lock() {
+            stats.saves += 1;
+        }
+        Ok(())
+    }
+}
+
+type TestFixture = (SpeechApplication, Arc<Mutex<Statistics>>);
+fn fixture(fail_saves: bool) -> Result<TestFixture, String> {
+    let stats = Arc::new(Mutex::new(Statistics::default()));
+    let application = SpeechApplication::new(
+        Box::new(ModelFake {
+            stats: stats.clone(),
+            active: false,
+        }),
+        Box::new(SettingsFake {
+            stats: stats.clone(),
+            fail_saves,
+        }),
+    )
+    .map_err(|error| error.detail)?;
+    Ok((application, stats))
+}
+
+#[test]
+fn initial_screen_is_truthful_and_requires_selected_model() -> Result<(), String> {
+    let (mut app, stats) = fixture(false)?;
+    assert_eq!(app.snapshot().phase, Phase::Idle);
+    assert_eq!(app.snapshot().models.len(), 1);
+    app.dispatch(Intent::Start(Owner::VoiceKeyboard));
+    assert_eq!(app.snapshot().phase, Phase::Idle);
+    assert!(app.snapshot().last_error.is_some());
+    let count = stats.lock().map_err(|error| error.to_string())?.starts;
+    assert_eq!(count, 0);
+    Ok(())
+}
+
+#[test]
+fn speaker_runs_and_transcript_clear_rejects_stale_pcm() -> Result<(), String> {
+    let (mut app, stats) = fixture(false)?;
+    app.dispatch(Intent::SelectModel("multilingual".into()));
+    app.dispatch(Intent::Start(Owner::VoiceKeyboard));
+    assert_eq!(app.snapshot().phase, Phase::Capturing(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Audio {
+        generation: 0,
+        pcm: vec![0.5],
+    });
+    assert_eq!(app.snapshot().transcript.committed(), "Привет");
+    app.dispatch(Intent::ClearTranscript);
+    assert!(app.snapshot().transcript.is_empty());
+    app.dispatch(Intent::Audio {
+        generation: 0,
+        pcm: vec![0.5],
+    });
+    assert!(app.snapshot().transcript.is_empty());
+    app.dispatch(Intent::Audio {
+        generation: 1,
+        pcm: vec![0.5],
+    });
+    assert_eq!(app.snapshot().transcript.committed(), "Привет");
+    app.dispatch(Intent::Stop(Owner::VoiceKeyboard));
+    assert_eq!(app.snapshot().phase, Phase::Idle);
+    let guard = stats.lock().map_err(|error| error.to_string())?;
+    assert_eq!(guard.pushes, 2);
+    assert_eq!(guard.clear_segments, 1);
+    assert_eq!(guard.finishes, 1);
+    drop(guard);
+    Ok(())
+}
+
+#[test]
+fn pause_resume_does_not_transfer_microphone_ownership() -> Result<(), String> {
+    let (mut app, stats) = fixture(false)?;
+    app.dispatch(Intent::SelectModel("multilingual".into()));
+    app.dispatch(Intent::Start(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Pause(Owner::VoiceKeyboard));
+    assert_eq!(app.snapshot().phase, Phase::Paused(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Start(Owner::ActivityLive));
+    assert_eq!(app.snapshot().phase, Phase::Paused(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Resume(Owner::VoiceKeyboard));
+    assert_eq!(app.snapshot().phase, Phase::Capturing(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Stop(Owner::VoiceKeyboard));
+    assert_eq!(app.snapshot().phase, Phase::Idle);
+    let guard = stats.lock().map_err(|error| error.to_string())?;
+    assert_eq!(guard.starts, 2);
+    drop(guard);
+    Ok(())
+}
+
+#[test]
+fn rejected_settings_write_does_not_change_live_configuration() -> Result<(), String> {
+    let (mut app, _) = fixture(true)?;
+    app.dispatch(Intent::SetAppearance(Appearance::Light));
+    assert_eq!(app.snapshot().settings.appearance, Appearance::System);
+    assert_eq!(app.snapshot().last_error.as_deref(), Some("Disk full"));
+    Ok(())
+}

@@ -1,0 +1,16 @@
+[package]
+name = "iris-live-stt-quality"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+syn = { version = "2", features = ["full", "visit"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+toml = { version = "=0.8.23", default-features = false, features = ["parse"] }
+
+[lints]
+workspace = true

@@ -1,37 +1,121 @@
 package dev.tinyasr.app;
 
-/** Pure release metadata checks, used before any APK is downloaded. */
+/** Android-free release identity policy, aligned with the Iris Live STT Rust
+ * domain and Blazer's Stable/Nightly versioning. */
 final class UpdateRules {
+    static final int VERSION_CODE_BASE = 1000;
+    static final int MAX_ANDROID_VERSION_CODE = 2_100_000_000;
+
     private UpdateRules() {}
-    static boolean releaseTag(String tag) {
-        return tag != null && tag.matches("koba-v[0-9]+\\.[0-9]+[-.][A-Za-z0-9._-]+");
+
+    static boolean validVersion(String version) {
+        return version != null && version.matches("(?:0|[1-9][0-9]{0,3})\\.(?:0|[1-9][0-9]{0,2})")
+                && Integer.parseInt(version.substring(0, version.indexOf('.'))) <= 2099;
     }
-    static String assetName(String applicationId) {
-        if ("dev.tinyasr.app".equals(applicationId)) return "tinyasr-full-debug.apk";
-        if ("dev.tinyasr.app.core".equals(applicationId)) return "tinyasr-core-debug.apk";
-        throw new IllegalArgumentException("Unsupported Koba Speech package ID");
+
+    static int versionOrder(String version) {
+        if (!validVersion(version)) throw new IllegalArgumentException("Invalid X.Y version");
+        int dot = version.indexOf('.');
+        return Integer.parseInt(version.substring(0, dot)) * 1000
+                + Integer.parseInt(version.substring(dot + 1));
     }
+
+    static boolean validChannel(String channel) {
+        return "stable".equals(channel) || "nightly".equals(channel);
+    }
+
+    static boolean releaseTag(String tag, String channel, String version) {
+        if (!validVersion(version)) return false;
+        return "nightly".equals(channel) ? "nightly".equals(tag)
+                : "stable".equals(channel) && ("v" + version).equals(tag);
+    }
+
+    static boolean validCommit(String commit) {
+        return commit != null && commit.matches("[a-f0-9]{40}");
+    }
+
+    static int versionCode(String channel, int sequence) {
+        long computed = (long) VERSION_CODE_BASE + 2L * sequence
+                + ("stable".equals(channel) ? 1L : 0L);
+        if (!validChannel(channel) || sequence <= 0
+                || computed < 1 || computed > MAX_ANDROID_VERSION_CODE) {
+            throw new IllegalArgumentException("Invalid Android release sequence");
+        }
+        return (int) computed;
+    }
+
+    static boolean validIdentity(String channel, String version,
+                                 int sequence, int revision, String commit) {
+        return validChannel(channel) && validVersion(version)
+                && validCommit(commit) && sequence > 0
+                && ("stable".equals(channel) ? revision == 0
+                    : revision > 0 && revision <= sequence);
+    }
+
+    static String packageName(String channel, boolean core) {
+        if (!validChannel(channel)) throw new IllegalArgumentException("Invalid channel");
+        return "dev.tinyasr.app" + ("nightly".equals(channel) ? ".nightly" : "")
+                + (core ? ".core" : "");
+    }
+
+    static boolean validPackage(String channel, String packageId) {
+        return validChannel(channel)
+                && (packageName(channel, false).equals(packageId)
+                    || packageName(channel, true).equals(packageId));
+    }
+
+    static String assetName(String channel, String version, int revision, String applicationId) {
+        if (!validPackage(channel, applicationId) || !validVersion(version)
+                || ("stable".equals(channel) ? revision != 0 : revision <= 0)) {
+            throw new IllegalArgumentException("Invalid channel/package/revision");
+        }
+        boolean core = applicationId.endsWith(".core");
+        String base = "IrisLiveSTT-" + ("nightly".equals(channel)
+                ? "nightly-" + version + "." + revision : version);
+        return base + (core ? "-android-core.apk" : "-android.apk");
+    }
+
+    static String windowsAssetName(String channel, String version, int revision) {
+        if (!validVersion(version) || !validChannel(channel)
+                || ("stable".equals(channel) ? revision != 0 : revision <= 0)) {
+            throw new IllegalArgumentException("Invalid Windows release identity");
+        }
+        String base = "IrisLiveSTT-" + ("nightly".equals(channel)
+                ? "nightly-" + version + "." + revision : version);
+        return base + "-windows-x64-setup.exe";
+    }
+
+    static boolean legacyBridgeTag(String tag) {
+        return tag != null && tag.matches("koba-v2\\.2-voice-preview\\.(?:1[0-9]|[2-9][0-9]+)");
+    }
+
+    static boolean newer(String installedChannel, String installedVersion,
+                         int installedSequence, long installedCode,
+                         boolean installedBridge, String availableChannel, String availableVersion,
+                         int availableSequence, int availableCode) {
+        if (!validChannel(installedChannel) || !installedChannel.equals(availableChannel)
+                || !validVersion(installedVersion) || !validVersion(availableVersion)
+                || availableCode <= installedCode
+                || versionOrder(availableVersion) < versionOrder(installedVersion)) return false;
+        if ("nightly".equals(availableChannel)) return availableSequence > installedSequence;
+        if (versionOrder(availableVersion) > versionOrder(installedVersion)) return true;
+        // Only an explicitly marked pre-Stable migration bridge may move to
+        // the first immutable Stable tag with the same X.Y version.
+        return installedBridge && versionOrder(availableVersion) == versionOrder(installedVersion)
+                && availableSequence > installedSequence;
+    }
+
+    static String display(String channel, String version, int revision) {
+        if (!validChannel(channel) || !validVersion(version))
+            throw new IllegalArgumentException("Invalid version");
+        return "nightly".equals(channel) ? "Nightly " + version + "." + revision
+                : version + " · Stable";
+    }
+
     static String sha256(String digest) {
         if (digest == null || !digest.matches("sha256:[a-f0-9]{64}")) {
             throw new IllegalArgumentException("Release APK is missing a trusted SHA-256 digest");
         }
         return digest.substring("sha256:".length());
-    }
-    /** Accept only an exact asset name from GitHub's published checksums.txt. */
-    static String checksumFor(String listing, String filename) {
-        if (listing != null) {
-            for (String line : listing.split("\\r?\\n")) {
-                String[] parts = line.trim().split("\\s+", 2);
-                if (parts.length == 2 && parts[0].matches("[a-f0-9]{64}")
-                        && parts[1].trim().replaceFirst("^\\*", "").equals(filename)) {
-                    return parts[0];
-                }
-            }
-        }
-        throw new IllegalArgumentException("Release checksum is missing or invalid");
-    }
-
-    static boolean newer(int installed, long candidate) {
-        return candidate > installed;
     }
 }

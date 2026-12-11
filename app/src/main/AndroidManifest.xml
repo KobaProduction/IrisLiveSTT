@@ -23,6 +23,13 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- Typed release identity, same semantics as Blazer UpdateChannel. -->
+        <meta-data android:name="dev.tinyasr.app.release_channel" android:value="${appReleaseChannel}" />
+        <meta-data android:name="dev.tinyasr.app.release_delivery" android:value="${appReleaseDelivery}" />
+        <meta-data android:name="dev.tinyasr.app.release_commit" android:value="${appReleaseCommit}" />
+        <meta-data android:name="dev.tinyasr.app.release_sequence" android:value="${appReleaseSequence}" />
+        <meta-data android:name="dev.tinyasr.app.release_revision" android:value="${appReleaseRevision}" />
+
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
