@@ -92,8 +92,39 @@ it under the ignored Rust target and Android Full assets.
 `scripts/install-windows-models.ps1` copies verified files into the selected
 Windows application data directory without overwriting existing models.
 
-Each language pack contains **English** as its first language (the shared
-token block), which is why auto-detect so readily lands on `en`.
+### Optional verified downloads on Windows
+
+The Models screen can import an existing `.tzf` or `silero_vad.onnx` from disk,
+or explicitly download one of the additional TZF3 models from the original
+[`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) repository.
+The optional catalog is pinned to commit
+`e034289132667fa8e87dd8d474a4dc59d447b2dc` and independently verified
+in `rust/src/infrastructure/model_catalog.rs`. It includes:
+
+| Model | Recognition languages | Decompressed bytes | SHA-256 |
+|---|---|---:|---|
+| `ar.tzf` | ar and 11 Arabic dialects | 47,732,673 | `0725f1c10bd87b891e3c29f6a36ef3fa9bcdb9341279b576b53509b9008b6b72` |
+| `en-es-it-pt.tzf` | en, es, it, pt | 36,923,569 | `93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3` |
+| `en-km.tzf` | en, km | 34,618,350 | `5ab914b9d8e694ebfbb97483e732b0988ba2921baf4d36ce65f75182ca8d92d1` |
+| `fr-de.tzf` | fr, de | 37,013,290 | `18d414e8063fc51930fde88790432d1072043f8a23962c494371471d3cdbb4dc` |
+| `id-ms.tzf` | id, ms | 37,020,915 | `6cf71c6dff66da4e56b82cba4aa1b2042674cd3da3ba599e84e9fdf9b3533b3b` |
+| `uz.tzf` | en, uz-Latn, uz-Latin-Russian, uz-Cyrl | 39,151,265 | `1d792a998e99f902e9fb5222efcbf9c0672bcd933f7b547f796dc5e29586058a` |
+| `zh.tzf` | zh-Hans, zh-Hant | 49,852,403 | `77e634e6b16298862169df056b9f279dc9d4fd13f982eccc4f690c86a35e1bdd` |
+
+Downloads use fixed HTTPS URLs under that revision only, decode the gzip
+off the UI thread, validate TZF magic and exact uncompressed length/SHA-256,
+and link a verified temporary file into the user model folder without
+overwriting existing files. The bundled EN/RU/UK and EN/FA packs and Silero
+VAD are not re-downloaded by this optional catalog. No model or audio is
+uploaded to the network. A subsequent model refresh makes a newly installed
+pack selectable. Source accuracy and platform performance for additional
+models still require actual audio/device tests.
+
+The **older Telegram packs** listed above contain English as the first
+language. This does **not** apply to every additional upstream TZF3 pack:
+for example, Arabic, Chinese, French/German and Indonesian/Malay packs do
+not advertise English. Actual language codes must be read from model metadata,
+not assumed from the name.
 
 ### Container: TZF
 

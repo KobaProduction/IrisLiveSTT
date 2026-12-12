@@ -3,6 +3,7 @@
 use crate::{
     audio::{AudioSourceInfo, CaptureMonitor, MicStream},
     model_dialog,
+    model_downloads::ModelDownloads,
     updates::WindowsUpdater,
 };
 use eframe::egui;
@@ -23,6 +24,7 @@ pub struct DesktopChrome<'a> {
     pub source: Option<&'a AudioSourceInfo>,
     pub capturing: bool,
     pub updater: &'a mut WindowsUpdater,
+    pub downloads: &'a mut ModelDownloads,
 }
 
 impl DesktopChrome<'_> {
@@ -39,10 +41,19 @@ impl DesktopChrome<'_> {
             .client
             .snapshot()
             .is_some_and(|snapshot| snapshot.phase == Phase::Idle);
+        let russian = self
+            .client
+            .snapshot()
+            .is_some_and(|snapshot| snapshot.settings.locale == Locale::Russian);
         if ui
             .add_enabled(
                 idle,
-                egui::Button::new("Импорт модели .tzf / Silero VAD…").truncate(),
+                egui::Button::new(if russian {
+                    "Импортировать .tzf / Silero VAD…"
+                } else {
+                    "Import .tzf / Silero VAD…"
+                })
+                .truncate(),
             )
             .clicked()
         {
@@ -52,6 +63,7 @@ impl DesktopChrome<'_> {
         if let Some(message) = self.import_notice.as_deref() {
             ui.label(message);
         }
+        self.downloads.show(ui, self.client, self.model_dir);
     }
 
     fn import_selected_model(&self) -> String {
@@ -134,6 +146,20 @@ impl DesktopChrome<'_> {
             ui.weak(chosen.unwrap_or(self.microphone_name));
         }
         if !show_meter {
+            return;
+        }
+        if !self.capturing {
+            ui.weak(
+                if self
+                    .client
+                    .snapshot()
+                    .is_some_and(|snapshot| snapshot.settings.locale == Locale::Russian)
+                {
+                    "Peak/RMS: уровни звука отображаются во время записи."
+                } else {
+                    "Peak/RMS: sound levels are displayed during recording."
+                },
+            );
             return;
         }
         let level = if self.capturing {

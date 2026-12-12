@@ -3,6 +3,8 @@ mod audio;
 mod decoder;
 #[cfg(feature = "github-updates")]
 pub mod github_http;
+#[cfg(feature = "github-updates")]
+pub mod model_catalog;
 mod model_directory;
 mod settings_file;
 

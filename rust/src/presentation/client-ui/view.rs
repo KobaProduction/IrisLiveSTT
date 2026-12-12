@@ -207,7 +207,7 @@ impl SpeechView {
             Screen::Home => screens::home(ui, snapshot, !self.external_dictation, &mut submit),
             Screen::Models => screens::models(ui, snapshot, &mut submit, platform),
             Screen::Settings => screens::settings(ui, snapshot, &mut submit, platform),
-            Screen::About => screens::about(ui, snapshot),
+            Screen::About => screens::about(ui, snapshot, platform),
         }
         if let Some(error) = &snapshot.last_error {
             ui.add_space(8.0);
@@ -346,6 +346,43 @@ mod tests {
                 used_width <= width + 1.0,
                 "Long model name expanded {width} to {used_width}"
             );
+            output.textures_delta.clear();
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn program_updates_are_only_on_the_about_page() -> Result<(), SubmitError> {
+        use crate::screens::PlatformSlot;
+        let snapshot = Snapshot {
+            revision: 1,
+            phase: Phase::Idle,
+            selected_model: None,
+            models: Vec::new(),
+            transcript: Transcript::default(),
+            settings: Settings::default(),
+            last_error: None,
+        };
+        let context = Context::default();
+        let controller = Controller::new(Box::new(SnapshotOnly(snapshot)), Arc::new(|| {}))?;
+        let mut view = SpeechView::new(&context, controller);
+        for (page, expected) in [
+            (Screen::Settings, PlatformSlot::Microphone),
+            (Screen::About, PlatformSlot::Updates),
+        ] {
+            view.screen = page;
+            let mut observed = Vec::new();
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    pos2(0.0, 0.0),
+                    egui::vec2(850.0, 670.0),
+                )),
+                ..RawInput::default()
+            };
+            let mut output = context.run_ui(input, |ui| {
+                view.ui_with_caption(ui, &mut |slot, _| observed.push(slot));
+            });
+            assert_eq!(observed, [expected]);
             output.textures_delta.clear();
         }
         Ok(())

@@ -39,13 +39,13 @@ The shared egui client owns responsive layout; Windows only sets native window
 constraints. The main Windows window starts at 850 × 670 logical points and has
 a minimum inner size of 440 × 380, consistent with the Koba PC Manager minimum.
 At smaller effective viewport widths (including embedded UI previews or OS
-snapping), the shared UI must still remain readable without growing past the
-viewport: use a truncated one-line title as in Koba PC Manager, a navigation
-selector below 300 points, recalculated two-row navigation from 300–529 points,
-and a four-item row up to the 600-point mobile/tablet breakpoint. Tablet/desktop
-use the measured remainder after drawing navigation rather than subtracting a
-hard-coded separator width. Like Blazer, page content scrolls independently
-with a permanent scrollbar gutter.
+snapping), the shared UI must remain readable without expanding the viewport.
+The current Koba-inspired UI uses a compact navigation selector below 650
+points (in the Windows caption, or the shared Android content), then a
+166-point desktop sidebar; titles truncate on one line. Like Blazer, page
+content scrolls independently with a reserved scrollbar gutter. The
+root Windows window paints an opaque surface even when the renderer clear is
+transparent to support the separate translucent OSD viewport.
 
 Do **not** use stateful `egui::Grid` to size the responsive navigation: cached
 column widths from a larger prior frame caused a 320-point window to expand to
@@ -87,7 +87,12 @@ native `finish`. The OSD waits for final editor delivery before disappearing.
 Infrastructure owns native PCM normalization, anti-alias filtering, small
 packet buffering and decoder activity telemetry; the Windows platform only
 adapts WASAPI/device selection and displays diagnostics. Platform code never
-owns the ASR model handle.
+owns the ASR model handle. Optional upstream model downloads are performed by
+the infrastructure catalog/transport from an exact pinned tinyasr Git commit,
+with streaming gzip decoding and SHA-256/size/container validation before
+an atomic no-replace user-model install. The Windows UI starts that work only
+on explicit user action in Models, with a background worker; About hosts
+application updates. No network request is made just by opening Models.
 
 The domain expresses a single owner of an ASR session. A backgrounded Activity
 must release the microphone, and a queued IME session starts only after the

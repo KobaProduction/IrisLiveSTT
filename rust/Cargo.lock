@@ -1801,6 +1801,7 @@ version = "0.1.0"
 name = "iris-live-stt-infrastructure"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "iris-live-stt-application",
  "iris-live-stt-domain",
  "redb",

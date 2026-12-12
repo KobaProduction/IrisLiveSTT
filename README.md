@@ -88,14 +88,18 @@ The Windows client starts dictation with **Ctrl+Alt+Space**; pressing it again
 stops the microphone, waits for the ASR finalization and delivers the final
 words before closing the overlay. **Ctrl+Alt+P** pauses/resumes independently.
 It includes a compact OSD with microphone activity and Pause/Resume/Stop controls, and an
-on-demand updater in Settings. Models and microphone sources are managed inside
-their respective pages. Preliminary words are rendered immediately in the
+on-demand updater in About. Models supports both local TZF/VAD import and
+explicit SHA-256-verified downloads of additional pinned upstream tinyasr
+models; microphone sources and optional Peak/RMS capture diagnostics are
+managed in Settings. Preliminary words are rendered immediately in the
 selected external editor when that editor supports safe caret/selection
 verification, then corrected in place; otherwise only finalized text is
 inserted. The bottom-anchored responsive OSD shows audio level, elapsed
 time, recognized word count, language selection and input-delivery timing,
 with Pause/Resume and Stop, a model-processing indicator and an inline editor
-for model recognition languages. The main window uses Koba Production's shared gray light/dark design system,
+for model recognition languages. The OSD uses a compact translucent, rounded surface with a single
+waveform/status/action row; user text stays exclusively in the external editor.
+The main window uses Koba Production's shared gray light/dark design system,
 a compact left sidebar, uniform section spacing, and a frameless native Windows
 titlebar with Minimize/Maximize/Restore/Close controls. Narrow layouts use a
 compact page selector; close-to-tray semantics are preserved. See the
@@ -163,7 +167,7 @@ code. The authoritative [agent entry map](AGENTS.md),
 [architecture](docs/architecture.md) and [local development/quality gates](docs/development.md)
 require inward dependencies and strict Clippy cognitive complexity ≤20,
 plus an additional Briareus-style structural function analysis.
-Development stays local until a new explicit publication request.
+Validated changes pushed to `main` publish the single rolling Nightly automatically.
 
 
 The next architecture is now being implemented locally and modeled on the separation used by

@@ -19,6 +19,7 @@ mod hotkey;
 mod input_writer;
 #[cfg(windows)]
 mod model_dialog;
+mod model_downloads;
 #[cfg(windows)]
 mod tray;
 #[cfg(windows)]

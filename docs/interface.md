@@ -50,9 +50,26 @@ with the same user-facing purpose. Real Windows acceptance must independently
 check resize cursors, Win+Arrow/Snap, drag-to-maximize, 100/125/150% DPI, and
 work-area bounds; passing Rust UI tests is not proof of those OS behaviors.
 
-The voice OSD is a separate undecorated child viewport. It uses the same
-light/dark neutral surface and compact six-point control corners without
-changing the dictation session/input rules.
+The voice OSD is a separate undecorated, always-on-top child viewport. It
+does not contain recognized text. The audio waveform is on the left; elapsed
+time and committed word count sit beside the model activity/language control,
+with Pause and Finish at the right edge. The main panel is at most 460 × 76
+logical points (132 points high while editing languages) and its translucent
+rounded surface **must fill the entire native viewport**, including when
+Windows scales to 125–200% DPI. No uncovered black strip or clipped language
+button is permitted. Transparency uses a zero-alpha renderer clear and a
+semi-transparent painted OSD background; the main window retains an opaque
+surface. Window compositor support and true translucency need native Windows
+acceptance, not only egui layout tests. The OSD must not steal focus from the
+target editor. Frame color, control metrics and text colors follow the same
+light/dark neutral design system, without changing dictation semantics.
+
+The About page owns the on-demand program updater. The Models page owns both
+local file import and user-requested verified downloads of additional models
+from the pinned upstream tinyasr revision. Settings owns audio selection and
+Peak/RMS diagnostics. Peak is the instantaneous maximum amplitude; RMS is
+the average signal level, not a toggle. They are only live during capture
+and must not appear to be continuously measuring while the mic is closed.
 
 ## Verification levels
 

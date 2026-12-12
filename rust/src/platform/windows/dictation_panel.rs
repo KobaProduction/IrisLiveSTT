@@ -4,7 +4,7 @@ use crate::{
     hotkey::{PAUSE_LABEL, TOGGLE_LABEL},
     voice_metrics::VoiceSample,
 };
-use eframe::egui::{self, ViewportBuilder, ViewportId};
+use eframe::egui::{self, Align, Layout, ViewportBuilder, ViewportId};
 use iris_live_stt_application::Snapshot;
 use iris_live_stt_domain::{
     Owner, Phase,
@@ -59,7 +59,7 @@ pub fn show(
     info: OverlayInfo<'_>,
     sender: &Sender<Action>,
 ) {
-    let height = if info.model.editing { 145.0 } else { 82.0 };
+    let height = if info.model.editing { 132.0 } else { 76.0 };
     let (width, position) = bottom_position(ctx, height);
     let builder = ViewportBuilder::default()
         .with_title(TITLE)
@@ -68,6 +68,8 @@ pub fn show(
         .with_position([position.x, position.y])
         .with_taskbar(false)
         .with_resizable(false)
+        .with_transparent(true)
+        .with_has_shadow(false)
         .with_decorations(false)
         .with_active(false)
         .with_always_on_top();
@@ -105,68 +107,37 @@ fn bottom_position(ctx: &egui::Context, height: f32) -> (f32, egui::Pos2) {
 }
 
 fn position_for_monitor(monitor: egui::Vec2, height: f32) -> (f32, egui::Pos2) {
-    let width = (monitor.x * 0.36)
-        .clamp(400.0, 540.0)
+    // All values are logical points; the panel itself fills this whole area.
+    let width = (monitor.x * 0.42)
+        .clamp(340.0, 460.0)
         .min((monitor.x - 24.0).max(240.0));
     let x = (monitor.x - width).max(0.0) * 0.5;
-    let y = (monitor.y - height - 76.0).max(12.0);
+    let y = (monitor.y - height - 64.0).max(12.0);
     (width, egui::pos2(x, y))
 }
 
 fn panel(ui: &mut egui::Ui, state: &PanelState, levels: &[f32], sender: &Sender<Action>) {
+    let full_width = ui.available_width();
+    let full_height = ui.available_height();
+    let fill = if ui.visuals().dark_mode {
+        egui::Color32::from_rgba_unmultiplied(28, 28, 28, 232)
+    } else {
+        egui::Color32::from_rgba_unmultiplied(246, 246, 246, 238)
+    };
+    let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
     egui::Frame::new()
-        .fill(ui.visuals().panel_fill)
-        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .corner_radius(egui::CornerRadius::same(7))
-        .inner_margin(egui::Margin::same(10))
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0, border))
+        .corner_radius(egui::CornerRadius::same(11))
+        .inner_margin(egui::Margin::same(9))
         .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                let meter_width = (ui.available_width() - 315.0).max(30.0);
-                let accent = if state.active {
-                    egui::Color32::from_rgb(39, 203, 157)
-                } else {
-                    egui::Color32::from_gray(121)
-                };
-                draw_levels(ui, levels, accent, meter_width);
-                draw_counters(ui, state);
-                draw_model(ui, state, sender);
-                if icon_button(
-                    ui,
-                    if state.active {
-                        Icon::Pause
-                    } else {
-                        Icon::Play
-                    },
-                    (state.active || state.paused) && !state.model.finishing,
-                )
-                .on_hover_text(format!(
-                    "{} ({PAUSE_LABEL})",
-                    if state.active {
-                        "Пауза"
-                    } else {
-                        "Продолжить"
-                    }
-                ))
-                .clicked()
-                {
-                    send_action(
-                        ui.ctx(),
-                        sender,
-                        if state.active {
-                            Action::Pause
-                        } else {
-                            Action::Resume
-                        },
-                    );
-                }
-                if icon_button(ui, Icon::Close, !state.model.finishing)
-                    .on_hover_text(format!("Завершить ({TOGGLE_LABEL})"))
-                    .clicked()
-                {
-                    send_action(ui.ctx(), sender, Action::Stop);
-                }
-            });
+            // A Frame otherwise shrinks to the children, leaving an opaque
+            // empty strip in the independent native OSD window (observed).
+            ui.set_min_width((full_width - 18.0).max(0.0));
+            ui.set_min_height((full_height - 18.0).max(0.0));
+            draw_control_row(ui, state, levels, sender);
             if state.model.editing {
+                ui.add_space(6.0);
                 ui.separator();
                 draw_language_editor(ui, state, sender);
             }
@@ -176,6 +147,72 @@ fn panel(ui: &mut egui::Ui, state: &PanelState, levels: &[f32], sender: &Sender<
     }
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(45));
+}
+
+fn draw_control_row(
+    ui: &mut egui::Ui,
+    state: &PanelState,
+    levels: &[f32],
+    sender: &Sender<Action>,
+) {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 7.0;
+        let finish = state.model.finishing;
+        if icon_button(
+            ui,
+            Icon::Close,
+            !finish,
+            if state.russian {
+                "Завершить"
+            } else {
+                "Finish"
+            },
+        )
+        .on_hover_text(TOGGLE_LABEL)
+        .clicked()
+        {
+            send_action(ui.ctx(), sender, Action::Stop);
+        }
+        let pause_label = if state.active {
+            if state.russian { "Пауза" } else { "Pause" }
+        } else if state.russian {
+            "Продолжить"
+        } else {
+            "Resume"
+        };
+        if icon_button(
+            ui,
+            if state.active {
+                Icon::Pause
+            } else {
+                Icon::Play
+            },
+            (state.active || state.paused) && !finish,
+            pause_label,
+        )
+        .on_hover_text(PAUSE_LABEL)
+        .clicked()
+        {
+            send_action(
+                ui.ctx(),
+                sender,
+                if state.active {
+                    Action::Pause
+                } else {
+                    Action::Resume
+                },
+            );
+        }
+        draw_model(ui, state, sender);
+        draw_counters(ui, state);
+        let meter_width = ui.available_width().max(20.0);
+        let accent = if state.active {
+            egui::Color32::from_rgb(39, 203, 157)
+        } else {
+            egui::Color32::from_gray(121)
+        };
+        draw_levels(ui, levels, accent, meter_width);
+    });
 }
 
 fn draw_counters(ui: &mut egui::Ui, state: &PanelState) {
@@ -197,23 +234,25 @@ fn draw_counters(ui: &mut egui::Ui, state: &PanelState) {
 
 fn draw_model(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
     ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
         ui.horizontal(|row| {
+            row.spacing_mut().item_spacing.x = 3.0;
             if state.model.busy || state.model.finishing {
-                row.spinner();
+                row.add(egui::Spinner::new().size(13.0));
             } else {
-                let color = if state.active {
+                let signal = if state.active {
                     egui::Color32::from_rgb(39, 203, 157)
                 } else {
                     egui::Color32::from_gray(121)
                 };
-                row.colored_label(color, "●");
+                row.colored_label(signal, "●");
             }
             let status = match (state.model.finishing, state.model.busy, state.paused) {
                 (true, _, _) => {
                     if state.russian {
-                        "Завершение"
+                        "Готово..."
                     } else {
-                        "Finalizing"
+                        "Finishing"
                     }
                 }
                 (_, true, _) => {
@@ -252,15 +291,15 @@ fn draw_model(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
             row.small(status).on_hover_text(hint);
         });
         let languages =
-            egui::Button::new(egui::RichText::new(format!("{}  ✎", state.label)).small())
-                .fill(ui.visuals().widgets.inactive.bg_fill)
+            egui::Button::new(egui::RichText::new(format!("{} ✎", state.label)).small())
+                .frame_when_inactive(false)
                 .corner_radius(6.0);
         if ui
             .add_enabled(!state.model.finishing, languages)
             .on_hover_text(if state.russian {
-                "Изменить языки распознавания модели"
+                "Изменить языки модели"
             } else {
-                "Edit model recognition languages"
+                "Edit model languages"
             })
             .clicked()
         {
@@ -348,7 +387,7 @@ enum Icon {
     Close,
 }
 
-fn icon_button(ui: &mut egui::Ui, icon: Icon, enabled: bool) -> egui::Response {
+fn icon_button(ui: &mut egui::Ui, icon: Icon, enabled: bool, label: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(32.0, 32.0),
         if enabled {
@@ -369,6 +408,7 @@ fn icon_button(ui: &mut egui::Ui, icon: Icon, enabled: bool) -> egui::Response {
     };
     ui.painter().rect_filled(rect.shrink(1.0), 6.0, background);
     draw_icon(ui.painter(), rect.center(), icon, color);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     response
 }
 
@@ -448,13 +488,70 @@ mod tests {
     use iris_live_stt_domain::language::{LanguageSelection, LanguageTag};
 
     #[test]
+    fn osd_surface_fills_native_viewport_in_both_states() {
+        use super::{Action, ModelStatus, PanelState, panel};
+        use crate::voice_metrics::VoiceSample;
+        use iris_live_stt_domain::language::LanguageSelection;
+        use std::sync::mpsc;
+        for (width, height, editing) in [
+            (340.0, 76.0, false),
+            (460.0, 76.0, false),
+            (340.0, 132.0, true),
+            (460.0, 132.0, true),
+        ] {
+            let state = PanelState {
+                active: !editing,
+                paused: editing,
+                russian: true,
+                label: "EN · RU".into(),
+                languages: Vec::new(),
+                selection: LanguageSelection::Automatic,
+                metrics: VoiceSample::default(),
+                warning: None,
+                model: ModelStatus {
+                    editing,
+                    ..ModelStatus::default()
+                },
+            };
+            let (sender, _events) = mpsc::channel::<Action>();
+            let context = egui::Context::default();
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, height),
+                )),
+                ..egui::RawInput::default()
+            };
+            let mut measured = egui::Vec2::ZERO;
+            let mut output = context.run_ui(raw, |ui| {
+                panel(ui, &state, &[0.2; 24], &sender);
+                measured = ui.min_rect().size();
+            });
+            assert!(
+                measured.x <= width + 1.0 && measured.y <= height + 1.0,
+                "OSD controls overflowed {width} x {height}: {measured:?}"
+            );
+            let background = output.shapes.iter().any(|painted| {
+                if let egui::Shape::Rect(rect) = &painted.shape {
+                    (rect.rect.width() - width).abs() <= 2.0
+                        && (rect.rect.height() - height).abs() <= 2.0
+                } else {
+                    false
+                }
+            });
+            assert!(background, "OSD did not fill {width} x {height} points");
+            output.textures_delta.clear();
+        }
+    }
+
+    #[test]
     fn osd_centers_near_screen_bottom_and_resizes() {
         for size in [egui::vec2(640.0, 480.0), egui::vec2(1920.0, 1080.0)] {
-            let (width, pos) = position_for_monitor(size, 82.0);
+            let (width, pos) = position_for_monitor(size, 76.0);
             assert!(width <= size.x);
             assert!((pos.x.mul_add(2.0, width) - size.x).abs() < 1.0);
             assert!(pos.y > size.y * 0.5);
-            assert!(pos.y + 82.0 < size.y);
+            assert!(pos.y + 76.0 < size.y);
         }
     }
 

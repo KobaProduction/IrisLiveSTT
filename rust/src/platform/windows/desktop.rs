@@ -5,6 +5,7 @@ use crate::{
     dictation_panel,
     hotkey::{HotkeyAction, HotkeyListener},
     input_writer::{Command as EditorCommand, Event as EditorEvent, InputWriter},
+    model_downloads::ModelDownloads,
     tray::{Action as TrayAction, Tray},
     updates::WindowsUpdater,
     voice_metrics::VoiceTelemetry,
@@ -176,6 +177,7 @@ struct DesktopApp {
     tray: Tray,
     close_signal: PathBuf,
     updater: WindowsUpdater,
+    downloads: ModelDownloads,
 }
 
 impl DesktopApp {
@@ -201,6 +203,7 @@ impl DesktopApp {
         };
         let input = InputWriter::spawn(repaint.clone())?;
         let updater = WindowsUpdater::new(program_dir, repaint.clone());
+        let downloads = ModelDownloads::new(repaint.clone());
         Ok(Self {
             view,
             client,
@@ -237,6 +240,7 @@ impl DesktopApp {
             tray,
             close_signal,
             updater,
+            downloads,
         })
     }
 
@@ -286,6 +290,7 @@ impl DesktopApp {
         self.process_palette_actions();
         self.update_capture();
         self.updater.poll();
+        self.downloads.poll(&self.client);
         self.sync_editor();
         self.reconcile_voice_session();
         self.update_waveform();
@@ -754,11 +759,20 @@ impl DesktopApp {
 }
 
 impl eframe::App for DesktopApp {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // Transparent clear is necessary for the separate translucent OSD
+        // viewport. The root window explicitly paints its opaque surface.
+        [0.0, 0.0, 0.0, 0.0]
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.tick(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // Keep the main window opaque independently of the translucent OSD.
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, ui.visuals().panel_fill);
         let focused = ui.input(|input| input.focused);
         if self.window.had_focus
             && !focused
@@ -789,6 +803,7 @@ impl eframe::App for DesktopApp {
             source: self.capture.as_ref().map(MicStream::source),
             capturing: self.capture.is_some(),
             updater: &mut self.updater,
+            downloads: &mut self.downloads,
         };
         self.view
             .ui_with_caption(ui, &mut |slot, content| chrome.render(slot, content));

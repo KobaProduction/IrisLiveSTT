@@ -235,12 +235,28 @@ pub fn settings(
     let locale = snapshot.settings.locale;
     widgets::section(ui, text(locale, Key::AudioInput), |ui| {
         platform(PlatformSlot::Microphone, ui);
+        let mut meter = snapshot.settings.microphone_meter;
+        if ui
+            .checkbox(
+                &mut meter,
+                if locale == Locale::Russian {
+                    "Показывать диагностику Peak/RMS"
+                } else {
+                    "Show Peak/RMS diagnostics"
+                },
+            )
+            .on_hover_text(if locale == Locale::Russian {
+                "Peak — максимальная амплитуда, RMS — средний уровень сигнала. Значения меняются только во время записи."
+            } else {
+                "Peak is the maximum amplitude; RMS is the average signal level. Both update only during recording."
+            })
+            .changed()
+        {
+            submit(Intent::ShowMicLevel(meter));
+        }
     });
     widgets::section(ui, text(locale, Key::Interface), |ui| {
         interface_settings(ui, snapshot, submit);
-    });
-    widgets::section(ui, text(locale, Key::Updates), |ui| {
-        platform(PlatformSlot::Updates, ui);
     });
 }
 
@@ -280,17 +296,9 @@ fn interface_settings(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(I
             }
         }
     });
-    ui.add_space(12.0);
-    let mut meter = snapshot.settings.microphone_meter;
-    if ui
-        .checkbox(&mut meter, text(locale, Key::MicrophoneMeter))
-        .changed()
-    {
-        submit(Intent::ShowMicLevel(meter));
-    }
 }
 
-pub fn about(ui: &mut Ui, snapshot: &Snapshot) {
+pub fn about(ui: &mut Ui, snapshot: &Snapshot, platform: &mut dyn FnMut(PlatformSlot, &mut Ui)) {
     let locale = snapshot.settings.locale;
     widgets::section(ui, "Iris Live", |ui| {
         widgets::labeled_row(ui, text(locale, Key::DevelopedBy), |ui| {
@@ -303,5 +311,8 @@ pub fn about(ui: &mut Ui, snapshot: &Snapshot) {
         ui.weak(text(locale, Key::SharedCore));
         ui.weak(text(locale, Key::Offline));
         ui.colored_label(Color32::GRAY, text(locale, Key::MicrophoneCapture));
+    });
+    widgets::section(ui, text(locale, Key::Updates), |ui| {
+        platform(PlatformSlot::Updates, ui);
     });
 }

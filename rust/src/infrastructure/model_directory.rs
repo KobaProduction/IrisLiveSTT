@@ -100,6 +100,95 @@ impl ModelDirectory {
         moved.map(|()| name.to_owned())
     }
 
+    /// Atomically installs an upstream model only after complete streamed
+    /// size/container/SHA-256 verification. Does not replace user models.
+    ///
+    /// # Errors
+    /// Invalid pack, hash mismatch, decompression/I/O error or occupied path.
+    #[cfg(feature = "github-updates")]
+    pub fn install_verified_stream(
+        &self,
+        id: &str,
+        reader: impl Read,
+        expected_size: u64,
+        expected_sha: &str,
+        on_progress: impl FnMut(u64),
+    ) -> Result<String, PortError> {
+        if !valid_id(id) || !(4..=MAX_ASR).contains(&expected_size) {
+            return Err(PortError::new("Invalid remote model metadata"));
+        }
+        fs::create_dir_all(&self.root).map_err(port_error)?;
+        let info = fs::symlink_metadata(&self.root).map_err(port_error)?;
+        if !info.is_dir() || info.file_type().is_symlink() {
+            return Err(PortError::new("Unsafe model destination directory"));
+        }
+        let name = format!("{id}.tzf");
+        let destination = self.root.join(&name);
+        if fs::symlink_metadata(&destination).is_ok() {
+            return Err(PortError::new("The selected model is already installed"));
+        }
+        let temporary = self.unique_temp()?;
+        let result = Self::write_verified_stream(
+            reader,
+            &temporary,
+            expected_size,
+            expected_sha,
+            on_progress,
+        );
+        if let Err(error) = result {
+            let _ = fs::remove_file(&temporary);
+            return Err(error);
+        }
+        // Linking within the same directory creates the final name
+        // atomically without overwriting a concurrent user import.
+        let installed = fs::hard_link(&temporary, &destination).map_err(port_error);
+        let _ = fs::remove_file(&temporary);
+        installed.map(|()| name)
+    }
+
+    #[cfg(feature = "github-updates")]
+    fn write_verified_stream(
+        mut reader: impl Read,
+        temporary: &Path,
+        expected_size: u64,
+        expected_sha: &str,
+        mut on_progress: impl FnMut(u64),
+    ) -> Result<(), PortError> {
+        use sha2::{Digest, Sha256};
+        let mut output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(temporary)
+            .map_err(port_error)?;
+        let mut digest = Sha256::new();
+        let mut prefix = [0; 4];
+        reader.read_exact(&mut prefix).map_err(port_error)?;
+        if !matches!(&prefix, b"TZF2" | b"TZF3") {
+            return Err(PortError::new("Unsupported downloaded model format"));
+        }
+        output.write_all(&prefix).map_err(port_error)?;
+        digest.update(prefix);
+        let mut bytes = 4_u64;
+        let mut buffer = [0_u8; 16384];
+        loop {
+            let read = reader.read(&mut buffer).map_err(port_error)?;
+            if read == 0 {
+                break;
+            }
+            bytes = bytes.saturating_add(u64::try_from(read).map_err(port_error)?);
+            if bytes > expected_size {
+                return Err(PortError::new("Downloaded model exceeds pinned size"));
+            }
+            output.write_all(&buffer[..read]).map_err(port_error)?;
+            digest.update(&buffer[..read]);
+            on_progress(bytes);
+        }
+        if bytes != expected_size || format!("{:x}", digest.finalize()) != expected_sha {
+            return Err(PortError::new("Downloaded model checksum/size mismatch"));
+        }
+        output.sync_all().map_err(port_error)
+    }
+
     fn unique_temp(&self) -> Result<PathBuf, PortError> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -291,6 +380,63 @@ mod tests {
         assert_eq!(asr, b"TZF3 imported pack");
         assert_eq!(vad, b"bundled VAD");
         std::fs::remove_dir_all(&root).map_err(|error| error.to_string())
+    }
+
+    #[cfg(feature = "github-updates")]
+    #[test]
+    fn verified_download_is_atomic_and_refuses_mismatches_and_collisions() -> Result<(), String> {
+        use sha2::{Digest, Sha256};
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|error| error.to_string())?
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "iris-model-download-test-{}-{now}",
+            std::process::id()
+        ));
+        let models = ModelDirectory::new(&root);
+        let source = b"TZF3 verified model fixture";
+        let sha = format!("{:x}", Sha256::digest(source));
+        let size = u64::try_from(source.len()).map_err(|error| error.to_string())?;
+        let mut progressed = 0;
+        assert_eq!(
+            models
+                .install_verified_stream("first", &source[..], size, &sha, |n| progressed = n)
+                .map_err(|error| error.detail)?,
+            "first.tzf"
+        );
+        assert_eq!(progressed, size);
+        assert_eq!(
+            std::fs::read(root.join("first.tzf")).map_err(|error| error.to_string())?,
+            source
+        );
+        assert!(
+            models
+                .install_verified_stream("first", &source[..], size, &sha, |_| {})
+                .is_err()
+        );
+        assert!(
+            models
+                .install_verified_stream("bad-hash", &source[..], size, &"0".repeat(64), |_| {})
+                .is_err()
+        );
+        assert!(
+            models
+                .install_verified_stream("bad-size", &source[..], size - 1, &sha, |_| {})
+                .is_err()
+        );
+        assert!(
+            models
+                .install_verified_stream("bad-magic", &b"BAD! bad format"[..], 15, &sha, |_| {})
+                .is_err()
+        );
+        assert_eq!(
+            std::fs::read_dir(&root)
+                .map_err(|error| error.to_string())?
+                .count(),
+            1
+        );
+        std::fs::remove_dir_all(root).map_err(|error| error.to_string())
     }
 
     #[test]
