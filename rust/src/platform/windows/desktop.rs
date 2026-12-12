@@ -461,7 +461,7 @@ impl DesktopApp {
                     .is_ok();
             }
             Some(Phase::Idle) if self.starting.pending_start => {
-                self.starting.stop_after_start = true
+                self.starting.stop_after_start = true;
             }
             Some(Phase::Idle) => {
                 self.window.voice_palette = false;
@@ -606,7 +606,7 @@ impl DesktopApp {
         for event in events {
             match event {
                 EditorEvent::Acquired if self.editor.pending_capture => {
-                    self.start_external_session()
+                    self.start_external_session();
                 }
                 EditorEvent::Acquired => self.input.release(),
                 EditorEvent::Ignored => self.editor.pending_capture = false,

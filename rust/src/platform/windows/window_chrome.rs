@@ -110,7 +110,7 @@ pub fn resize_edges(ui: &Ui) {
         let response = ui
             .interact(
                 bounds,
-                ui.id().with(("iris-window-resize", index)),
+                ui.scope_id().with(("iris-window-resize", index)),
                 Sense::click_and_drag(),
             )
             .on_hover_cursor(cursor);
