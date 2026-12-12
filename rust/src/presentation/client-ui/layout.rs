@@ -1,27 +1,6 @@
 //! Shared responsive viewport classes used on Windows and Android.
 use egui::{self, Ui};
 
-/// The mobile shell must never depend on a four-button row fitting.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum MobileNavigation {
-    Selector,
-    Grid,
-    Row,
-}
-
-impl MobileNavigation {
-    #[must_use]
-    pub fn from_width(width: f32) -> Self {
-        if !width.is_finite() || width < 300.0 {
-            Self::Selector
-        } else if width < 530.0 {
-            Self::Grid
-        } else {
-            Self::Row
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Viewport {
     Mobile,
@@ -38,15 +17,6 @@ impl Viewport {
             Self::Tablet
         } else {
             Self::Desktop
-        }
-    }
-
-    #[must_use]
-    pub const fn sidebar_width(self) -> f32 {
-        match self {
-            Self::Mobile => 0.0,
-            Self::Tablet => 132.0,
-            Self::Desktop => 180.0,
         }
     }
 
@@ -86,27 +56,10 @@ impl Viewport {
 
 #[cfg(test)]
 mod tests {
-    use super::{MobileNavigation, Viewport};
+    use super::Viewport;
 
     #[test]
-    fn navigation_remains_usable_in_extremely_narrow_viewports() {
-        for (width, expected) in [
-            (130.0, MobileNavigation::Selector),
-            (240.0, MobileNavigation::Selector),
-            (299.0, MobileNavigation::Selector),
-            (300.0, MobileNavigation::Grid),
-            (390.0, MobileNavigation::Grid),
-            (440.0, MobileNavigation::Grid),
-            (529.0, MobileNavigation::Grid),
-            (530.0, MobileNavigation::Row),
-            (590.0, MobileNavigation::Row),
-        ] {
-            assert_eq!(MobileNavigation::from_width(width), expected);
-        }
-    }
-
-    #[test]
-    fn matching_blazer_breakpoints() {
+    fn logical_breakpoints_for_content_padding() {
         for (width, expected) in [
             (0.0, Viewport::Mobile),
             (599.9, Viewport::Mobile),

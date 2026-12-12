@@ -1,5 +1,5 @@
 //! Iris Live's own screens. No VPN domain or platform-specific code.
-use crate::theme;
+use crate::{theme, widgets};
 use egui::{Color32, Ui};
 use iris_live_stt_application::{Intent, Snapshot};
 use iris_live_stt_domain::{
@@ -16,21 +16,6 @@ pub enum PlatformSlot {
     Updates,
 }
 
-fn card(ui: &mut Ui, heading: &str, body: impl FnOnce(&mut Ui)) {
-    let padding = if ui.available_width() < 280.0 { 8 } else { 12 };
-    let content_width = (ui.available_width() - 2.0_f32.mul_add(f32::from(padding), 2.0)).max(0.0);
-    egui::Frame::group(ui.style())
-        .corner_radius(12.0)
-        .inner_margin(egui::Margin::same(padding))
-        .show(ui, |card| {
-            card.set_min_width(content_width);
-            card.add(egui::Label::new(egui::RichText::new(heading).heading()).truncate())
-                .on_hover_text(heading);
-            card.add_space(8.0);
-            body(card);
-        });
-}
-
 pub fn home(
     ui: &mut Ui,
     snapshot: &Snapshot,
@@ -38,13 +23,19 @@ pub fn home(
     submit: &mut dyn FnMut(Intent),
 ) {
     let locale = snapshot.settings.locale;
-    card(ui, text(locale, Key::Live), |ui| {
-        ui.label(
-            snapshot
-                .selected_model
-                .as_deref()
-                .unwrap_or_else(|| text(locale, Key::MissingModel)),
-        );
+    widgets::section(ui, text(locale, Key::Live), |ui| {
+        widgets::labeled_row(ui, text(locale, Key::Model), |ui| {
+            ui.add(
+                egui::Label::new(
+                    snapshot
+                        .selected_model
+                        .as_deref()
+                        .unwrap_or_else(|| text(locale, Key::MissingModel)),
+                )
+                .truncate(),
+            );
+        });
+        ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
             let (action, intent) = primary_action(snapshot);
             if ui
@@ -70,7 +61,6 @@ pub fn home(
             }
         });
     });
-    ui.add_space(10.0);
     if !show_transcript {
         ui.weak(if locale == Locale::Russian {
             "Внешняя диктовка: текст направляется прямо в выбранное поле."
@@ -79,7 +69,7 @@ pub fn home(
         });
         return;
     }
-    card(ui, text(locale, Key::Transcript), |ui| {
+    widgets::section(ui, text(locale, Key::Transcript), |ui| {
         let transcript = &snapshot.transcript;
         if transcript.is_empty() {
             ui.weak(text(locale, Key::EmptyTranscript));
@@ -90,7 +80,7 @@ pub fn home(
         if !transcript.partial().is_empty() {
             ui.label(
                 egui::RichText::new(transcript.partial())
-                    .color(theme::accent())
+                    .color(theme::signal())
                     .italics(),
             );
         }
@@ -113,13 +103,16 @@ pub fn models(
     platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
 ) {
     let locale = snapshot.settings.locale;
-    card(ui, text(locale, Key::Models), |ui| {
+    widgets::section(ui, text(locale, Key::InstalledModels), |ui| {
         if snapshot.models.is_empty() {
             ui.label(text(locale, Key::EmptyModels));
         }
         for model in &snapshot.models {
             let selected = snapshot.selected_model.as_deref() == Some(model.id.as_str());
-            if ui.selectable_label(selected, &model.label).clicked() {
+            let button = egui::Button::selectable(selected, &model.label)
+                .truncate()
+                .min_size(egui::vec2(ui.available_width(), 32.0));
+            if ui.add(button).clicked() {
                 submit(Intent::SelectModel(model.id.clone()));
             }
         }
@@ -141,8 +134,7 @@ pub fn models(
         ui.separator();
         platform(PlatformSlot::ModelImport, ui);
     });
-    ui.add_space(10.0);
-    card(ui, text(locale, Key::Languages), |ui| {
+    widgets::section(ui, text(locale, Key::Languages), |ui| {
         ui.weak(text(locale, Key::ModelLanguagesHint));
         let selection = &snapshot.settings.language_selection;
         let idle = snapshot.phase == Phase::Idle;
@@ -241,64 +233,75 @@ pub fn settings(
     platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
 ) {
     let locale = snapshot.settings.locale;
-    card(ui, text(locale, Key::Settings), |ui| {
+    widgets::section(ui, text(locale, Key::AudioInput), |ui| {
         platform(PlatformSlot::Microphone, ui);
-        ui.label(text(locale, Key::InterfaceLanguage));
-        ui.horizontal_wrapped(|ui| {
-            for (value, label) in [
-                (Locale::Russian, Key::Russian),
-                (Locale::English, Key::English),
-            ] {
-                if ui
-                    .radio(snapshot.settings.locale == value, text(locale, label))
-                    .clicked()
-                {
-                    submit(Intent::SetLocale(value));
-                }
-            }
-        });
-        ui.separator();
-        ui.label(text(locale, Key::Appearance));
-        ui.horizontal_wrapped(|ui| {
-            for (value, label) in [
-                (Appearance::System, Key::System),
-                (Appearance::Dark, Key::Dark),
-                (Appearance::Light, Key::Light),
-            ] {
-                if ui
-                    .selectable_label(snapshot.settings.appearance == value, text(locale, label))
-                    .clicked()
-                {
-                    submit(Intent::SetAppearance(value));
-                }
-            }
-        });
-        let mut meter = snapshot.settings.microphone_meter;
-        if ui
-            .checkbox(&mut meter, text(locale, Key::MicrophoneMeter))
-            .changed()
-        {
-            submit(Intent::ShowMicLevel(meter));
-        }
     });
-    ui.add_space(10.0);
-    card(ui, text(locale, Key::Updates), |ui| {
+    widgets::section(ui, text(locale, Key::Interface), |ui| {
+        interface_settings(ui, snapshot, submit);
+    });
+    widgets::section(ui, text(locale, Key::Updates), |ui| {
         platform(PlatformSlot::Updates, ui);
     });
 }
 
+fn interface_settings(ui: &mut Ui, snapshot: &Snapshot, submit: &mut dyn FnMut(Intent)) {
+    let locale = snapshot.settings.locale;
+    widgets::labeled_row(ui, text(locale, Key::InterfaceLanguage), |ui| {
+        for (value, label) in [
+            (Locale::Russian, Key::Russian),
+            (Locale::English, Key::English),
+        ] {
+            if ui
+                .add(egui::Button::selectable(
+                    locale == value,
+                    text(locale, label),
+                ))
+                .clicked()
+            {
+                submit(Intent::SetLocale(value));
+            }
+        }
+    });
+    ui.add_space(12.0);
+    widgets::labeled_row(ui, text(locale, Key::Appearance), |ui| {
+        for (value, label) in [
+            (Appearance::System, Key::System),
+            (Appearance::Dark, Key::Dark),
+            (Appearance::Light, Key::Light),
+        ] {
+            if ui
+                .add(egui::Button::selectable(
+                    snapshot.settings.appearance == value,
+                    text(locale, label),
+                ))
+                .clicked()
+            {
+                submit(Intent::SetAppearance(value));
+            }
+        }
+    });
+    ui.add_space(12.0);
+    let mut meter = snapshot.settings.microphone_meter;
+    if ui
+        .checkbox(&mut meter, text(locale, Key::MicrophoneMeter))
+        .changed()
+    {
+        submit(Intent::ShowMicLevel(meter));
+    }
+}
+
 pub fn about(ui: &mut Ui, snapshot: &Snapshot) {
     let locale = snapshot.settings.locale;
-    card(ui, text(locale, Key::About), |ui| {
-        ui.label(
-            egui::RichText::new("Iris Live")
-                .strong()
-                .color(theme::accent()),
-        );
-        ui.label("Koba Production");
-        ui.label(text(locale, Key::SharedCore));
-        ui.label(text(locale, Key::Offline));
-        ui.label("Windows · Android");
+    widgets::section(ui, "Iris Live", |ui| {
+        widgets::labeled_row(ui, text(locale, Key::DevelopedBy), |ui| {
+            ui.label("Koba Production");
+        });
+        widgets::labeled_row(ui, text(locale, Key::Platforms), |ui| {
+            ui.label("Windows · Android");
+        });
+        ui.separator();
+        ui.weak(text(locale, Key::SharedCore));
+        ui.weak(text(locale, Key::Offline));
         ui.colored_label(Color32::GRAY, text(locale, Key::MicrophoneCapture));
     });
 }

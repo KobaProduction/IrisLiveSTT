@@ -9,6 +9,14 @@ for pair in \
   'rust/src/platform/windows/main.rs|win_desktop_utils::is_elevated()' \
   'rust/src/platform/windows/desktop.rs|ViewportCommand::CancelClose' \
   'rust/src/platform/windows/desktop.rs|ViewportCommand::Visible(false)' \
+  'rust/src/platform/windows/desktop.rs|.with_decorations(false)' \
+  'rust/src/platform/windows/desktop.rs|window_chrome::caption' \
+  'rust/src/platform/windows/desktop.rs|window_chrome::resize_edges' \
+  'rust/src/platform/windows/window_chrome.rs|ViewportCommand::StartDrag' \
+  'rust/src/platform/windows/window_chrome.rs|ViewportCommand::BeginResize' \
+  'rust/src/platform/windows/window_chrome.rs|ViewportCommand::Minimized(true)' \
+  'rust/src/platform/windows/window_chrome.rs|ViewportCommand::Maximized(!maximized)' \
+  'rust/src/platform/windows/window_chrome.rs|ViewportCommand::Close' \
   'rust/src/platform/windows/desktop.rs|pending_start' \
   'rust/src/platform/windows/desktop.rs|pending_stop' \
   'rust/src/platform/windows/desktop.rs|process_palette_actions' \

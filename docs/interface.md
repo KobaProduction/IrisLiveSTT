@@ -1,0 +1,71 @@
+# Iris Live — Koba Production desktop interface
+
+This is the owning specification for the **shared** egui client and the
+**Windows-only** window chrome. It deliberately follows the established
+Koba PC Manager interface, using its verified presentation conventions rather
+than introducing a second design system. Reference code and screenshots live
+in `KobaProduction/koba-pc-manager`:
+`rust/manager/src/presentation.rs`, `rust/manager/src/window_windows.rs`,
+`docs/images/overview-{dark,light}.png`, and `docs/images/tray-dark.png`.
+
+## Visual language
+
+- Neutral Koba grayscale in both themes, not large blue filled navigation
+  buttons. Dark main surface `#1B1B1B`, dark sidebar `#131313`, muted text
+  `#ACACAC`; light main surface `#F6F6F6`, light sidebar `#EBEBEB`.
+  Preserve Iris's separate green live-audio signal, never use it for all nav.
+- Selected navigation items use `egui::Button::selectable`, not a separate
+  filled-button theme. The sidebar is 166 logical points wide with a 10-point
+  inset. Buttons have a 31-point minimum height.
+- Shared controls have 32-point interactive height, 8-point vertical item
+  spacing, 6-point corner radius, and 148-point default combo width. Use the
+  same tokens in Windows and the Rust Android preview.
+- Each page has one 25-point bold heading, a 12-point header gap, and compact
+  grouped sections with 14-point padding. Use explicit label/action rows, not
+  arbitrarily nested framed cards. Read-only data remains compact; actions
+  stay near the state they change.
+- Below 650 points use a compact page selector; at desktop widths the
+  navigation stays in the left rail. On Windows the selector lives in the
+  titlebar. On Android it stays in the shared content. Main-page content is
+  independently scrollable.
+- Long data/model/microphone names truncate in compact controls, retain
+  readable tooltips, and must not extend window geometry. Buttons/controls
+  do not rely on fixed text widths. Respect English and Russian strings.
+
+## Windows native window chrome
+
+`rust/src/platform/windows/window_chrome.rs` owns only native caption
+presentation and window-edge resizing. The eframe root viewport is
+undecorated; a 38-point titlebar offers a draggable title region, double-click
+maximize, separate Minimize, Maximize/Restore, and Close buttons with
+accessible labels. Close sends `ViewportCommand::Close`, which the existing
+DesktopApp coordinator catches and turns into **hide to tray**. Tray Exit
+continues to own actual application shutdown.
+
+The PC Manager implementation handles custom borders using Win32 subclassing.
+Iris's Rust workspace instead **forbids unsafe code**, so it sends
+`ViewportCommand::BeginResize` from eight egui edge/corner hit targets and
+`StartDrag` from the caption. This is intentionally a different OS adapter
+with the same user-facing purpose. Real Windows acceptance must independently
+check resize cursors, Win+Arrow/Snap, drag-to-maximize, 100/125/150% DPI, and
+work-area bounds; passing Rust UI tests is not proof of those OS behaviors.
+
+The voice OSD is a separate undecorated child viewport. It uses the same
+light/dark neutral surface and compact six-point control corners without
+changing the dictation session/input rules.
+
+## Verification levels
+
+1. **Shared layout**: unit tests render all four screens in RU and EN through
+   130–1200-point viewports, including shrinking transitions, with no overflow,
+   unbroken headings, and stable page selection. Theme tests assert Koba palette,
+   corner sizes, and interaction spacing.
+2. **Windows source/runtime**: native CI compiles and tests the frameless
+   caption and eight resize regions; NSIS installation tests remain separate.
+3. **User acceptance**: see the exact Windows app on KOBA-LAPTOP, verify
+   desktop and snapped sizes, menu selection, System/Light/Dark changes,
+   close-to-tray vs Exit, window controls, and voice OSD. If the machine is
+   unavailable, report this step as unverified, not successful.
+
+The reference Koba PC Manager source is MIT licensed, copyright 2026 Koba
+Production; see Iris `NOTICE` for the upstream attribution.

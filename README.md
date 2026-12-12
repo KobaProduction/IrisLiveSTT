@@ -95,8 +95,11 @@ verification, then corrected in place; otherwise only finalized text is
 inserted. The bottom-anchored responsive OSD shows audio level, elapsed
 time, recognized word count, language selection and input-delivery timing,
 with Pause/Resume and Stop, a model-processing indicator and an inline editor
-for model recognition languages. The main window now uses an adaptive layout
-with one-line headings and a compact navigator for narrow/split-screen use.
+for model recognition languages. The main window uses Koba Production's shared gray light/dark design system,
+a compact left sidebar, uniform section spacing, and a frameless native Windows
+titlebar with Minimize/Maximize/Restore/Close controls. Narrow layouts use a
+compact page selector; close-to-tray semantics are preserved. See the
+[interface contract](docs/interface.md).
 Editor verification problems pause the session
 without closing the OSD. Model recognition languages are stored per model;
 interface language is a separate setting. **Native acceptance is still required** for window focus,

@@ -54,6 +54,18 @@ frame. `rust/src/presentation/client-ui/view.rs` tests shrinking/growing
 viewports and all four pages at widths from 130 to 1200 points; these are source
 layout checks, not a substitute for native Windows DPI/snap acceptance.
 
+## Native presentation ownership
+
+The shared egui client owns neutral Koba Production theme, page hierarchy,
+layout breakpoints, scrollable content, compact navigation, and the same
+control metrics on Windows and the Android Rust preview. The Windows platform
+owns a frameless root caption/resize adapter; it uses safe egui viewport
+commands (`StartDrag`, `BeginResize`, `Minimized`, `Maximized`, `Close`)
+without Win32 unsafe subclassing or changing the resident tray lifecycle.
+The separately owned voice OSD takes the same neutral palette without changing
+ASR/editor contracts. Design tokens and acceptance are documented at
+[interface.md](interface.md).
+
 ## Domain/application contracts
 
 Model recognition language selections are per model: domain `Settings` owns

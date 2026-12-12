@@ -4,6 +4,7 @@ mod layout;
 mod screens;
 mod theme;
 mod view;
+mod widgets;
 
 pub use layout::Viewport;
 pub use screens::PlatformSlot;

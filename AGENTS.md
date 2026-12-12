@@ -31,6 +31,8 @@ or an owner.
 - Windows Setup/Uninstall parity with Blazer and native-acceptance differences:
   [`docs/windows-installer-parity.md`](docs/windows-installer-parity.md).
 - Lint, complexity and local validation commands: [`docs/development.md`](docs/development.md).
+- Shared UI visual system, Windows caption, compact layout and OSD:
+  [`docs/interface.md`](docs/interface.md).
 - IME/capture and Editor focus correctness: [`docs/VOICE_INPUT.md`](docs/VOICE_INPUT.md).
 - Android Gradle/JNI and model provisioning: `app/`, `third_party/tinyasr/`.
 - Rust domain and quality gate: `rust/src/domain/`, `rust/tools/quality/`.

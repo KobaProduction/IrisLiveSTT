@@ -25,6 +25,8 @@ mod tray;
 mod updates;
 #[cfg(windows)]
 mod voice_metrics;
+#[cfg(windows)]
+mod window_chrome;
 
 #[cfg(all(windows, test))]
 mod integration_tests;

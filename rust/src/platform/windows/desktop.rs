@@ -8,6 +8,7 @@ use crate::{
     tray::{Action as TrayAction, Tray},
     updates::WindowsUpdater,
     voice_metrics::VoiceTelemetry,
+    window_chrome,
 };
 use eframe::egui;
 use iris_live_stt_application::{Intent, SpeechApplication};
@@ -55,6 +56,7 @@ pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
             // Koba PC Manager's 440-point minimum protects native Windows
             // chrome, while the shared view also handles narrower previews.
             .with_min_inner_size([440.0, 380.0])
+            .with_decorations(false)
             .with_visible(!background),
         renderer: eframe::Renderer::Glow,
         ..Default::default()
@@ -724,6 +726,14 @@ impl eframe::App for DesktopApp {
         }
         self.had_focus = focused;
 
+        let compact = ui.available_width() < 650.0;
+        let locale = self.view.locale();
+        window_chrome::caption(ui, locale, |caption| {
+            if compact {
+                self.view.compact_navigation(caption);
+            }
+        });
+
         let mut chrome = DesktopChrome {
             client: &self.client,
             model_dir: &self.model_dir,
@@ -736,7 +746,8 @@ impl eframe::App for DesktopApp {
             updater: &mut self.updater,
         };
         self.view
-            .ui_with(ui, &mut |slot, content| chrome.render(slot, content));
+            .ui_with_caption(ui, &mut |slot, content| chrome.render(slot, content));
+        window_chrome::resize_edges(ui);
         // Render deferred OSD only in an egui UI pass. The hidden root is
         // explicitly painted while dictating, so the child viewport survives.
         self.show_palette(ui.ctx());

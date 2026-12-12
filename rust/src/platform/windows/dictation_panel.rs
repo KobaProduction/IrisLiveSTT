@@ -105,7 +105,7 @@ fn bottom_position(ctx: &egui::Context, height: f32) -> (f32, egui::Pos2) {
 
 fn position_for_monitor(monitor: egui::Vec2, height: f32) -> (f32, egui::Pos2) {
     let width = (monitor.x * 0.36)
-        .clamp(410.0, 600.0)
+        .clamp(400.0, 540.0)
         .min((monitor.x - 24.0).max(240.0));
     let x = (monitor.x - width).max(0.0) * 0.5;
     let y = (monitor.y - height - 76.0).max(12.0);
@@ -114,9 +114,10 @@ fn position_for_monitor(monitor: egui::Vec2, height: f32) -> (f32, egui::Pos2) {
 
 fn panel(ui: &mut egui::Ui, state: &PanelState, levels: &[f32], sender: &Sender<Action>) {
     egui::Frame::new()
-        .fill(egui::Color32::from_rgb(23, 28, 38))
-        .corner_radius(egui::CornerRadius::same(12))
-        .inner_margin(egui::Margin::same(9))
+        .fill(ui.visuals().panel_fill)
+        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+        .corner_radius(egui::CornerRadius::same(7))
+        .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 let meter_width = (ui.available_width() - 315.0).max(30.0);
@@ -183,7 +184,7 @@ fn draw_counters(ui: &mut egui::Ui, state: &PanelState) {
             egui::RichText::new(format!("{:02}:{:02}", seconds / 60, seconds % 60))
                 .monospace()
                 .strong()
-                .color(egui::Color32::WHITE),
+                .color(ui.visuals().strong_text_color()),
         );
         ui.small(if state.russian {
             format!("{} слов", state.metrics.words)
@@ -244,7 +245,7 @@ fn draw_model(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
         });
         let languages =
             egui::Button::new(egui::RichText::new(format!("{}  ✎", state.label)).small())
-                .fill(egui::Color32::from_rgb(40, 50, 67))
+                .fill(ui.visuals().widgets.inactive.bg_fill)
                 .corner_radius(6.0);
         if ui
             .add_enabled(!state.model.finishing, languages)
@@ -349,16 +350,16 @@ fn icon_button(ui: &mut egui::Ui, icon: Icon, enabled: bool) -> egui::Response {
         },
     );
     let background = if response.hovered() && enabled {
-        egui::Color32::from_rgb(60, 69, 82)
+        ui.visuals().widgets.hovered.bg_fill
     } else {
-        egui::Color32::from_rgb(42, 48, 60)
+        ui.visuals().widgets.inactive.bg_fill
     };
     let color = if enabled {
-        egui::Color32::WHITE
+        ui.visuals().strong_text_color()
     } else {
-        egui::Color32::from_gray(108)
+        ui.visuals().weak_text_color()
     };
-    ui.painter().rect_filled(rect.shrink(1.0), 9.0, background);
+    ui.painter().rect_filled(rect.shrink(1.0), 6.0, background);
     draw_icon(ui.painter(), rect.center(), icon, color);
     response
 }

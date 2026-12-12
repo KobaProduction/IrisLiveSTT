@@ -49,6 +49,16 @@ Clean Architecture — самостоятельное обязательное �
 Runner проверяет NSIS 3.13, штатное закрытие процесса и установку/удаление
 в пользовательской вложенной папке; GUI на ноутбуке проверяется отдельно.
 
+## Interface testing
+
+The shared Rust UI and Windows native caption follow
+[interface.md](interface.md). Run focused `cargo test -p iris-live-stt-client-ui`
+for appearance, responsive widths and all four pages. Windows CI compiles and
+checks the eight safe edge resize regions and caption; only interactive
+Windows testing proves Snap, minimize, maximize, double-click and close-to-tray
+under native DPI. Koba PC Manager's unsafe Win32 border subclass is not
+permitted in Iris.
+
 ## Локальная проверка
 
 Из корня репозитория, без публикации:

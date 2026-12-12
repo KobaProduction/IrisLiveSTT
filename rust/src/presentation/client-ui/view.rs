@@ -1,8 +1,8 @@
 //! UI reads one borrowed snapshot and emits typed application commands.
 use crate::{
-    layout::{MobileNavigation, Viewport},
+    layout::Viewport,
     screens::{self, PlatformSlot},
-    theme,
+    theme, widgets,
 };
 use egui::{Context, Ui};
 use iris_live_stt_application::{Intent, Snapshot};
@@ -40,6 +40,24 @@ impl SpeechView {
     }
 
     pub fn ui_with(&mut self, ui: &mut Ui, platform: &mut dyn FnMut(PlatformSlot, &mut Ui)) {
+        self.ui_with_mode(ui, platform, false);
+    }
+
+    /// The Windows titlebar already owns the compact navigation control.
+    pub fn ui_with_caption(
+        &mut self,
+        ui: &mut Ui,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+    ) {
+        self.ui_with_mode(ui, platform, true);
+    }
+
+    fn ui_with_mode(
+        &mut self,
+        ui: &mut Ui,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+        has_caption_navigation: bool,
+    ) {
         self.controller.refresh();
         let snapshot = self.controller.snapshot().clone();
         match snapshot.phase {
@@ -54,18 +72,10 @@ impl SpeechView {
             self.appearance = snapshot.settings.appearance;
         }
         self.viewport = Viewport::from_width(ui.available_width());
-        self.render(ui, &snapshot, platform);
-    }
-
-    fn render(
-        &mut self,
-        ui: &mut Ui,
-        snapshot: &Snapshot,
-        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
-    ) {
-        match self.viewport {
-            Viewport::Mobile => self.mobile(ui, snapshot, platform),
-            Viewport::Tablet | Viewport::Desktop => self.wide(ui, snapshot, platform),
+        if ui.available_width() < 650.0 {
+            self.mobile(ui, &snapshot, platform, has_caption_navigation);
+        } else {
+            self.wide(ui, &snapshot, platform);
         }
     }
 
@@ -74,15 +84,20 @@ impl SpeechView {
         ui: &mut Ui,
         snapshot: &Snapshot,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+        has_caption_navigation: bool,
     ) {
-        Self::title(ui, snapshot);
-        ui.add_space(12.0);
-        // Navigation must remain visible even when the transcript scrolls.
-        self.navigation(ui, snapshot);
-        ui.separator();
-        self.viewport
-            .vertical_scroll(ui, "iris-mobile-scroll", |content| {
-                self.content(content, snapshot, platform);
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(16, 11))
+            .show(ui, |ui| {
+                Self::title(ui, snapshot, self.screen);
+                if !has_caption_navigation {
+                    self.compact_navigation(ui);
+                    ui.add_space(8.0);
+                }
+                self.viewport
+                    .vertical_scroll(ui, "iris-mobile-scroll", |content| {
+                        self.content(content, snapshot, platform);
+                    });
             });
     }
 
@@ -92,131 +107,91 @@ impl SpeechView {
         snapshot: &Snapshot,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
     ) {
-        let nav_width = self.viewport.sidebar_width();
-        let height = ui.available_height().max(1.0);
-        ui.horizontal_top(|row| {
-            row.allocate_ui_with_layout(
-                egui::vec2(nav_width, height),
-                egui::Layout::top_down(egui::Align::Min),
-                |nav| self.navigation(nav, snapshot),
-            );
-            row.separator();
-            // Measure actual remaining room after nav + separator. Static
-            // subtraction was 4 points too optimistic at the 600px break.
-            let page_width = row.available_width().max(1.0);
-            row.allocate_ui_with_layout(
-                egui::vec2(page_width, height),
-                egui::Layout::top_down(egui::Align::Min),
-                |page| {
-                    page.set_width(page_width);
-                    Self::title(page, snapshot);
-                    page.add_space(12.0);
-                    self.viewport
-                        .vertical_scroll(page, "iris-desktop-scroll", |content| {
-                            self.content(content, snapshot, platform);
-                        });
-                },
-            );
-        });
+        egui::Panel::left("iris-navigation")
+            .exact_size(166.0)
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(ui.visuals().extreme_bg_color)
+                    .inner_margin(10.0),
+            )
+            .show(ui, |nav| self.navigation(nav, snapshot));
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::central_panel(ui.style())
+                    .inner_margin(egui::Margin::symmetric(20, 16)),
+            )
+            .show(ui, |page| {
+                Self::title(page, snapshot, self.screen);
+                self.viewport
+                    .vertical_scroll(page, "iris-main-scroll", |content| {
+                        self.content(content, snapshot, platform);
+                    });
+            });
     }
 
-    /// Keep a one-line heading even in a 130-point snapped viewport.
-    /// A secondary status label is not useful when it forces the window wider.
-    fn title(ui: &mut Ui, snapshot: &Snapshot) -> egui::Response {
-        let width = ui.available_width();
-        let name = text(snapshot.settings.locale, Key::AppName);
-        let visible = if width < 155.0 { "Iris" } else { name };
-        let response = ui
-            .add(egui::Label::new(egui::RichText::new(visible).heading()).truncate())
-            .on_hover_text(name);
-        if width >= 360.0 {
-            let description = text(snapshot.settings.locale, Key::Offline);
-            ui.add(
-                egui::Label::new(egui::RichText::new(description).color(theme::accent()))
-                    .truncate(),
-            )
-            .on_hover_text(description);
+    fn title(ui: &mut Ui, snapshot: &Snapshot, screen: Screen) -> egui::Response {
+        let title = text(
+            snapshot.settings.locale,
+            match screen {
+                Screen::Home => Key::Home,
+                Screen::Models => Key::Models,
+                Screen::Settings => Key::Settings,
+                Screen::About => Key::About,
+            },
+        );
+        let response = widgets::page_header(ui, title, |_| {});
+        if screen == Screen::Home {
+            ui.weak(text(snapshot.settings.locale, Key::Offline));
+            ui.add_space(13.0);
         }
         response
     }
 
-    fn navigation(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
-        let pages = [
-            (Screen::Home, Key::Home),
-            (Screen::Models, Key::Models),
-            (Screen::Settings, Key::Settings),
-            (Screen::About, Key::About),
-        ];
-        if self.viewport != Viewport::Mobile {
-            for (page, label) in pages {
-                let button_width = ui.available_width();
-                self.navigation_button(ui, page, label, snapshot, button_width);
-                ui.add_space(4.0);
-            }
-            return;
-        }
-        let width = ui.available_width();
-        match MobileNavigation::from_width(width) {
-            MobileNavigation::Selector => {
-                let key = pages
-                    .iter()
-                    .find(|(page, _)| *page == self.screen)
-                    .map_or(Key::Home, |(_, label)| *label);
-                egui::ComboBox::from_id_salt("iris-compact-navigation")
-                    .width(width.max(1.0))
-                    .selected_text(text(snapshot.settings.locale, key))
-                    .show_ui(ui, |choices| {
-                        for (page, label) in pages {
-                            choices.selectable_value(
-                                &mut self.screen,
-                                page,
-                                text(snapshot.settings.locale, label),
-                            );
-                        }
-                    });
-            }
-            MobileNavigation::Grid => {
-                let gap = ui.spacing().item_spacing.x;
-                let button_width = ((width - gap) * 0.5).max(1.0);
-                // egui Grid remembers prior column widths, so reducing the
-                // viewport after a wider frame can leave a stale wide layout.
-                // Two explicit rows recalculate widths on every frame.
-                for row in pages.chunks_exact(2) {
-                    ui.horizontal(|nav| {
-                        for &(page, label) in row {
-                            self.navigation_button(nav, page, label, snapshot, button_width);
-                        }
-                    });
+    /// Koba PC Manager's compact header menu, also used without titlebar on Android.
+    pub fn compact_navigation(&mut self, ui: &mut Ui) {
+        let locale = self.controller.snapshot().settings.locale;
+        let key = self.current_key();
+        egui::ComboBox::from_id_salt("iris-compact-navigation")
+            .width(ui.available_width().clamp(1.0, 148.0))
+            .selected_text(text(locale, key))
+            .truncate()
+            .show_ui(ui, |choices| {
+                for (page, key) in Self::pages() {
+                    choices.selectable_value(&mut self.screen, page, text(locale, key));
                 }
-            }
-            MobileNavigation::Row => {
-                let gap = ui.spacing().item_spacing.x;
-                let button_width = (3.0_f32.mul_add(-gap, width) / 4.0).max(1.0);
-                ui.horizontal(|nav| {
-                    for (page, label) in pages {
-                        self.navigation_button(nav, page, label, snapshot, button_width);
-                    }
-                });
+            });
+    }
+
+    fn navigation(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
+        ui.add_space(4.0);
+        for (page, key) in Self::pages() {
+            let button =
+                egui::Button::selectable(self.screen == page, text(snapshot.settings.locale, key))
+                    .truncate()
+                    .min_size(egui::vec2(ui.available_width(), 31.0));
+            if ui.add(button).clicked() {
+                self.screen = page;
             }
         }
     }
 
-    fn navigation_button(
-        &mut self,
-        ui: &mut Ui,
-        page: Screen,
-        label: Key,
-        snapshot: &Snapshot,
-        width: f32,
-    ) {
-        let selected = self.screen == page;
-        let mut button = egui::Button::new(text(snapshot.settings.locale, label)).truncate();
-        if selected {
-            button = button.fill(theme::accent().gamma_multiply(0.28));
+    const fn current_key(&self) -> Key {
+        match self.screen {
+            Screen::Home => Key::Home,
+            Screen::Models => Key::Models,
+            Screen::Settings => Key::Settings,
+            Screen::About => Key::About,
         }
-        if ui.add_sized([width, 34.0], button).clicked() {
-            self.screen = page;
-        }
+    }
+
+    const fn pages() -> [(Screen, Key); 4] {
+        [
+            (Screen::Home, Key::Home),
+            (Screen::Models, Key::Models),
+            (Screen::Settings, Key::Settings),
+            (Screen::About, Key::About),
+        ]
     }
 
     fn content(
@@ -317,7 +292,7 @@ mod tests {
                 };
                 let mut header = Rect::NOTHING;
                 let mut output = context.run_ui(raw, |ui| {
-                    header = SpeechView::title(ui, &snapshot).rect;
+                    header = SpeechView::title(ui, &snapshot, Screen::Home).rect;
                 });
                 assert!(
                     header.width() <= width + 1.0,
@@ -330,6 +305,50 @@ mod tests {
                 output.textures_delta.clear();
             }
         }
+    }
+
+    #[test]
+    fn long_model_names_do_not_expand_compact_caption_layout() -> Result<(), SubmitError> {
+        let snapshot = Snapshot {
+            revision: 1,
+            phase: Phase::Idle,
+            selected_model: Some("en-ru-uk".into()),
+            models: vec![iris_live_stt_application::ModelDescriptor {
+                id: "en-ru-uk".into(),
+                label: "EN RU UK – very long human-readable model name".repeat(5),
+                languages: Vec::new(),
+            }],
+            transcript: Transcript::default(),
+            settings: Settings {
+                locale: Locale::Russian,
+                ..Settings::default()
+            },
+            last_error: None,
+        };
+        let context = Context::default();
+        let controller = Controller::new(Box::new(SnapshotOnly(snapshot)), Arc::new(|| {}))?;
+        let mut view = SpeechView::new(&context, controller);
+        view.screen = Screen::Models;
+        for width in [130.0, 240.0, 440.0, 640.0, 850.0, 1100.0] {
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    pos2(0.0, 0.0),
+                    egui::vec2(width, 420.0),
+                )),
+                ..RawInput::default()
+            };
+            let mut used_width = 0.0;
+            let mut output = context.run_ui(raw, |ui| {
+                view.ui_with_caption(ui, &mut |_, _| {});
+                used_width = ui.min_rect().width();
+            });
+            assert!(
+                used_width <= width + 1.0,
+                "Long model name expanded {width} to {used_width}"
+            );
+            output.textures_delta.clear();
+        }
+        Ok(())
     }
 
     #[test]
