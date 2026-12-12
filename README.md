@@ -2,7 +2,7 @@
 
 # Iris Live
 
-by **Koba Production** · Windows x64 and Android ARM64
+by **Koba Production** · Windows x64, Android ARM64 · Linux development build
 
 **Private live speech-to-text on Windows and Android — no account and no audio uploads.**
 
@@ -67,6 +67,24 @@ normalized to 16kHz mono. See [`rust/README.md`](rust/README.md) for verified
 model staging and Stable/Nightly model directories. The native Windows EXE and installer are built on GitHub Actions for
 each release; GUI installation and real spoken-word recognition still
 require hands-on Windows acceptance.
+
+## Linux developer build
+
+The local Rust Linux adapter now compiles to a native **egui/eframe + OpenGL**
+application and reuses the Windows/Android domain, model engine and responsive
+screens. It supports PulseAudio/PipeWire input, a deterministic test tone,
+16 kHz PCM16 file injection, and a microphone-level preview **directly in
+Settings**, without navigating to Dictation. An offline command-line probe
+calculates Peak/RMS from the production normalization path, and a headless
+software renderer exports actual egui draw meshes to PNG even without X11.
+This is a **developer/test target**, not a published Linux installer or
+replacement for Windows global hotkeys/tray/OSD.
+
+Run `bash scripts/linux-dev.sh verify` to compile/test locally and
+`bash scripts/linux-dev.sh screenshot` for a no-display visual reference.
+The full [Linux development and evidence contract](docs/linux-development.md)
+documents GUI prerequisites, PCM file formats, real pinned model acceptance,
+remaining platform-specific work and the tested/not-tested boundaries.
 
 ## Windows installation
 

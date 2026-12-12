@@ -33,6 +33,8 @@ or an owner.
 - Lint, complexity and local validation commands: [`docs/development.md`](docs/development.md).
 - Shared UI visual system, Windows caption, compact layout and OSD:
   [`docs/interface.md`](docs/interface.md).
+- Native Linux developer GUI, deterministic audio injection and screenshot
+  evidence: [`docs/linux-development.md`](docs/linux-development.md).
 - IME/capture and Editor focus correctness: [`docs/VOICE_INPUT.md`](docs/VOICE_INPUT.md).
 - Android Gradle/JNI and model provisioning: `app/`, `third_party/tinyasr/`.
 - Rust domain and quality gate: `rust/src/domain/`, `rust/tools/quality/`.

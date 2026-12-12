@@ -6,8 +6,11 @@ The working copy was moved without recloning to the canonical Server path
 `/workspace/projects/irislivestt`. Local uncommitted work and the existing
 branch were preserved; no commit or push was performed.
 
-**Supported product targets: Windows x64 and Android ARM64 only.** Linux is a
-headless build/testing host for portable Rust crates, not a shipped UI target.
+**Shipped product targets: Windows x64 and Android ARM64.** Linux also has an
+independent local GUI/testing adapter, `iris-live-stt-linux`, with the same
+Rust domain/application/core, deterministic PCM injection, real tinyasr
+and headless visual captures. It is not yet a distributed Linux package.
+See [Linux developer workflow](../docs/linux-development.md).
 The entire product follows mandatory [Clean Architecture](../docs/architecture.md)
 with architecture-dependent crates separated into these owners:
 
@@ -20,6 +23,7 @@ with architecture-dependent crates separated into these owners:
 | `iris-live-stt-presentation` | Shared localized RU/EN screen state, platform-neutral controller. |
 | `iris-live-stt-client-ui` | Adaptive egui 0.37 UI for mobile/tablet/desktop, derived from Blazer's common UI/controller pattern. |
 | `iris-live-stt-windows` | Windows-only eframe/Glow and WASAPI/CPAL: native MSVC build, GUI smoke and microphone-to-ASR hardware tests passed; spoken dictation accuracy pending. |
+| `iris-live-stt-linux` | Linux developer eframe/Glow GUI, PulseAudio/PipeWire or PCM fixture input, model import, and reproducible headless audio/UI probes. |
 | `iris-live-stt-android` | Rust Android core/JNI, native egui EGR2 renderer, touch/IME packet transport, with an opt-in Java `rustPreview` Activity. The original shipped IME remains unchanged. |
 | `iris-live-stt-quality` | Briareus **V1** `syn` structural complexity and dependency-direction gates. |
 | `iris-live-stt-release` | Stable `vX.Y.N` and rolling Nightly `X.Y.N` update-manifest identity. |

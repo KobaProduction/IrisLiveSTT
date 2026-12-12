@@ -12,6 +12,7 @@ first_party=(
   iris-live-stt-presentation
   iris-live-stt-client-ui
   iris-live-stt-windows
+  iris-live-stt-linux
   iris-live-stt-android
   iris-live-stt-quality
   iris-live-stt-release

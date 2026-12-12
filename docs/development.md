@@ -98,11 +98,13 @@ paginated Nightly asset cleanup (предшественник и часовой 
 
 ## Защита Git и публикации
 
-Отслеживаемые `.githooks/pre-commit` проверяют пробелы и Rustfmt;
-`.githooks/pre-push` запускает полный `scripts/verify-local.sh`.
-В новом checkout их можно подключить локальной конфигурацией Git,
-когда публикация будет разрешена оператором. Наличие hooks не отменяет
-прямой запрет на push и релизы в текущей задаче.
+Отслеживаемый `.githooks/pre-commit` запускает offline Rust quality gate,
+а `.githooks/pre-push` — полный `scripts/verify-local.sh`. В каждом checkout
+нужно использовать `core.hooksPath=.githooks`, не обходить проверку.
+Текущая публикационная политика определяется `AGENTS.md` и `docs/releases.md`:
+push в `main` автоматически публикует rolling Nightly с Windows и Android;
+Linux developer binary и его software screenshots в release manifest не входят.
+Локальные Linux-пробы и CI/build без push не публикуют ничего.
 
 ## Windows hardware acceptance tests
 
@@ -114,8 +116,8 @@ do not record or upload audio:
 ```powershell
 $env:IRIS_MODEL_DIR = "$env:LOCALAPPDATA\Koba Production\Iris Live\models"
 cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-infrastructure --lib verified_models_load_and_process_silent_audio -- --ignored --nocapture
-cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLiveSTT live_wasapi_input_receives_samples_without_recording_audio -- --ignored --nocapture
-cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLiveSTT live_microphone_reaches_rust_tinyasr_without_storing_audio -- --ignored --nocapture
+cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLive live_wasapi_input_receives_samples_without_recording_audio -- --ignored --nocapture
+cargo test --manifest-path rust/Cargo.toml --release --locked --offline -p iris-live-stt-windows --features desktop --bin IrisLive live_microphone_reaches_rust_tinyasr_without_storing_audio -- --ignored --nocapture
 ```
 
 The third test checks the actual microphone -> resampler -> model -> ASR
@@ -128,3 +130,14 @@ Strict Rust checks include `iris-live-stt-windows-installer`, whose offline
 unit tests validate installation identity, owned file paths, SHA-256 and
 update-feed channel/version rules. Full Windows NSIS compilation is an
 independent platform acceptance gate and is **not** inferred from Rust tests.
+
+## Linux GUI and audio acceptance
+
+The first-party `iris-live-stt-linux` crate is now compiled, formatted, linted
+and tested by the ordinary Rust gates. On a headless host, use
+`bash scripts/linux-dev.sh verify` and `bash scripts/linux-dev.sh screenshot`
+to validate Linux native linkage, PCM diagnostics and actual egui output without
+pretending a display or microphone exists. With a Linux session use
+`bash scripts/linux-dev.sh run`; the native renderer and PulseAudio microphone
+are a separate runtime acceptance level. Pinned model staging and the real ASR
+probe are explicitly opt-in: see [Linux development](linux-development.md).

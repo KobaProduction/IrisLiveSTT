@@ -18,6 +18,7 @@ integration model instead.
 | `rust/src/presentation/shared` | Screen state, typed localization and view-model adaptation | OS APIs, ASR implementation |
 | `rust/src/presentation/client-ui` | Adaptive egui screens and widgets | Direct native microphone/IME, HTTP |
 | `rust/src/platform/windows` | Windows eframe/Glow desktop, WASAPI capture, future installer/update adapter | Android SDK |
+| `rust/src/platform/linux` | Linux developer-only eframe/Glow GUI, PulseAudio/PipeWire capture, reproducible PCM probe and software screenshots | Windows/Android OS APIs, ASR policy and model-handle ownership |
 | `rust/src/platform/android` | Rust JNI core, egui/EGR2 renderer, thin Java Activity, Android `AudioRecord`/IME and permissions | Speech rules, Windows APIs |
 
 The platform composition root wires implementations of application ports.
@@ -28,7 +29,11 @@ user-data directory. Neither metadata parsing nor channel identity is domain I/O
 The first concrete Rust layer owners are now in `rust/src` (not only a domain
 placeholder). The common UI uses egui 0.37 as in Blazer, and the platform
 executable/Android bridge depends on the same presentation/controller types.
-No Linux, macOS or iOS product target is included.
+Linux is now available as a **local development host**, using the same
+runtime application and shared UI, while neither a signed Linux release nor
+macOS/iOS products are included. Its optional synthetic PCM/preview renderer
+and OS input adapters remain outside domain/application (see
+[Linux development](linux-development.md)).
 Don't create empty layers solely to match a diagram. Existing Java code is
 *transition debt*, not the target architecture. A migration gate must move
 real behavior behind a typed contract and verify it before deleting Java.

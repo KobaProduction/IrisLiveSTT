@@ -72,6 +72,17 @@ Peak/RMS diagnostics. Peak is the instantaneous maximum amplitude; RMS is
 the average signal level, not a toggle. They are only live during capture
 and must not appear to be continuously measuring while the mic is closed.
 
+## Linux developer preview and screenshot ownership
+
+The Linux adapter renders the **same** `SpeechView` and neutral Koba Production
+palette. Its native eframe window uses conventional Linux decorations while
+Windows retains the custom titlebar and OSD. Linux Settings provides a separate
+**Preview input levels** action (real input or deterministic tone), so Peak/RMS
+can be inspected without starting or interrupting recognition. Headless PNG
+artifacts use actual egui meshes but software compositing; they are visual
+regression aids, **not** evidence of native X11/Wayland, GPU or microphone
+behavior. See [Linux development](linux-development.md).
+
 ## Verification levels
 
 1. **Shared layout**: unit tests render all four screens in RU and EN through

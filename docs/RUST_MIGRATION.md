@@ -194,3 +194,16 @@ no periodic update checks are enabled. UI accent/corner geometry can be
 re-evaluated after native Rust widgets have real Android screenshots. Focus
 and active audio ownership should be fixed before introducing a second engine
 process, parallel decoders or a desktop service.
+
+## Linux developer host, 2026-12-12
+
+A separate `rust/src/platform/linux` adapter is now integrated without
+introducing an independent GUI/ASR implementation. It reuses the production
+Rust `SpeechApplication`, serialized `ClientHandle`, `NativeRecognizer`,
+`RedbSettingsStore`, `SpeechView` and `PcmResampler`. This target is
+**local-developer only**, with GUI source/model import, a PulseAudio/PipeWire
+input via `parec`, optional PCM16/tone injection, in-settings Peak/RMS preview
+and headless software screenshots. OS-specific text injection, tray, and OSD
+remain Windows-specific. The existing Windows/Android release manifest is
+unchanged. See [Linux development](linux-development.md) for precise tested
+and untested claims and commands.

@@ -1,0 +1,27 @@
+[package]
+name = "iris-live-stt-linux"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "iris-live-linux"
+path = "main.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "=0.37.0", default-features = false, features = ["glow", "x11", "wayland", "default_fonts", "clipboard", "system_fonts"] }
+iris-live-stt-application = { path = "../../application" }
+iris-live-stt-client-core = { path = "../../client-core" }
+iris-live-stt-infrastructure = { path = "../../infrastructure" }
+iris-live-stt-client-ui = { path = "../../presentation/client-ui" }
+iris-live-stt-presentation = { path = "../../presentation/shared" }
+iris-live-stt-domain = { path = "../../domain" }
+
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+num-traits = "=0.2.19"
+
+[lints]
+workspace = true
