@@ -129,6 +129,29 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
+    #[ignore = "requires an explicit network request to the pinned upstream"]
+    fn real_https_model_download_verified_without_touching_user_data() -> Result<(), String> {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|error| error.to_string())?
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "iris-upstream-download-test-{}-{stamp}",
+            std::process::id()
+        ));
+        let models = crate::ModelDirectory::new(&root);
+        let installed = super::download(&AVAILABLE[2], &models, |_| {});
+        let result = installed.and_then(|name| {
+            if name != "en-km.tzf" || !root.join(&name).is_file() {
+                return Err("Downloaded model was not installed at the expected path".into());
+            }
+            Ok(())
+        });
+        let _ = std::fs::remove_dir_all(root);
+        result
+    }
+
+    #[test]
     fn optional_catalog_has_unique_safe_names_and_pinned_hashes() {
         assert_eq!(SOURCE.len(), 40);
         let mut ids = BTreeSet::new();

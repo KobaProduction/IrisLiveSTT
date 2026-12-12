@@ -111,6 +111,11 @@ in `rust/src/infrastructure/model_catalog.rs`. It includes:
 | `uz.tzf` | en, uz-Latn, uz-Latin-Russian, uz-Cyrl | 39,151,265 | `1d792a998e99f902e9fb5222efcbf9c0672bcd933f7b547f796dc5e29586058a` |
 | `zh.tzf` | zh-Hans, zh-Hant | 49,852,403 | `77e634e6b16298862169df056b9f279dc9d4fd13f982eccc4f690c86a35e1bdd` |
 
+The native catalog may use source language codes such as `ar-Levantine`,
+which exceed the eight-character BCP-47 subtag convention. Iris accepts
+bounded model-specific dialect labels as distinct language choices and
+keeps long selections compact in the Windows OSD.
+
 Downloads use fixed HTTPS URLs under that revision only, decode the gzip
 off the UI thread, validate TZF magic and exact uncompressed length/SHA-256,
 and link a verified temporary file into the user model folder without

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 pub struct LanguageTag(String);
 
 impl LanguageTag {
-    /// Accepts BCP-47-like language tags without depending on Android locales.
+    /// Accepts bounded BCP-47-like tags and the native model's longer dialect labels.
     ///
     /// # Errors
     /// Empty, malformed, or oversized tags are rejected.
@@ -16,7 +16,7 @@ impl LanguageTag {
             && !components.is_empty()
             && components.iter().all(|part| {
                 !part.is_empty()
-                    && part.len() <= 8
+                    && part.len() <= 16
                     && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
             })
             && components.first().is_some_and(|part| {
@@ -107,6 +107,28 @@ mod tests {
         );
         let selection = LanguageSelection::manual(vec![ru, en.clone(), en], &allowed)?;
         assert_eq!(selection.selected().len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn recognizes_bounded_native_arabic_and_uzbek_dialect_codes() -> Result<(), LanguageError> {
+        for code in [
+            "ar-Levantine",
+            "ar-Gulf",
+            "ar-EG",
+            "ar-MR",
+            "uz-Latn",
+            "uz-Latin-Russian",
+            "uz-Cyrl",
+            "zh-Hans",
+            "zh-Hant",
+        ] {
+            let parsed = LanguageTag::parse(code)?;
+            assert_eq!(parsed.as_str(), code.to_ascii_lowercase());
+        }
+        for invalid in ["ar-", "ar/Levantine", "ar-12345678901234567"] {
+            assert_eq!(LanguageTag::parse(invalid), Err(LanguageError::InvalidTag));
+        }
         Ok(())
     }
 

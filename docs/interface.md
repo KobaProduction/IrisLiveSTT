@@ -54,7 +54,8 @@ The voice OSD is a separate undecorated, always-on-top child viewport. It
 does not contain recognized text. The audio waveform is on the left; elapsed
 time and committed word count sit beside the model activity/language control,
 with Pause and Finish at the right edge. The main panel is at most 460 × 76
-logical points (132 points high while editing languages) and its translucent
+logical points (150 points high for a few recognition languages, or
+220 points with scrolling for larger language/dialect packs) and its translucent
 rounded surface **must fill the entire native viewport**, including when
 Windows scales to 125–200% DPI. No uncovered black strip or clipped language
 button is permitted. Transparency uses a zero-alpha renderer clear and a

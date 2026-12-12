@@ -59,7 +59,16 @@ pub fn show(
     info: OverlayInfo<'_>,
     sender: &Sender<Action>,
 ) {
-    let height = if info.model.editing { 132.0 } else { 76.0 };
+    let languages = snapshot
+        .models
+        .iter()
+        .find(|model| snapshot.selected_model.as_ref() == Some(&model.id))
+        .map_or_else(Vec::new, |model| model.languages.clone());
+    let height = match (info.model.editing, languages.len() > 5) {
+        (true, true) => 220.0,
+        (true, false) => 150.0,
+        _ => 76.0,
+    };
     let (width, position) = bottom_position(ctx, height);
     let builder = ViewportBuilder::default()
         .with_title(TITLE)
@@ -73,11 +82,6 @@ pub fn show(
         .with_decorations(false)
         .with_active(false)
         .with_always_on_top();
-    let languages = snapshot
-        .models
-        .iter()
-        .find(|model| snapshot.selected_model.as_ref() == Some(&model.id))
-        .map_or_else(Vec::new, |model| model.languages.clone());
     let label = language_label(&snapshot.settings.language_selection, &languages);
     let state = PanelState {
         active: snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard),
@@ -310,29 +314,38 @@ fn draw_model(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
 
 fn draw_language_editor(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
     ui.add_enabled_ui(state.paused && !state.model.finishing, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            let automatic = state.selection.is_automatic();
-            if ui
-                .selectable_label(automatic, if state.russian { "Авто" } else { "Auto" })
-                .clicked()
-            {
-                send_action(
-                    ui.ctx(),
-                    sender,
-                    Action::SetLanguages(LanguageSelection::Automatic),
-                );
-            }
-            for language in &state.languages {
-                let checked = state.selection.selected().contains(language);
-                if ui
-                    .selectable_label(checked, language.as_str().to_ascii_uppercase())
-                    .clicked()
-                    && let Some(selection) = toggled_language(&state.selection, language)
-                {
-                    send_action(ui.ctx(), sender, Action::SetLanguages(selection));
-                }
-            }
-        });
+        egui::ScrollArea::vertical()
+            .id_salt("iris-voice-language-editor-scroll")
+            .max_height(if state.languages.len() > 5 {
+                110.0
+            } else {
+                52.0
+            })
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let automatic = state.selection.is_automatic();
+                    if ui
+                        .selectable_label(automatic, if state.russian { "Авто" } else { "Auto" })
+                        .clicked()
+                    {
+                        send_action(
+                            ui.ctx(),
+                            sender,
+                            Action::SetLanguages(LanguageSelection::Automatic),
+                        );
+                    }
+                    for language in &state.languages {
+                        let checked = state.selection.selected().contains(language);
+                        if ui
+                            .selectable_label(checked, language.as_str().to_ascii_uppercase())
+                            .clicked()
+                            && let Some(selection) = toggled_language(&state.selection, language)
+                        {
+                            send_action(ui.ctx(), sender, Action::SetLanguages(selection));
+                        }
+                    }
+                });
+            });
     });
     if ui
         .button(if state.russian {
@@ -352,16 +365,18 @@ fn language_label(selection: &LanguageSelection, available: &[LanguageTag]) -> S
     } else {
         selection.selected()
     };
-    let names = names
-        .iter()
-        .map(|tag| tag.as_str().to_ascii_uppercase())
-        .collect::<Vec<_>>()
-        .join(" · ");
     if selection.is_automatic() {
-        format!("AUTO · {}", available.len())
-    } else {
-        names
+        return format!("AUTO · {}", available.len());
     }
+    let mut parts = names
+        .iter()
+        .take(2)
+        .map(|tag| tag.as_str().to_ascii_uppercase())
+        .collect::<Vec<_>>();
+    if names.len() > 2 {
+        parts.push(format!("+{}", names.len() - 2));
+    }
+    parts.join(" · ")
 }
 
 fn toggled_language(
@@ -488,7 +503,7 @@ mod tests {
     use iris_live_stt_domain::language::{LanguageSelection, LanguageTag};
 
     #[test]
-    fn osd_surface_fills_native_viewport_in_both_states() {
+    fn osd_surface_fills_native_viewport_in_both_states() -> Result<(), String> {
         use super::{Action, ModelStatus, PanelState, panel};
         use crate::voice_metrics::VoiceSample;
         use iris_live_stt_domain::language::LanguageSelection;
@@ -496,15 +511,37 @@ mod tests {
         for (width, height, editing) in [
             (340.0, 76.0, false),
             (460.0, 76.0, false),
-            (340.0, 132.0, true),
-            (460.0, 132.0, true),
+            (340.0, 150.0, true),
+            (460.0, 150.0, true),
+            (460.0, 220.0, true),
         ] {
+            let languages = if height > 200.0 {
+                [
+                    "ar",
+                    "ar-EG",
+                    "ar-Levantine",
+                    "ar-Gulf",
+                    "ar-IQ",
+                    "ar-MA",
+                    "ar-DZ",
+                    "ar-TN",
+                    "ar-LY",
+                    "ar-SD",
+                    "ar-YE",
+                    "ar-MR",
+                ]
+                .into_iter()
+                .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
+                .collect::<Result<Vec<_>, _>>()?
+            } else {
+                Vec::new()
+            };
             let state = PanelState {
                 active: !editing,
                 paused: editing,
                 russian: true,
                 label: "EN · RU".into(),
-                languages: Vec::new(),
+                languages,
                 selection: LanguageSelection::Automatic,
                 metrics: VoiceSample::default(),
                 warning: None,
@@ -542,6 +579,7 @@ mod tests {
             assert!(background, "OSD did not fill {width} x {height} points");
             output.textures_delta.clear();
         }
+        Ok(())
     }
 
     #[test]
@@ -564,6 +602,13 @@ mod tests {
             language_label(&selected, &[ru.clone(), en.clone()]),
             "RU · EN"
         );
+        let large = LanguageSelection::Manual(
+            ["ar", "ar-EG", "ar-Levantine", "ar-Gulf", "ar-IQ"]
+                .into_iter()
+                .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
+                .collect::<Result<Vec<_>, _>>()?,
+        );
+        assert_eq!(language_label(&large, &[]), "AR · AR-EG · +3");
         let updated = toggled_language(&selected, &en).ok_or("Missing language change")?;
         assert_eq!(updated.selected(), std::slice::from_ref(&ru));
         assert!(toggled_language(&updated, &ru).is_none());
