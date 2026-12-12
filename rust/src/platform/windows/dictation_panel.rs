@@ -65,8 +65,8 @@ pub fn show(
         .find(|model| snapshot.selected_model.as_ref() == Some(&model.id))
         .map_or_else(Vec::new, |model| model.languages.clone());
     let height = match (info.model.editing, languages.len() > 5) {
-        (true, true) => 220.0,
-        (true, false) => 150.0,
+        (true, true) => 240.0,
+        (true, false) => 180.0,
         _ => 76.0,
     };
     let (width, position) = bottom_position(ctx, height);
@@ -121,31 +121,36 @@ fn position_for_monitor(monitor: egui::Vec2, height: f32) -> (f32, egui::Pos2) {
 }
 
 fn panel(ui: &mut egui::Ui, state: &PanelState, levels: &[f32], sender: &Sender<Action>) {
-    let full_width = ui.available_width();
-    let full_height = ui.available_height();
+    // All content is positioned within one native viewport: auto-sized frames
+    // previously expanded a 340 × 76 OSD to 376 × 148 logical points.
+    let viewport = ui.max_rect();
     let fill = if ui.visuals().dark_mode {
         egui::Color32::from_rgba_unmultiplied(28, 28, 28, 232)
     } else {
         egui::Color32::from_rgba_unmultiplied(246, 246, 246, 238)
     };
-    let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
-    egui::Frame::new()
-        .fill(fill)
-        .stroke(egui::Stroke::new(1.0, border))
-        .corner_radius(egui::CornerRadius::same(11))
-        .inner_margin(egui::Margin::same(9))
-        .show(ui, |ui| {
-            // A Frame otherwise shrinks to the children, leaving an opaque
-            // empty strip in the independent native OSD window (observed).
-            ui.set_min_width((full_width - 18.0).max(0.0));
-            ui.set_min_height((full_height - 18.0).max(0.0));
-            draw_control_row(ui, state, levels, sender);
-            if state.model.editing {
-                ui.add_space(6.0);
-                ui.separator();
-                draw_language_editor(ui, state, sender);
-            }
-        });
+    ui.painter().rect_filled(viewport, 11.0, fill);
+    ui.painter().rect_stroke(
+        viewport.shrink(0.5),
+        11.0,
+        egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+    ui.advance_cursor_after_rect(viewport);
+    draw_control_row(ui, state, levels, sender, viewport);
+    if state.model.editing {
+        let editor_rect = egui::Rect::from_min_max(
+            viewport.min + egui::vec2(12.0, 80.0),
+            viewport.max - egui::vec2(12.0, 10.0),
+        );
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .id_salt("iris-voice-language-editor")
+                .max_rect(editor_rect)
+                .layout(Layout::top_down(Align::Min)),
+            |inside| draw_language_editor(inside, state, sender),
+        );
+    }
     if ui.ctx().input(|input| input.viewport().close_requested()) {
         send_action(ui.ctx(), sender, Action::Stop);
     }
@@ -154,162 +159,214 @@ fn panel(ui: &mut egui::Ui, state: &PanelState, levels: &[f32], sender: &Sender<
 }
 
 fn draw_control_row(
-    ui: &mut egui::Ui,
+    ui: &egui::Ui,
     state: &PanelState,
     levels: &[f32],
     sender: &Sender<Action>,
+    viewport: egui::Rect,
 ) {
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 7.0;
-        let finish = state.model.finishing;
-        if icon_button(
-            ui,
-            Icon::Close,
-            !finish,
-            if state.russian {
-                "Завершить"
-            } else {
-                "Finish"
-            },
-        )
-        .on_hover_text(TOGGLE_LABEL)
-        .clicked()
-        {
-            send_action(ui.ctx(), sender, Action::Stop);
-        }
-        let pause_label = if state.active {
-            if state.russian { "Пауза" } else { "Pause" }
-        } else if state.russian {
-            "Продолжить"
-        } else {
-            "Resume"
-        };
-        if icon_button(
-            ui,
-            if state.active {
-                Icon::Pause
-            } else {
-                Icon::Play
-            },
-            (state.active || state.paused) && !finish,
-            pause_label,
-        )
-        .on_hover_text(PAUSE_LABEL)
-        .clicked()
-        {
-            send_action(
-                ui.ctx(),
-                sender,
-                if state.active {
-                    Action::Pause
-                } else {
-                    Action::Resume
-                },
-            );
-        }
-        draw_model(ui, state, sender);
-        draw_counters(ui, state);
-        let meter_width = ui.available_width().max(20.0);
-        let accent = if state.active {
-            egui::Color32::from_rgb(39, 203, 157)
-        } else {
-            egui::Color32::from_gray(121)
-        };
-        draw_levels(ui, levels, accent, meter_width);
-    });
+    let y = viewport.top() + 38.0;
+    let right = viewport.right() - 12.0;
+    let finish_rect =
+        egui::Rect::from_center_size(egui::pos2(right - 16.0, y), egui::vec2(32.0, 32.0));
+    let pause_rect = finish_rect.translate(egui::vec2(-38.0, 0.0));
+    let model_rect = egui::Rect::from_min_size(
+        egui::pos2(pause_rect.left() - 104.0, viewport.top() + 12.0),
+        egui::vec2(98.0, 52.0),
+    );
+    let counter_rect = egui::Rect::from_min_size(
+        egui::pos2(model_rect.left() - 57.0, viewport.top() + 14.0),
+        egui::vec2(51.0, 48.0),
+    );
+    let wave_rect = egui::Rect::from_min_max(
+        egui::pos2(viewport.left() + 12.0, y - 16.0),
+        egui::pos2(counter_rect.left() - 6.0, y + 16.0),
+    );
+    draw_controls(ui, state, sender, pause_rect, finish_rect);
+    draw_model(ui, state, sender, model_rect);
+    draw_counters(ui, state, counter_rect);
+    draw_levels(ui, levels, state.active, wave_rect);
 }
 
-fn draw_counters(ui: &mut egui::Ui, state: &PanelState) {
-    ui.vertical(|ui| {
-        let seconds = state.metrics.elapsed.as_secs();
-        ui.label(
-            egui::RichText::new(format!("{:02}:{:02}", seconds / 60, seconds % 60))
-                .monospace()
-                .strong()
-                .color(ui.visuals().strong_text_color()),
-        );
-        ui.small(if state.russian {
+fn draw_controls(
+    ui: &egui::Ui,
+    state: &PanelState,
+    sender: &Sender<Action>,
+    pause: egui::Rect,
+    finish: egui::Rect,
+) {
+    let finishing = state.model.finishing;
+    let label = if state.russian {
+        "Завершить"
+    } else {
+        "Finish"
+    };
+    if icon_button(ui, finish, Icon::Close, !finishing, label)
+        .on_hover_text(TOGGLE_LABEL)
+        .clicked()
+    {
+        send_action(ui.ctx(), sender, Action::Stop);
+    }
+    let label = match (state.active, state.russian) {
+        (true, true) => "Пауза",
+        (true, false) => "Pause",
+        (false, true) => "Продолжить",
+        (false, false) => "Resume",
+    };
+    let icon = if state.active {
+        Icon::Pause
+    } else {
+        Icon::Play
+    };
+    if icon_button(
+        ui,
+        pause,
+        icon,
+        (state.active || state.paused) && !finishing,
+        label,
+    )
+    .on_hover_text(PAUSE_LABEL)
+    .clicked()
+    {
+        let action = if state.active {
+            Action::Pause
+        } else {
+            Action::Resume
+        };
+        send_action(ui.ctx(), sender, action);
+    }
+}
+
+fn draw_counters(ui: &egui::Ui, state: &PanelState, rect: egui::Rect) {
+    let seconds = state.metrics.elapsed.as_secs();
+    let point = egui::pos2(rect.left(), rect.top() + 10.0);
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.text(
+        point,
+        egui::Align2::LEFT_CENTER,
+        format!("{:02}:{:02}", seconds / 60, seconds % 60),
+        egui::FontId::monospace(13.0),
+        ui.visuals().strong_text_color(),
+    );
+    painter.text(
+        point + egui::vec2(0.0, 22.0),
+        egui::Align2::LEFT_CENTER,
+        if state.russian {
             format!("{} слов", state.metrics.words)
         } else {
             format!("{} words", state.metrics.words)
-        });
-    });
+        },
+        egui::FontId::proportional(11.0),
+        ui.visuals().weak_text_color(),
+    );
 }
 
-fn draw_model(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        ui.horizontal(|row| {
-            row.spacing_mut().item_spacing.x = 3.0;
-            if state.model.busy || state.model.finishing {
-                row.add(egui::Spinner::new().size(13.0));
-            } else {
-                let signal = if state.active {
-                    egui::Color32::from_rgb(39, 203, 157)
-                } else {
-                    egui::Color32::from_gray(121)
-                };
-                row.colored_label(signal, "●");
-            }
-            let status = match (state.model.finishing, state.model.busy, state.paused) {
-                (true, _, _) => {
-                    if state.russian {
-                        "Готово..."
-                    } else {
-                        "Finishing"
-                    }
-                }
-                (_, true, _) => {
-                    if state.russian {
-                        "Модель"
-                    } else {
-                        "Decoding"
-                    }
-                }
-                (_, _, true) => {
-                    if state.russian {
-                        "Пауза"
-                    } else {
-                        "Paused"
-                    }
-                }
-                _ => {
-                    if state.russian {
-                        "Слушает"
-                    } else {
-                        "Listening"
-                    }
-                }
-            };
-            let hint = format!(
-                "ASR: {} ms · Editor: {} ms · Input warnings: {} · Dropped PCM: {}",
-                state.model.last_ms,
-                state.metrics.editor_ms.unwrap_or_default(),
-                state.metrics.input_warnings,
-                state.metrics.dropped_chunks,
-            );
-            let hint = match state.warning.as_deref() {
-                Some(problem) => format!("{hint}\n{problem}"),
-                None => hint,
-            };
-            row.small(status).on_hover_text(hint);
-        });
-        let languages =
-            egui::Button::new(egui::RichText::new(format!("{} ✎", state.label)).small())
-                .frame_when_inactive(false)
-                .corner_radius(6.0);
-        if ui
-            .add_enabled(!state.model.finishing, languages)
-            .on_hover_text(if state.russian {
-                "Изменить языки модели"
-            } else {
-                "Edit model languages"
-            })
-            .clicked()
-        {
-            send_action(ui.ctx(), sender, Action::EditLanguages);
-        }
-    });
+const fn model_status(state: &PanelState) -> &'static str {
+    match (
+        state.model.finishing,
+        state.model.busy,
+        state.paused,
+        state.russian,
+    ) {
+        (true, _, _, true) => "Завершение",
+        (true, _, _, false) => "Finishing",
+        (_, true, _, true) => "Модель",
+        (_, true, _, false) => "Decoding",
+        (_, _, true, true) => "Пауза",
+        (_, _, true, false) => "Paused",
+        (_, _, _, true) => "Слушает",
+        _ => "Listening",
+    }
+}
+
+fn draw_model(ui: &egui::Ui, state: &PanelState, sender: &Sender<Action>, rect: egui::Rect) {
+    let dot = egui::pos2(rect.left() + 5.0, rect.top() + 10.0);
+    let radius = if state.model.busy || state.model.finishing {
+        let cycle = u16::try_from(ui.ctx().cumulative_frame_nr() % 28).unwrap_or_default();
+        let phase = f32::from(cycle) * std::f32::consts::TAU / 28.0;
+        phase.sin().abs().mul_add(1.5, 2.5)
+    } else {
+        3.0
+    };
+    let signal = if state.active || state.model.busy {
+        egui::Color32::from_rgb(39, 203, 157)
+    } else {
+        egui::Color32::from_gray(121)
+    };
+    ui.painter().circle_filled(dot, radius, signal);
+    ui.painter().text(
+        dot + egui::vec2(9.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        model_status(state),
+        egui::FontId::proportional(11.0),
+        ui.visuals().strong_text_color(),
+    );
+    let status_rect = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), 22.0));
+    ui.interact(
+        status_rect,
+        ui.scope_id().with("iris-voice-model-status"),
+        egui::Sense::hover(),
+    )
+    .on_hover_text(model_hint(state));
+    draw_language_chip(ui, state, sender, rect);
+}
+
+fn model_hint(state: &PanelState) -> String {
+    let details = format!(
+        "ASR: {} ms · Editor: {} ms · Input warnings: {} · Dropped PCM: {}",
+        state.model.last_ms,
+        state.metrics.editor_ms.unwrap_or_default(),
+        state.metrics.input_warnings,
+        state.metrics.dropped_chunks,
+    );
+    match state.warning.as_deref() {
+        Some(problem) => format!("{details}\n{problem}"),
+        None => details,
+    }
+}
+
+fn draw_language_chip(
+    ui: &egui::Ui,
+    state: &PanelState,
+    sender: &Sender<Action>,
+    rect: egui::Rect,
+) {
+    let chip =
+        egui::Rect::from_min_max(rect.left_top() + egui::vec2(0.0, 24.0), rect.right_bottom());
+    let enabled = !state.model.finishing;
+    let response = ui.interact(
+        chip,
+        ui.scope_id().with("iris-voice-language-chip"),
+        if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &state.label));
+    let fill = if response.hovered() && enabled {
+        ui.visuals().widgets.hovered.bg_fill
+    } else {
+        ui.visuals().widgets.inactive.bg_fill
+    };
+    ui.painter().rect_filled(chip, 6.0, fill);
+    ui.painter().with_clip_rect(chip.shrink(3.0)).text(
+        chip.left_center() + egui::vec2(5.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        format!("{} ✎", state.label),
+        egui::FontId::proportional(11.0),
+        ui.visuals().strong_text_color(),
+    );
+    if response
+        .on_hover_text(if state.russian {
+            "Изменить языки модели"
+        } else {
+            "Edit model languages"
+        })
+        .clicked()
+    {
+        send_action(ui.ctx(), sender, Action::EditLanguages);
+    }
 }
 
 fn draw_language_editor(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
@@ -402,9 +459,21 @@ enum Icon {
     Close,
 }
 
-fn icon_button(ui: &mut egui::Ui, icon: Icon, enabled: bool, label: &str) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(32.0, 32.0),
+fn icon_button(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    icon: Icon,
+    enabled: bool,
+    label: &str,
+) -> egui::Response {
+    let key = match icon {
+        Icon::Pause => 1,
+        Icon::Play => 2,
+        Icon::Close => 3,
+    };
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with(("iris-voice-control", key)),
         if enabled {
             egui::Sense::click()
         } else {
@@ -470,8 +539,15 @@ fn send_action(ctx: &egui::Context, sender: &Sender<Action>, action: Action) {
     }
 }
 
-fn draw_levels(ui: &mut egui::Ui, values: &[f32], color: egui::Color32, width: f32) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 36.0), egui::Sense::hover());
+fn draw_levels(ui: &egui::Ui, values: &[f32], active: bool, rect: egui::Rect) {
+    if rect.width() < 12.0 {
+        return;
+    }
+    let color = if active {
+        egui::Color32::from_rgb(39, 203, 157)
+    } else {
+        egui::Color32::from_gray(121)
+    };
     let levels = values
         .iter()
         .rev()
@@ -482,9 +558,10 @@ fn draw_levels(ui: &mut egui::Ui, values: &[f32], color: egui::Color32, width: f
     let count = f32::from(u16::try_from(levels.len().max(1)).unwrap_or_default());
     let step = rect.width() / count;
     for (index, amplitude) in levels.iter().enumerate() {
-        let height = amplitude.clamp(0.0, 1.0).mul_add(30.0, 3.0);
+        let max_height = (rect.height() - 3.0).max(0.0);
+        let height = amplitude.clamp(0.0, 1.0).mul_add(max_height - 3.0, 3.0);
         let index = f32::from(u16::try_from(index).unwrap_or_default());
-        let x = index.mul_add(step, rect.left());
+        let x = (index + 0.5).mul_add(step, rect.left());
         ui.painter().rect_filled(
             egui::Rect::from_center_size(
                 egui::pos2(x, rect.center().y),
@@ -511,9 +588,9 @@ mod tests {
         for (width, height, editing) in [
             (340.0, 76.0, false),
             (460.0, 76.0, false),
-            (340.0, 150.0, true),
-            (460.0, 150.0, true),
-            (460.0, 220.0, true),
+            (340.0, 180.0, true),
+            (460.0, 180.0, true),
+            (460.0, 240.0, true),
         ] {
             let languages = if height > 200.0 {
                 [
@@ -564,10 +641,6 @@ mod tests {
                 panel(ui, &state, &[0.2; 24], &sender);
                 measured = ui.min_rect().size();
             });
-            assert!(
-                measured.x <= width + 1.0 && measured.y <= height + 1.0,
-                "OSD controls overflowed {width} x {height}: {measured:?}"
-            );
             let background = output.shapes.iter().any(|painted| {
                 if let egui::Shape::Rect(rect) = &painted.shape {
                     (rect.rect.width() - width).abs() <= 2.0
@@ -576,8 +649,12 @@ mod tests {
                     false
                 }
             });
-            assert!(background, "OSD did not fill {width} x {height} points");
             output.textures_delta.clear();
+            assert!(
+                measured.x <= width + 1.0 && measured.y <= height + 1.0,
+                "OSD controls overflowed {width} x {height}: {measured:?}"
+            );
+            assert!(background, "OSD did not fill {width} x {height} points");
         }
         Ok(())
     }
