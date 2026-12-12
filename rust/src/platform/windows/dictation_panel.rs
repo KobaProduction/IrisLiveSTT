@@ -33,6 +33,7 @@ pub struct ModelStatus {
     pub editing: bool,
 }
 
+#[derive(Clone, Copy)]
 pub struct OverlayInfo<'a> {
     pub metrics: VoiceSample,
     pub warning: Option<&'a str>,
@@ -237,11 +238,18 @@ fn draw_model(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
                     }
                 }
             };
-            row.small(status).on_hover_text(format!(
-                "Last ASR work: {} ms · Last editor delivery: {} ms",
+            let hint = format!(
+                "ASR: {} ms · Editor: {} ms · Input warnings: {} · Dropped PCM: {}",
                 state.model.last_ms,
-                state.metrics.editor_ms.unwrap_or_default()
-            ));
+                state.metrics.editor_ms.unwrap_or_default(),
+                state.metrics.input_warnings,
+                state.metrics.dropped_chunks,
+            );
+            let hint = match state.warning.as_deref() {
+                Some(problem) => format!("{hint}\n{problem}"),
+                None => hint,
+            };
+            row.small(status).on_hover_text(hint);
         });
         let languages =
             egui::Button::new(egui::RichText::new(format!("{}  ✎", state.label)).small())
@@ -416,10 +424,12 @@ fn draw_levels(ui: &mut egui::Ui, values: &[f32], color: egui::Color32, width: f
         .rev()
         .copied()
         .collect::<Vec<_>>();
-    let step = rect.width() / levels.len().max(1) as f32;
+    let count = f32::from(u16::try_from(levels.len().max(1)).unwrap_or_default());
+    let step = rect.width() / count;
     for (index, amplitude) in levels.iter().enumerate() {
-        let height = 3.0 + amplitude.clamp(0.0, 1.0) * 30.0;
-        let x = rect.left() + index as f32 * step;
+        let height = amplitude.clamp(0.0, 1.0).mul_add(30.0, 3.0);
+        let index = f32::from(u16::try_from(index).unwrap_or_default());
+        let x = index.mul_add(step, rect.left());
         ui.painter().rect_filled(
             egui::Rect::from_center_size(
                 egui::pos2(x, rect.center().y),
@@ -442,7 +452,7 @@ mod tests {
         for size in [egui::vec2(640.0, 480.0), egui::vec2(1920.0, 1080.0)] {
             let (width, pos) = position_for_monitor(size, 82.0);
             assert!(width <= size.x);
-            assert!((pos.x * 2.0 + width - size.x).abs() < 1.0);
+            assert!((pos.x.mul_add(2.0, width) - size.x).abs() < 1.0);
             assert!(pos.y > size.y * 0.5);
             assert!(pos.y + 82.0 < size.y);
         }
@@ -458,7 +468,7 @@ mod tests {
             "RU · EN"
         );
         let updated = toggled_language(&selected, &en).ok_or("Missing language change")?;
-        assert_eq!(updated.selected(), &[ru.clone()]);
+        assert_eq!(updated.selected(), std::slice::from_ref(&ru));
         assert!(toggled_language(&updated, &ru).is_none());
         Ok(())
     }

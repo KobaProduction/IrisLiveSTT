@@ -50,7 +50,7 @@ impl InputWriter {
         let worker_enabled = Arc::clone(&enabled);
         thread::Builder::new()
             .name("iris-editor-input".into())
-            .spawn(move || run(requests, events_tx, ctx, &worker_enabled))
+            .spawn(move || run(&requests, &events_tx, &ctx, &worker_enabled))
             .map_err(|error| error.to_string())?;
         Ok(Self {
             commands,
@@ -77,9 +77,9 @@ impl InputWriter {
 }
 
 fn run(
-    requests: Receiver<Command>,
-    results: mpsc::Sender<Event>,
-    ctx: egui::Context,
+    requests: &Receiver<Command>,
+    results: &mpsc::Sender<Event>,
+    ctx: &egui::Context,
     enabled: &AtomicBool,
 ) {
     let mut target = None;
@@ -87,7 +87,7 @@ fn run(
     let mut deferred = None;
     let mut failed_checks = 0u8;
     while let Some(next) = deferred.take().or_else(|| requests.recv().ok()) {
-        let command = coalesce(next, &requests, &mut deferred);
+        let command = coalesce(next, requests, &mut deferred);
         let event = match command {
             Command::Acquire {
                 committed,

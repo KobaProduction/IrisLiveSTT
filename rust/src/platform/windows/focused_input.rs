@@ -95,7 +95,7 @@ impl EditorTarget {
     }
 
     /// Enables live replacement only when the editor exposes a collapsed
-    /// selection through TextPattern. Other editors receive finalized text.
+    /// selection through `TextPattern`. Other editors receive finalized text.
     pub fn supports_live_preview(&self) -> bool {
         self.element
             .get_pattern::<UITextPattern>()

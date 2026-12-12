@@ -82,7 +82,7 @@ impl DesktopChrome<'_> {
         ui.horizontal_wrapped(|row| {
             row.add_enabled_ui(idle, |row| {
                 egui::ComboBox::from_id_salt("iris-microphone-source")
-                    .width(row.available_width().min(300.0).max(1.0))
+                    .width(row.available_width().clamp(1.0, 300.0))
                     .selected_text(label)
                     .truncate()
                     .show_ui(row, |choices| {

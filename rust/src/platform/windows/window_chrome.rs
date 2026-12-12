@@ -1,5 +1,5 @@
 //! Koba PC Manager-style Windows caption using safe egui viewport commands.
-//! The resident Iris process owns lifetime; Close is handled by DesktopApp
+//! The resident Iris process owns lifetime; Close is handled by `DesktopApp`
 //! and hides the main window while leaving the tray/dictation hotkey active.
 use eframe::egui::{
     self, Align, Align2, CursorIcon, FontId, Layout, Rect, ResizeDirection, Sense, Ui,
@@ -85,8 +85,8 @@ pub fn caption(ui: &mut Ui, locale: Locale, compact_navigation: impl FnOnce(&mut
 }
 
 /// No Win32 subclassing or unsafe allowed by the Iris architecture. Winit's
-/// BeginResize handles the native OS drag after an egui hit test on each edge.
-pub fn resize_edges(ui: &mut Ui) {
+/// `BeginResize` handles the native OS drag after an egui hit test on each edge.
+pub fn resize_edges(ui: &Ui) {
     if ui.input(|input| input.viewport().maximized == Some(true)) {
         return;
     }
@@ -110,7 +110,7 @@ pub fn resize_edges(ui: &mut Ui) {
         let response = ui
             .interact(
                 bounds,
-                egui::Id::new(("iris-window-resize", index)),
+                ui.id().with(("iris-window-resize", index)),
                 Sense::click_and_drag(),
             )
             .on_hover_cursor(cursor);
@@ -159,7 +159,7 @@ fn resize_region(viewport: Rect, direction: ResizeDirection) -> Rect {
     }
 }
 
-fn resize_cursor(direction: ResizeDirection) -> CursorIcon {
+const fn resize_cursor(direction: ResizeDirection) -> CursorIcon {
     match direction {
         ResizeDirection::NorthWest | ResizeDirection::SouthEast => CursorIcon::ResizeNwSe,
         ResizeDirection::NorthEast | ResizeDirection::SouthWest => CursorIcon::ResizeNeSw,

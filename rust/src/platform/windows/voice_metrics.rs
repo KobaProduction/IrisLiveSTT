@@ -46,7 +46,7 @@ impl VoiceTelemetry {
         self.latest_ms = Some(u32::try_from(latency.as_millis()).unwrap_or(u32::MAX));
     }
 
-    pub fn warning(&mut self) {
+    pub const fn warning(&mut self) {
         self.warnings = self.warnings.saturating_add(1);
     }
 

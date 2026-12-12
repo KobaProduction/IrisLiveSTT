@@ -123,7 +123,7 @@ impl MicStream {
         })
     }
 
-    pub fn source(&self) -> &AudioSourceInfo {
+    pub const fn source(&self) -> &AudioSourceInfo {
         &self.source
     }
 }
