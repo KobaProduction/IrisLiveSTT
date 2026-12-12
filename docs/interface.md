@@ -31,6 +31,11 @@ in `KobaProduction/koba-pc-manager`:
 - Long data/model/microphone names truncate in compact controls, retain
   readable tooltips, and must not extend window geometry. Buttons/controls
   do not rely on fixed text widths. Respect English and Russian strings.
+- The Home live section shows the selected model label, not its internal ID.
+  Without a selected model, a single Choose model action opens Models instead
+  of presenting inactive recording controls.
+- The empty transcript state stays compact and does not show an inactive Clear
+  action; Clear appears only when transcript text exists.
 
 ## Windows native window chrome
 
@@ -53,7 +58,11 @@ work-area bounds; passing Rust UI tests is not proof of those OS behaviors.
 The voice OSD is a separate undecorated, always-on-top child viewport. It
 does not contain recognized text. The audio waveform is on the left; elapsed
 time and committed word count sit beside the model activity/language control,
-with Pause and Finish at the right edge. The main panel is at most 460 × 76
+with Pause and Finish at the right edge. The compact language summary orders the
+active interface language first and separates selected codes with ` + `. A
+dedicated pencil button opens the language editor. Editing requires a paused
+session; while capture is active the editor explains that requirement. The
+button is disabled while the model is finishing. The main panel is at most 460 × 76
 logical points (180 points high for a few recognition languages, or
 240 points with scrolling for larger language/dialect packs) and its translucent
 rounded surface **must fill the entire native viewport**, including when

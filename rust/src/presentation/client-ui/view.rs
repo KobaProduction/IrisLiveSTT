@@ -200,11 +200,16 @@ impl SpeechView {
         snapshot: &Snapshot,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
     ) {
+        let show_transcript = !self.external_dictation;
+        let screen = &mut self.screen;
+        let controller = &mut self.controller;
         let mut submit = |intent: Intent| {
-            self.controller.submit(intent);
+            controller.submit(intent);
         };
-        match self.screen {
-            Screen::Home => screens::home(ui, snapshot, !self.external_dictation, &mut submit),
+        match *screen {
+            Screen::Home => {
+                screens::home(ui, snapshot, show_transcript, screen, &mut submit);
+            }
             Screen::Models => screens::models(ui, snapshot, &mut submit, platform),
             Screen::Settings => screens::settings(ui, snapshot, &mut submit, platform),
             Screen::About => screens::about(ui, snapshot, platform),
@@ -216,11 +221,10 @@ impl SpeechView {
                 .button(text(snapshot.settings.locale, Key::Clear))
                 .clicked()
             {
-                self.controller.submit(Intent::DismissError);
+                submit(Intent::DismissError);
             }
         }
     }
-
     pub fn close(&mut self) {
         self.controller.close();
     }

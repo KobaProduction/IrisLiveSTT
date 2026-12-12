@@ -7,7 +7,7 @@ use iris_live_stt_domain::{
     language::{LanguageSelection, LanguageTag},
     settings::{Appearance, Locale},
 };
-use iris_live_stt_presentation::{Key, primary_action, text};
+use iris_live_stt_presentation::{Key, Screen, primary_action, text};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PlatformSlot {
@@ -20,46 +20,49 @@ pub fn home(
     ui: &mut Ui,
     snapshot: &Snapshot,
     show_transcript: bool,
+    screen: &mut Screen,
     submit: &mut dyn FnMut(Intent),
 ) {
     let locale = snapshot.settings.locale;
     widgets::section(ui, text(locale, Key::Live), |ui| {
+        let selected_model = selected_model(snapshot);
+        let model_label = selected_model.map_or_else(
+            || text(locale, Key::MissingModel),
+            |model| model.label.as_str(),
+        );
         widgets::labeled_row(ui, text(locale, Key::Model), |ui| {
-            ui.add(
-                egui::Label::new(
-                    snapshot
-                        .selected_model
-                        .as_deref()
-                        .unwrap_or_else(|| text(locale, Key::MissingModel)),
-                )
-                .truncate(),
-            );
+            ui.add(egui::Label::new(model_label).truncate())
+                .on_hover_text(model_label);
         });
-        ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            let (action, intent) = primary_action(snapshot);
-            if ui
-                .add_enabled(
-                    action.enabled,
-                    egui::Button::new(text(locale, action.label)),
-                )
-                .clicked()
-                && let Some(intent) = intent
-            {
-                submit(intent);
-            }
-            let owner = match snapshot.phase {
-                Phase::Capturing(owner) | Phase::Paused(owner) => Some(owner),
-                Phase::Idle | Phase::Releasing(_) => None,
-            };
-            if ui
-                .add_enabled(owner.is_some(), egui::Button::new(text(locale, Key::Stop)))
-                .clicked()
-                && let Some(owner) = owner
-            {
-                submit(Intent::Stop(owner));
-            }
-        });
+        if selected_model.is_none() {
+            choose_model_action(ui, locale, screen);
+        } else {
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                let (action, intent) = primary_action(snapshot);
+                if ui
+                    .add_enabled(
+                        action.enabled,
+                        egui::Button::new(text(locale, action.label)),
+                    )
+                    .clicked()
+                    && let Some(intent) = intent
+                {
+                    submit(intent);
+                }
+                let owner = match snapshot.phase {
+                    Phase::Capturing(owner) | Phase::Paused(owner) => Some(owner),
+                    Phase::Idle | Phase::Releasing(_) => None,
+                };
+                if ui
+                    .add_enabled(owner.is_some(), egui::Button::new(text(locale, Key::Stop)))
+                    .clicked()
+                    && let Some(owner) = owner
+                {
+                    submit(Intent::Stop(owner));
+                }
+            });
+        }
     });
     if !show_transcript {
         ui.weak(if locale == Locale::Russian {
@@ -73,7 +76,7 @@ pub fn home(
         let transcript = &snapshot.transcript;
         if transcript.is_empty() {
             ui.weak(text(locale, Key::EmptyTranscript));
-            ui.add_space(60.0);
+            ui.add_space(8.0);
         } else {
             ui.label(transcript.committed());
         }
@@ -84,16 +87,18 @@ pub fn home(
                     .italics(),
             );
         }
-        if ui
-            .add_enabled(
-                !transcript.is_empty(),
-                egui::Button::new(text(locale, Key::Clear)),
-            )
-            .clicked()
-        {
+        if !transcript.is_empty() && ui.button(text(locale, Key::Clear)).clicked() {
             submit(Intent::ClearTranscript);
         }
     });
+}
+
+fn choose_model_action(ui: &mut Ui, locale: Locale, screen: &mut Screen) -> egui::Response {
+    let response = ui.button(text(locale, Key::ChooseModel));
+    if response.clicked() {
+        *screen = Screen::Models;
+    }
+    response
 }
 
 pub fn models(
@@ -315,4 +320,90 @@ pub fn about(ui: &mut Ui, snapshot: &Snapshot, platform: &mut dyn FnMut(Platform
     widgets::section(ui, text(locale, Key::Updates), |ui| {
         platform(PlatformSlot::Updates, ui);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::choose_model_action;
+    use egui::{Context, Event, Modifiers, PointerButton, RawInput, Rect, pos2};
+    use iris_live_stt_domain::settings::Locale;
+    use iris_live_stt_presentation::Screen;
+
+    #[test]
+    fn choose_model_button_navigates_to_models() {
+        let context = Context::default();
+        let mut screen = Screen::Home;
+        let mut button = Rect::NOTHING;
+        let bounds = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(320.0, 120.0));
+        let mut output = context.run_ui(
+            RawInput {
+                screen_rect: Some(bounds),
+                ..RawInput::default()
+            },
+            |ui| {
+                button = choose_model_action(ui, Locale::Russian, &mut screen).rect;
+            },
+        );
+        assert_eq!(screen, Screen::Home);
+        output.textures_delta.clear();
+
+        let pointer = button.center();
+        let mut output = context.run_ui(
+            RawInput {
+                screen_rect: Some(bounds),
+                events: vec![
+                    Event::PointerMoved(pointer),
+                    Event::PointerButton {
+                        pos: pointer,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::default(),
+                    },
+                    Event::PointerButton {
+                        pos: pointer,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::default(),
+                    },
+                ],
+                ..RawInput::default()
+            },
+            |ui| {
+                choose_model_action(ui, Locale::Russian, &mut screen);
+            },
+        );
+        assert_eq!(screen, Screen::Models);
+        output.textures_delta.clear();
+    }
+}
+
+#[cfg(test)]
+mod selected_model_tests {
+    use super::selected_model;
+    use iris_live_stt_application::{ModelDescriptor, Snapshot};
+    use iris_live_stt_domain::{Phase, settings::Settings, transcript::Transcript};
+
+    #[test]
+    fn selected_model_resolves_to_display_label_not_internal_id() {
+        let mut snapshot = Snapshot {
+            revision: 1,
+            phase: Phase::Idle,
+            selected_model: Some("internal-pack-id".into()),
+            models: vec![ModelDescriptor {
+                id: "internal-pack-id".into(),
+                label: "English + Russian model".into(),
+                languages: Vec::new(),
+            }],
+            transcript: Transcript::default(),
+            settings: Settings::default(),
+            last_error: None,
+        };
+        assert_eq!(
+            selected_model(&snapshot).map(|model| model.label.as_str()),
+            Some("English + Russian model")
+        );
+
+        snapshot.selected_model = Some("stale-id".into());
+        assert!(selected_model(&snapshot).is_none());
+    }
 }

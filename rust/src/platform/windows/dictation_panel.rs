@@ -82,7 +82,11 @@ pub fn show(
         .with_decorations(false)
         .with_active(false)
         .with_always_on_top();
-    let label = language_label(&snapshot.settings.language_selection, &languages);
+    let label = language_label(
+        &snapshot.settings.language_selection,
+        &languages,
+        snapshot.settings.locale == Locale::Russian,
+    );
     let state = PanelState {
         active: snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard),
         paused: snapshot.phase == Phase::Paused(Owner::VoiceKeyboard),
@@ -333,51 +337,80 @@ fn draw_language_chip(
 ) {
     let chip =
         egui::Rect::from_min_max(rect.left_top() + egui::vec2(0.0, 24.0), rect.right_bottom());
+    let edit = egui::Rect::from_min_size(
+        egui::pos2(chip.right() - 22.0, chip.top()),
+        egui::vec2(22.0, chip.height()),
+    );
+    let label = egui::Rect::from_min_max(chip.min, egui::pos2(edit.left() - 4.0, chip.bottom()));
+    let visuals = ui.visuals();
+    ui.painter()
+        .rect_filled(label, 6.0, visuals.widgets.inactive.bg_fill);
+    ui.painter().with_clip_rect(label.shrink(3.0)).text(
+        label.left_center() + egui::vec2(6.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        &state.label,
+        egui::FontId::proportional(11.0),
+        visuals.strong_text_color(),
+    );
+
     let enabled = !state.model.finishing;
     let response = ui.interact(
-        chip,
-        ui.scope_id().with("iris-voice-language-chip"),
+        edit,
+        ui.scope_id().with("iris-voice-language-editor"),
         if enabled {
             egui::Sense::click()
         } else {
             egui::Sense::hover()
         },
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &state.label));
-    let fill = if response.hovered() && enabled {
-        ui.visuals().widgets.hovered.bg_fill
+    let background = if response.hovered() && enabled {
+        visuals.widgets.hovered.bg_fill
     } else {
-        ui.visuals().widgets.inactive.bg_fill
+        visuals.widgets.inactive.bg_fill
     };
-    ui.painter().rect_filled(chip, 6.0, fill);
-    ui.painter().with_clip_rect(chip.shrink(3.0)).text(
-        chip.left_center() + egui::vec2(5.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        format!("{} ✎", state.label),
-        egui::FontId::proportional(11.0),
-        ui.visuals().strong_text_color(),
-    );
-    if response
-        .on_hover_text(if state.russian {
-            "Изменить языки модели"
-        } else {
-            "Edit model languages"
-        })
-        .clicked()
-    {
+    let foreground = if enabled {
+        visuals.strong_text_color()
+    } else {
+        visuals.weak_text_color()
+    };
+    ui.painter().rect_filled(edit.shrink(1.0), 6.0, background);
+    draw_pencil(ui.painter(), edit.center(), foreground);
+    let accessible_label = if state.russian {
+        "Изменить языки распознавания"
+    } else {
+        "Edit recognition languages"
+    };
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible_label));
+    if response.on_hover_text(accessible_label).clicked() {
         send_action(ui.ctx(), sender, Action::EditLanguages);
     }
 }
 
+fn draw_pencil(painter: &egui::Painter, center: egui::Pos2, color: egui::Color32) {
+    let stroke = egui::Stroke::new(1.5, color);
+    let start = center + egui::vec2(-4.0, 4.0);
+    let end = center + egui::vec2(3.0, -3.0);
+    painter.line_segment([start, end], stroke);
+    painter.line_segment(
+        [start + egui::vec2(-1.0, 1.0), start + egui::vec2(1.0, -1.0)],
+        stroke,
+    );
+    painter.line_segment(
+        [end + egui::vec2(-1.0, -1.0), end + egui::vec2(1.0, 1.0)],
+        stroke,
+    );
+}
 fn draw_language_editor(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<Action>) {
-    ui.add_enabled_ui(state.paused && !state.model.finishing, |ui| {
+    let can_edit = state.paused && !state.model.finishing;
+    if let Some(hint) = language_editor_hint(state) {
+        ui.weak(hint);
+        ui.add_space(4.0);
+    }
+    ui.add_enabled_ui(can_edit, |ui| {
         egui::ScrollArea::vertical()
             .id_salt("iris-voice-language-editor-scroll")
-            .max_height(if state.languages.len() > 5 {
-                110.0
-            } else {
-                52.0
-            })
+            .max_height(language_editor_max_height(state))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let automatic = state.selection.is_automatic();
@@ -416,26 +449,56 @@ fn draw_language_editor(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<A
     }
 }
 
-fn language_label(selection: &LanguageSelection, available: &[LanguageTag]) -> String {
-    let names = if selection.is_automatic() {
-        available
+fn language_editor_hint(state: &PanelState) -> Option<&'static str> {
+    if state.model.finishing {
+        Some(if state.russian {
+            "Распознавание завершается; изменение языков недоступно."
+        } else {
+            "Recognition is finishing; language editing is unavailable."
+        })
+    } else if state.paused {
+        None
     } else {
-        selection.selected()
-    };
+        Some(if state.russian {
+            "Поставьте диктовку на паузу, чтобы изменить языки."
+        } else {
+            "Pause dictation to edit recognition languages."
+        })
+    }
+}
+
+fn language_editor_max_height(state: &PanelState) -> f32 {
+    match (state.languages.len() > 5, state.paused) {
+        (true, true) => 110.0,
+        (true, false) => 90.0,
+        (false, true) => 52.0,
+        (false, false) => 30.0,
+    }
+}
+
+fn language_label(
+    selection: &LanguageSelection,
+    available: &[LanguageTag],
+    russian: bool,
+) -> String {
     if selection.is_automatic() {
         return format!("AUTO · {}", available.len());
     }
-    let mut parts = names
+    let mut names = selection.selected().iter().collect::<Vec<_>>();
+    let preferred = if russian { "ru" } else { "en" };
+    names.sort_by_key(|tag| usize::from(tag.as_str() != preferred));
+    let parts = names
         .iter()
         .take(2)
         .map(|tag| tag.as_str().to_ascii_uppercase())
         .collect::<Vec<_>>();
+    let mut label = parts.join(" + ");
     if names.len() > 2 {
-        parts.push(format!("+{}", names.len() - 2));
+        label.push_str(" +");
+        label.push_str(&(names.len() - 2).to_string());
     }
-    parts.join(" · ")
+    label
 }
-
 fn toggled_language(
     current: &LanguageSelection,
     clicked: &LanguageTag,
@@ -585,12 +648,15 @@ mod tests {
         use crate::voice_metrics::VoiceSample;
         use iris_live_stt_domain::language::LanguageSelection;
         use std::sync::mpsc;
-        for (width, height, editing) in [
-            (340.0, 76.0, false),
-            (460.0, 76.0, false),
-            (340.0, 180.0, true),
-            (460.0, 180.0, true),
-            (460.0, 240.0, true),
+        for (width, height, editing, paused) in [
+            (340.0, 76.0, false, false),
+            (460.0, 76.0, false, false),
+            (340.0, 180.0, true, true),
+            (460.0, 180.0, true, true),
+            (340.0, 180.0, true, false),
+            (460.0, 180.0, true, false),
+            (460.0, 240.0, true, true),
+            (460.0, 240.0, true, false),
         ] {
             let languages = if height > 200.0 {
                 [
@@ -610,14 +676,19 @@ mod tests {
                 .into_iter()
                 .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
                 .collect::<Result<Vec<_>, _>>()?
+            } else if editing {
+                ["ru", "en", "uk", "ar", "de"]
+                    .into_iter()
+                    .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
+                    .collect::<Result<Vec<_>, _>>()?
             } else {
                 Vec::new()
             };
             let state = PanelState {
-                active: !editing,
-                paused: editing,
+                active: !paused,
+                paused,
                 russian: true,
-                label: "EN · RU".into(),
+                label: "RU + EN".into(),
                 languages,
                 selection: LanguageSelection::Automatic,
                 metrics: VoiceSample::default(),
@@ -676,8 +747,12 @@ mod tests {
         let en = LanguageTag::parse("en").map_err(|error| format!("{error:?}"))?;
         let selected = LanguageSelection::Manual(vec![ru.clone(), en.clone()]);
         assert_eq!(
-            language_label(&selected, &[ru.clone(), en.clone()]),
-            "RU · EN"
+            language_label(&selected, &[ru.clone(), en.clone()], true),
+            "RU + EN"
+        );
+        assert_eq!(
+            language_label(&selected, &[ru.clone(), en.clone()], false),
+            "EN + RU"
         );
         let large = LanguageSelection::Manual(
             ["ar", "ar-EG", "ar-Levantine", "ar-Gulf", "ar-IQ"]
@@ -685,7 +760,7 @@ mod tests {
                 .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
                 .collect::<Result<Vec<_>, _>>()?,
         );
-        assert_eq!(language_label(&large, &[]), "AR · AR-EG · +3");
+        assert_eq!(language_label(&large, &[], true), "AR + AR-EG +3");
         let updated = toggled_language(&selected, &en).ok_or("Missing language change")?;
         assert_eq!(updated.selected(), std::slice::from_ref(&ru));
         assert!(toggled_language(&updated, &ru).is_none());
