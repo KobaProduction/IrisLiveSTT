@@ -95,7 +95,9 @@ verification, then corrected in place; otherwise only finalized text is
 inserted. The bottom-anchored responsive OSD shows audio level, elapsed
 time, recognized word count, language selection and input-delivery timing,
 with Pause/Resume and Stop, a model-processing indicator and an inline editor
-for model recognition languages. Editor verification problems pause the session
+for model recognition languages. The main window now uses an adaptive layout
+with one-line headings and a compact navigator for narrow/split-screen use.
+Editor verification problems pause the session
 without closing the OSD. Model recognition languages are stored per model;
 interface language is a separate setting. **Native acceptance is still required** for window focus,
 long dictation, silent update/UAC and cross-app text delivery. See [voice-input contract](docs/VOICE_INPUT.md).

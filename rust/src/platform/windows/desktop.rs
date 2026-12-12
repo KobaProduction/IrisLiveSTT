@@ -52,7 +52,9 @@ pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
         viewport: egui::ViewportBuilder::default()
             .with_app_id("iris-live")
             .with_inner_size([850.0, 670.0])
-            .with_min_inner_size([360.0, 420.0])
+            // Koba PC Manager's 440-point minimum protects native Windows
+            // chrome, while the shared view also handles narrower previews.
+            .with_min_inner_size([440.0, 380.0])
             .with_visible(!background),
         renderer: eframe::Renderer::Glow,
         ..Default::default()

@@ -40,7 +40,10 @@ impl DesktopChrome<'_> {
             .snapshot()
             .is_some_and(|snapshot| snapshot.phase == Phase::Idle);
         if ui
-            .add_enabled(idle, egui::Button::new("Импорт модели .tzf / Silero VAD…"))
+            .add_enabled(
+                idle,
+                egui::Button::new("Импорт модели .tzf / Silero VAD…").truncate(),
+            )
             .clicked()
         {
             let result = self.import_selected_model();
@@ -79,8 +82,9 @@ impl DesktopChrome<'_> {
         ui.horizontal_wrapped(|row| {
             row.add_enabled_ui(idle, |row| {
                 egui::ComboBox::from_id_salt("iris-microphone-source")
-                    .width(row.available_width().min(300.0).max(170.0))
+                    .width(row.available_width().min(300.0).max(1.0))
                     .selected_text(label)
+                    .truncate()
                     .show_ui(row, |choices| {
                         if choices
                             .selectable_label(chosen.is_none(), "Системный микрофон")
@@ -108,6 +112,11 @@ impl DesktopChrome<'_> {
                 *self.microphones = MicStream::device_names().unwrap_or_default();
             }
         });
+        self.microphone_details(ui, chosen, snapshot.settings.microphone_meter);
+        ui.separator();
+    }
+
+    fn microphone_details(&self, ui: &mut egui::Ui, chosen: Option<&str>, show_meter: bool) {
         if let Some(source) = self.source {
             ui.label(format!(
                 "{} · {} Hz · {} ch · {}",
@@ -124,24 +133,34 @@ impl DesktopChrome<'_> {
         } else {
             ui.weak(chosen.unwrap_or(self.microphone_name));
         }
-        if snapshot.settings.microphone_meter {
-            let level = if self.capturing {
-                f32::from_bits(self.monitor.peak.load(Ordering::Acquire))
-            } else {
-                0.0
-            };
-            let rms = if self.capturing {
-                f32::from_bits(self.monitor.rms.load(Ordering::Acquire))
-            } else {
-                0.0
-            };
+        if !show_meter {
+            return;
+        }
+        let level = if self.capturing {
+            f32::from_bits(self.monitor.peak.load(Ordering::Acquire))
+        } else {
+            0.0
+        };
+        let rms = if self.capturing {
+            f32::from_bits(self.monitor.rms.load(Ordering::Acquire))
+        } else {
+            0.0
+        };
+        if ui.available_width() < 360.0 {
+            // Fixed-width meter rows must not force narrow viewports wider.
+            ui.label("Peak");
+            ui.add(
+                egui::ProgressBar::new(level.clamp(0.0, 1.0)).desired_width(ui.available_width()),
+            );
+            ui.label("RMS");
+            ui.add(egui::ProgressBar::new(rms.clamp(0.0, 1.0)).desired_width(ui.available_width()));
+        } else {
             ui.horizontal(|row| {
                 row.label("Peak");
-                row.add(egui::ProgressBar::new(level.clamp(0.0, 1.0)).desired_width(150.0));
+                row.add(egui::ProgressBar::new(level.clamp(0.0, 1.0)).desired_width(140.0));
                 row.label("RMS");
-                row.add(egui::ProgressBar::new(rms.clamp(0.0, 1.0)).desired_width(125.0));
+                row.add(egui::ProgressBar::new(rms.clamp(0.0, 1.0)).desired_width(115.0));
             });
         }
-        ui.separator();
     }
 }

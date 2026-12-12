@@ -33,6 +33,27 @@ Don't create empty layers solely to match a diagram. Existing Java code is
 *transition debt*, not the target architecture. A migration gate must move
 real behavior behind a typed contract and verify it before deleting Java.
 
+## Responsive application shell
+
+The shared egui client owns responsive layout; Windows only sets native window
+constraints. The main Windows window starts at 850 × 670 logical points and has
+a minimum inner size of 440 × 380, consistent with the Koba PC Manager minimum.
+At smaller effective viewport widths (including embedded UI previews or OS
+snapping), the shared UI must still remain readable without growing past the
+viewport: use a truncated one-line title as in Koba PC Manager, a navigation
+selector below 300 points, recalculated two-row navigation from 300–529 points,
+and a four-item row up to the 600-point mobile/tablet breakpoint. Tablet/desktop
+use the measured remainder after drawing navigation rather than subtracting a
+hard-coded separator width. Like Blazer, page content scrolls independently
+with a permanent scrollbar gutter.
+
+Do **not** use stateful `egui::Grid` to size the responsive navigation: cached
+column widths from a larger prior frame caused a 320-point window to expand to
+380 points after resizing. Explicit rows must recompute their widths every
+frame. `rust/src/presentation/client-ui/view.rs` tests shrinking/growing
+viewports and all four pages at widths from 130 to 1200 points; these are source
+layout checks, not a substitute for native Windows DPI/snap acceptance.
+
 ## Domain/application contracts
 
 Model recognition language selections are per model: domain `Settings` owns

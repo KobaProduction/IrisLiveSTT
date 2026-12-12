@@ -17,13 +17,15 @@ pub enum PlatformSlot {
 }
 
 fn card(ui: &mut Ui, heading: &str, body: impl FnOnce(&mut Ui)) {
-    let content_width = (ui.available_width() - 26.0).max(0.0);
+    let padding = if ui.available_width() < 280.0 { 8 } else { 12 };
+    let content_width = (ui.available_width() - 2.0_f32.mul_add(f32::from(padding), 2.0)).max(0.0);
     egui::Frame::group(ui.style())
         .corner_radius(12.0)
-        .inner_margin(egui::Margin::same(12))
+        .inner_margin(egui::Margin::same(padding))
         .show(ui, |card| {
             card.set_min_width(content_width);
-            card.heading(heading);
+            card.add(egui::Label::new(egui::RichText::new(heading).heading()).truncate())
+                .on_hover_text(heading);
             card.add_space(8.0);
             body(card);
         });
@@ -43,7 +45,7 @@ pub fn home(
                 .as_deref()
                 .unwrap_or_else(|| text(locale, Key::MissingModel)),
         );
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let (action, intent) = primary_action(snapshot);
             if ui
                 .add_enabled(
@@ -123,11 +125,14 @@ pub fn models(
         }
         ui.horizontal(|row| {
             if row
-                .button(if locale == Locale::Russian {
-                    "Обновить список"
-                } else {
-                    "Refresh models"
-                })
+                .add(
+                    egui::Button::new(if locale == Locale::Russian {
+                        "Обновить список"
+                    } else {
+                        "Refresh models"
+                    })
+                    .truncate(),
+                )
                 .clicked()
             {
                 submit(Intent::RefreshModels);
@@ -146,7 +151,7 @@ pub fn models(
             ui.weak(text(locale, Key::MissingModel));
             return;
         };
-        ui.label(egui::RichText::new(&model.label).strong());
+        ui.add(egui::Label::new(egui::RichText::new(&model.label).strong()).truncate());
         ui.add_enabled_ui(idle, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui
@@ -239,7 +244,7 @@ pub fn settings(
     card(ui, text(locale, Key::Settings), |ui| {
         platform(PlatformSlot::Microphone, ui);
         ui.label(text(locale, Key::InterfaceLanguage));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (value, label) in [
                 (Locale::Russian, Key::Russian),
                 (Locale::English, Key::English),
@@ -254,7 +259,7 @@ pub fn settings(
         });
         ui.separator();
         ui.label(text(locale, Key::Appearance));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (value, label) in [
                 (Appearance::System, Key::System),
                 (Appearance::Dark, Key::Dark),
