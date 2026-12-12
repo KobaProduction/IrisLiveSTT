@@ -109,7 +109,9 @@ impl SpeechApplication {
             Intent::Start(owner) => self.start(owner),
             Intent::Pause(owner) => self.pause(owner),
             Intent::Resume(owner) => self.resume(owner),
-            Intent::Stop(owner) | Intent::Backgrounded(owner) => self.stop(owner),
+            Intent::Stop(owner) | Intent::Finalize(owner) | Intent::Backgrounded(owner) => {
+                self.stop(owner)
+            }
             Intent::Audio { generation, pcm } => self.audio(generation, &pcm),
             Intent::ClearTranscript => self.clear_transcript(),
             Intent::CaptureFailed(reason) => self.capture_failed(reason),
@@ -175,7 +177,10 @@ impl SpeechApplication {
     }
 
     fn set_languages(&mut self, selection: LanguageSelection) -> Result<(), PortError> {
-        if self.session.snapshot().phase != Phase::Idle {
+        if !matches!(
+            self.session.snapshot().phase,
+            Phase::Idle | Phase::Paused(Owner::VoiceKeyboard)
+        ) {
             return Err(PortError::new(
                 "Pause or finish dictation before changing model languages",
             ));
@@ -256,18 +261,17 @@ impl SpeechApplication {
             return Err(PortError::new("Session belongs to another owner"));
         }
         self.session.dispatch(Command::Stop(owner));
-        let result = self.engine.finish();
-        match result {
-            Ok(events) => {
-                self.apply_events(events)?;
-                self.transcript
-                    .set_partial(self.transcript.generation(), "")
-                    .map_err(|error| PortError::new(format!("Transcript stop: {error:?}")))?;
-                self.session.dispatch(Command::Released(owner));
-                Ok(())
-            }
-            Err(error) => Err(error),
-        }
+        let result = self.engine.finish().and_then(|events| {
+            self.apply_events(events)?;
+            self.transcript
+                .set_partial(self.transcript.generation(), "")
+                .map_err(|error| PortError::new(format!("Transcript stop: {error:?}")))?;
+            Ok(())
+        });
+        // A failed native finalization must not strand the session forever in
+        // Releasing: release ownership and surface the error to the caller.
+        self.session.dispatch(Command::Released(owner));
+        result
     }
 
     fn capture_failed(&mut self, reason: String) -> Result<(), PortError> {

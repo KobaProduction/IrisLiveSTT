@@ -146,4 +146,7 @@ mic   → AudioRecord 16 kHz PCM16 → float → 100 ms chunks → session_push
 ```
 
 The engine wants mono `f32` in `[-1, 1]` at exactly 16 kHz; everything else is
-converted (linear resampler, downmix).
+converted. Windows WASAPI capture uses a causal windowed-sinc low-pass
+before downsampling and sends 80 ms packets to the serialized decoder;
+tinyasr's internal 320 ms model chunk is unchanged. Android's existing
+capture adapter and other input formats retain their own conversion rules.

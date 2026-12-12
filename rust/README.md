@@ -98,10 +98,11 @@ acceptance (network failures, UAC, rollback and restart) is still required.
 ## Windows voice keyboard candidate (not yet device accepted)
 
 The native Windows-only platform adapters now define a prototype global
-**Ctrl+Alt+Space** hotkey. It captures the current foreground editor before
-opening a compact, nonactivating egui dictation panel with Pause/Resume and
-Stop. The OSD shows only a compact microphone-level display with Pause and
-Stop; it never shows ASR text or `REC`. Windows UI Automation runs in its own
+**Ctrl+Alt+Space** start/finish hotkey and separate **Ctrl+Alt+P**
+pause/resume hotkey. Iris captures the external editor at Start and keeps its
+compact nonactivating OSD visible through microphone shutdown, ordered PCM
+drain, ASR finalization and last editor-text delivery. The OSD never shows
+ASR text or `REC`; it keeps a compact meter with Pause and Stop controls. Windows UI Automation runs in its own
 thread rather than blocking egui. Where the external editor supports a safe
 TextPattern caret/selection, provisional ASR text is inserted directly into
 that editor and revised there, with an exact owned-suffix check before each
@@ -109,11 +110,15 @@ replacement. Other editors receive only final text; focus/caret changes
 abort replacement rather than risking deletion of unrelated content.
 Pressing the global shortcut outside an editable field is a normal no-op.
 The OSD now anchors near the bottom of the monitor, adapts to screen width and
-shows elapsed speech duration, finalized word count, recognition language
-mode, and local editor-delivery timing. Failed editor validation pauses the
-session without dismissing the OSD; Resume lets the user reattach a supported
+shows elapsed speech duration, finalized word count, editable model language
+chips, model busy/finalizing state and local editor-delivery timing. Failed
+editor validation pauses the session without dismissing the OSD; Resume lets the user reattach a supported
 field. UIA updates send only the changed draft suffix. Unchanged silent PCM
 no longer publishes full GUI snapshots; dropped chunks are counted locally.
+WASAPI capture now uses a causal anti-aliasing filter on rate reduction, 80 ms
+16 kHz PCM packets, Peak/RMS/clipping diagnostics, native device format
+metadata and a bounded multi-core native model executor (up to 4 workers).
+These source/synthetic-audio checks are not a spoken-word accuracy benchmark.
 External-editor dictation is not mirrored in the main application's result.
 The toolbar contains neither a Clear Field action nor a settings panel. The
 main Settings screen has a persistable CPAL microphone selector; the Models

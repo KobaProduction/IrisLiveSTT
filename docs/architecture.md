@@ -46,6 +46,16 @@ dropped PCM without persistently capturing audio or text. The application
 worker only publishes state revisions on meaningful changes, not identical
 silent PCM frames.
 
+The Windows `hotkey` adapter routes distinct global Start/Finalize and
+Pause/Resume actions to application intents. `client-core` owns the bounded
+queue: urgent emergency Stop discards queued PCM; the new ordered Finalize
+accepts no further audio, drains already accepted packets, then invokes
+native `finish`. The OSD waits for final editor delivery before disappearing.
+Infrastructure owns native PCM normalization, anti-alias filtering, small
+packet buffering and decoder activity telemetry; the Windows platform only
+adapts WASAPI/device selection and displays diagnostics. Platform code never
+owns the ASR model handle.
+
 The domain expresses a single owner of an ASR session. A backgrounded Activity
 must release the microphone, and a queued IME session starts only after the
 previous native worker acknowledges teardown. UI selection/cursor events do

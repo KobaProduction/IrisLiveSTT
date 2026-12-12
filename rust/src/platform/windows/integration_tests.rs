@@ -1,17 +1,13 @@
 //! Explicit hardware acceptance of the complete Windows microphone -> ASR path.
 //! No recording is written or uploaded. This test is intentionally ignored by CI.
-use crate::audio::MicStream;
+use crate::audio::{CaptureMonitor, MicStream};
 use iris_live_stt_application::{Intent, Snapshot, SpeechApplication};
 use iris_live_stt_client_core::ClientHandle;
 use iris_live_stt_domain::{Owner, Phase};
 use iris_live_stt_infrastructure::{ModelDirectory, NativeRecognizer, RedbSettingsStore};
 use std::{
     env, fs,
-    sync::{
-        Arc,
-        atomic::{AtomicU32, AtomicU64},
-        mpsc,
-    },
+    sync::{Arc, atomic::AtomicU64, mpsc},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -67,8 +63,7 @@ fn live_microphone_reaches_rust_tinyasr_without_storing_audio() -> Result<(), St
         Arc::new(AtomicU64::new(first.transcript.generation())),
         errors_tx,
         Arc::new(|| {}),
-        Arc::new(AtomicU32::new(0)),
-        Arc::new(AtomicU64::new(0)),
+        Arc::new(CaptureMonitor::default()),
         None,
     )?;
     let started = Instant::now();

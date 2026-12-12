@@ -6,7 +6,7 @@ pub mod github_http;
 mod model_directory;
 mod settings_file;
 
-pub use audio::{PcmResampler, ResampleError};
-pub use decoder::NativeRecognizer;
+pub use audio::{AudioLevels, PcmResampler, ResampleError};
+pub use decoder::{DecoderActivity, NativeRecognizer};
 pub use model_directory::ModelDirectory;
 pub use settings_file::RedbSettingsStore;

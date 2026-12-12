@@ -138,25 +138,32 @@
 
 ## Windows desktop — global external-editor dictation
 
-The Windows Rust platform uses global **Ctrl+Alt+Space** and a compact,
+The Windows Rust platform uses **Ctrl+Alt+Space** to start external dictation,
+then to stop the microphone, drain queued PCM in order, finish the native ASR
+and insert the final text before closing the OSD. **Ctrl+Alt+P** separately
+pauses/resumes recording. There is also a compact,
 **responsive OSD** centered near the lower edge of the current monitor. It
 shows waveform, active elapsed time (excluding explicit pauses), finalized
 word count, configured recognition languages, editor-delivery latency and
 Pause/Resume/Stop controls. It does **not** display recognition hypotheses
-or `REC`. Metrics stay in memory and never include audio/text uploads. The keyboard shortcut outside
-an eligible text field is a normal no-op, not an error dialog. A dedicated
+or `REC`. Metrics stay in memory and never include audio/text uploads.
+The keyboard shortcut outside an eligible text field is a normal no-op, not an error dialog. A dedicated
 `iris-editor-input` thread captures the currently focused Windows UI Automation
 editor before starting `VoiceKeyboard`, so the egui thread never waits for a
 host application's COM calls.
 
 The command is asynchronous: the UI retains the editor during the pending
 Start phase, **never** treating a still-`Idle` snapshot as completed Stop.
-Only an acknowledged Stop clears the editor and dismisses OSD. Clicking
-Stop while Start is pending queues the stop after capture becomes active.
-The pause/resume/stop buttons and shortcut use the same command owner.
-The OSD renders WASAPI level history and counters without textual speech
-output. OSD actions wake the hidden root viewport to process typed commands;
-microphone activity coalesces repaint requests at 40 ms intervals.
+Only an acknowledged completed Finalize and delivered editor revision clear
+the target and dismiss OSD. Toggling while Start is pending queues Finalize
+after capture becomes active. Pause/Resume uses its own hotkey and the OSD
+button; all actions share the same serialized session owner.
+The OSD renders WASAPI level history and counters, an explicit ASR-model
+busy/decoding/finalizing indicator and an editable model-language chip,
+without recognition text. Editing languages pauses voice capture, then
+applies the active model's policy while paused and resumes when the editor
+is dismissed. OSD actions wake the hidden root viewport to process typed
+commands; microphone activity coalesces repaint requests at 40 ms intervals.
 The parent eframe `logic` pass owns session state but never creates viewports:
 `show_viewport_deferred` runs from `App::ui`, using `RequestPaintWhileHidden`
 when the main application window is minimized or hidden.
@@ -180,14 +187,25 @@ is never interpreted as an explicit Stop. Password/disabled targets are
 excluded. Real Windows acceptance remains required for Notepad, Chrome and
 rich editors.
 
+Windows PCM is converted to 16 kHz mono with a causal windowed-sinc
+anti-aliasing low-pass when downsampling from higher-rate capture formats.
+The callback passes 80 ms packets, rather than holding them for a whole
+320 ms model window, and avoids a temporary PCM allocation per callback.
+The decoder can use up to four CPU cores for its expensive native steps,
+while still owning exactly one model/session thread. The desktop Settings
+screen shows active microphone name, native sample rate/channels/format,
+Peak and RMS plus clipping and drop counters (no stored microphone audio).
 The `SpeechApplication`/`client-core` sends new GUI snapshots only when text,
 phase or error changes, avoiding allocations and repaints on identical/silent
 WASAPI packets. The UIA worker measures delivery latency; the WASAPI adapter
 counts dropped audio chunks and exposes the figure in OSD diagnostics. These
 metrics do **not** yet measure acoustic onset-to-text latency or establish
-hardware performance. After Pause or Stop, in-flight WASAPI PCM queued on
-the worker is discarded without false `No active microphone session` errors.
-Restarting resumes a serialized active capture; hotkey/OSD never takes
+hardware performance. After Pause or emergency Stop, in-flight WASAPI PCM
+queued on the worker is discarded without false errors. By contrast,
+`Intent::Finalize` reserves a slot *after* accepted PCM, rejects new audio and
+then flushes final model words. If UI Automation cannot deliver text safely,
+this must fail closed instead of claiming success. Restarting resumes a
+serialized active capture; hotkey/OSD never takes
 microphone ownership directly from the UI.
 
 **Acceptance boundary:** source tests and Windows CI compile/installer tests

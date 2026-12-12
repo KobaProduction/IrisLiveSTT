@@ -84,15 +84,18 @@ are preserved by uninstall. See [the Blazer installer parity audit](docs/windows
 
 ## Windows global dictation prototype
 
-The Windows client includes a **Ctrl+Alt+Space** external-editor voice keyboard,
-compact OSD with microphone activity and Pause/Resume/Stop controls, and an
+The Windows client starts dictation with **Ctrl+Alt+Space**; pressing it again
+stops the microphone, waits for the ASR finalization and delivers the final
+words before closing the overlay. **Ctrl+Alt+P** pauses/resumes independently.
+It includes a compact OSD with microphone activity and Pause/Resume/Stop controls, and an
 on-demand updater in Settings. Models and microphone sources are managed inside
 their respective pages. Preliminary words are rendered immediately in the
 selected external editor when that editor supports safe caret/selection
 verification, then corrected in place; otherwise only finalized text is
 inserted. The bottom-anchored responsive OSD shows audio level, elapsed
 time, recognized word count, language selection and input-delivery timing,
-with Pause/Resume and Stop. Editor verification problems pause the session
+with Pause/Resume and Stop, a model-processing indicator and an inline editor
+for model recognition languages. Editor verification problems pause the session
 without closing the OSD. Model recognition languages are stored per model;
 interface language is a separate setting. **Native acceptance is still required** for window focus,
 long dictation, silent update/UAC and cross-app text delivery. See [voice-input contract](docs/VOICE_INPUT.md).

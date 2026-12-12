@@ -1,9 +1,9 @@
 //! Blazer-style eframe shell: one Rust core, one egui view, Windows WASAPI.
 use crate::{
-    audio::MicStream,
+    audio::{CaptureMonitor, MicStream},
     desktop_chrome::DesktopChrome,
     dictation_panel,
-    hotkey::HotkeyListener,
+    hotkey::{HotkeyAction, HotkeyListener},
     input_writer::{Command as EditorCommand, Event as EditorEvent, InputWriter},
     tray::{Action as TrayAction, Tray},
     updates::WindowsUpdater,
@@ -14,7 +14,9 @@ use iris_live_stt_application::{Intent, SpeechApplication};
 use iris_live_stt_client_core::ClientHandle;
 use iris_live_stt_client_ui::SpeechView;
 use iris_live_stt_domain::{Owner, Phase};
-use iris_live_stt_infrastructure::{ModelDirectory, NativeRecognizer, RedbSettingsStore};
+use iris_live_stt_infrastructure::{
+    DecoderActivity, ModelDirectory, NativeRecognizer, RedbSettingsStore,
+};
 use iris_live_stt_presentation::Controller;
 use iris_live_stt_windows_installer::{InstalledIdentity, META, load};
 use std::{
@@ -23,7 +25,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
         mpsc::{self, Receiver, Sender},
     },
     time::{Duration, Instant},
@@ -38,7 +40,9 @@ pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
     let close_signal = program_dir.join(".iris-maintenance-close");
     let bundled = program_dir.join("models");
     let models = ModelDirectory::new(data.join("models")).with_fallback(bundled);
-    let decoder = NativeRecognizer::new(models.clone()).map_err(|error| error.detail)?;
+    let model_activity = Arc::new(DecoderActivity::default());
+    let decoder = NativeRecognizer::monitored(models.clone(), model_activity.clone())
+        .map_err(|error| error.detail)?;
     let store =
         RedbSettingsStore::open(&data.join("settings.redb")).map_err(|error| error.detail)?;
     let application =
@@ -68,6 +72,7 @@ pub fn run(background: bool) -> Result<(), Box<dyn std::error::Error>> {
                 models,
                 close_signal,
                 program_dir.to_path_buf(),
+                model_activity,
             )?))
         }),
     )?;
@@ -111,9 +116,9 @@ struct DesktopApp {
     repaint: egui::Context,
     had_focus: bool,
     microphone_name: String,
-    microphone_level: Arc<AtomicU32>,
-    dropped_chunks: Arc<AtomicU64>,
+    monitor: Arc<CaptureMonitor>,
     voice_metrics: VoiceTelemetry,
+    model_activity: Arc<DecoderActivity>,
     model_dir: ModelDirectory,
     import_notice: Option<String>,
     microphones: Vec<String>,
@@ -127,7 +132,10 @@ struct DesktopApp {
     last_sent_text: Option<u64>,
     last_delivered_text: Option<u64>,
     voice_palette: bool,
+    language_editor_open: bool,
+    resume_after_language_edit: bool,
     pending_start: bool,
+    pause_pending: bool,
     pending_stop: bool,
     stop_after_start: bool,
     palette_tx: Sender<dictation_panel::Action>,
@@ -147,13 +155,17 @@ impl DesktopApp {
         model_dir: ModelDirectory,
         close_signal: PathBuf,
         program_dir: PathBuf,
+        model_activity: Arc<DecoderActivity>,
     ) -> Result<Self, String> {
         let tray = Tray::new(&repaint).map_err(|error| error.to_string())?;
         let (errors_tx, errors) = mpsc::channel();
         let (palette_tx, palette_rx) = mpsc::channel();
         let hotkey = HotkeyListener::register(repaint.clone());
         let (hotkey, hotkey_error) = match hotkey {
-            Ok(listener) => (Some(listener), None),
+            Ok(listener) => {
+                let warning = listener.warning.clone();
+                (Some(listener), warning)
+            }
             Err(problem) => (None, Some(problem)),
         };
         let input = InputWriter::spawn(repaint.clone())?;
@@ -169,9 +181,9 @@ impl DesktopApp {
             had_focus: true,
             microphone_name: MicStream::default_device_name()
                 .unwrap_or_else(|problem| format!("Unavailable ({problem})")),
-            microphone_level: Arc::new(AtomicU32::new(0)),
-            dropped_chunks: Arc::new(AtomicU64::new(0)),
+            monitor: Arc::new(CaptureMonitor::default()),
             voice_metrics: VoiceTelemetry::default(),
+            model_activity,
             model_dir,
             import_notice: None,
             microphones: MicStream::device_names().unwrap_or_default(),
@@ -185,7 +197,10 @@ impl DesktopApp {
             last_sent_text: None,
             last_delivered_text: None,
             voice_palette: false,
+            language_editor_open: false,
+            resume_after_language_edit: false,
             pending_start: false,
+            pause_pending: false,
             pending_stop: false,
             stop_after_start: false,
             palette_tx,
@@ -266,14 +281,23 @@ impl DesktopApp {
         if let (true, Some(snapshot)) = (self.voice_palette, self.client.snapshot()) {
             let metrics = self.voice_metrics.sample(
                 snapshot.transcript.committed(),
-                self.dropped_chunks.load(Ordering::Relaxed),
+                self.monitor.dropped.load(Ordering::Relaxed),
             );
+            let display = dictation_panel::OverlayInfo {
+                metrics,
+                warning: self.hotkey_error.as_deref(),
+                model: dictation_panel::ModelStatus {
+                    busy: self.model_activity.busy(),
+                    last_ms: self.model_activity.last_ms(),
+                    finishing: self.pending_stop || self.stop_after_start,
+                    editing: self.language_editor_open,
+                },
+            };
             dictation_panel::show(
                 ctx,
                 &snapshot,
                 self.waveform.make_contiguous(),
-                metrics,
-                self.hotkey_error.as_deref(),
+                display,
                 &self.palette_tx,
             );
         }
@@ -288,7 +312,7 @@ impl DesktopApp {
             .snapshot()
             .is_some_and(|snapshot| snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard));
         let level = if active {
-            f32::from_bits(self.microphone_level.load(Ordering::Acquire))
+            f32::from_bits(self.monitor.peak.load(Ordering::Acquire))
         } else {
             0.0
         };
@@ -301,11 +325,18 @@ impl DesktopApp {
             return;
         };
         self.voice_metrics.observe(snapshot.phase);
+        if snapshot.phase == Phase::Paused(Owner::VoiceKeyboard) {
+            self.pause_pending = false;
+            if self.resume_after_language_edit && !self.language_editor_open && !self.pending_stop {
+                self.resume_after_language_edit = false;
+                self.request_voice_resume();
+            }
+        }
         if self.pending_start && snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard) {
             self.pending_start = false;
             if self.stop_after_start {
                 self.stop_after_start = false;
-                self.pending_stop = self.client.send(Intent::Stop(Owner::VoiceKeyboard)).is_ok();
+                self.request_voice_finish();
             } else if self.needs_retarget {
                 let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
             }
@@ -323,8 +354,11 @@ impl DesktopApp {
                 || self.last_delivered_text == Some(snapshot.transcript.revision()))
         {
             self.pending_stop = false;
+            self.pause_pending = false;
             self.stop_after_start = false;
             self.voice_palette = false;
+            self.language_editor_open = false;
+            self.resume_after_language_edit = false;
             self.clear_editor();
             self.hotkey_error = None;
         }
@@ -338,33 +372,99 @@ impl DesktopApp {
     }
 
     fn handle_palette_action(&mut self, action: dictation_panel::Action) {
+        match action {
+            dictation_panel::Action::Pause => self.request_voice_pause(),
+            dictation_panel::Action::Resume => self.request_voice_resume(),
+            dictation_panel::Action::Stop => self.request_voice_finish(),
+            dictation_panel::Action::EditLanguages => self.open_language_editor(),
+            dictation_panel::Action::DoneLanguages => self.language_editor_open = false,
+            dictation_panel::Action::SetLanguages(selection) => {
+                let _ = self.client.send(Intent::SetLanguages(selection));
+            }
+        }
+    }
+
+    fn open_language_editor(&mut self) {
+        if self.pending_stop || self.language_editor_open {
+            return;
+        }
+        self.resume_after_language_edit = self
+            .client
+            .snapshot()
+            .is_some_and(|snapshot| snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard));
+        self.language_editor_open = true;
+        if self.resume_after_language_edit {
+            self.request_voice_pause();
+        }
+    }
+
+    /// The primary shortcut stops microphone delivery immediately, then lets
+    /// the serialized ASR worker finalize and the editor apply the last words.
+    /// The OSD must remain until both acknowledgements arrive.
+    fn request_voice_finish(&mut self) {
+        self.language_editor_open = false;
+        self.resume_after_language_edit = false;
+        if self.pending_stop {
+            return;
+        }
+        if self.pending_capture {
+            self.pending_capture = false;
+            self.input.release();
+            self.voice_palette = false;
+            return;
+        }
         let phase = self.client.snapshot().map(|state| state.phase);
-        match (action, phase) {
-            (dictation_panel::Action::Pause, Some(Phase::Capturing(Owner::VoiceKeyboard))) => {
-                let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
+        match phase {
+            Some(Phase::Capturing(Owner::VoiceKeyboard) | Phase::Paused(Owner::VoiceKeyboard)) => {
+                self.capture = None;
+                self.monitor.clear_levels();
+                self.pause_pending = false;
+                self.pending_stop = self
+                    .client
+                    .send(Intent::Finalize(Owner::VoiceKeyboard))
+                    .is_ok();
             }
-            (dictation_panel::Action::Resume, Some(Phase::Paused(Owner::VoiceKeyboard))) => {
-                if self.needs_retarget {
-                    self.retry_capture();
-                } else {
-                    let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
-                }
-            }
-            (
-                dictation_panel::Action::Stop,
-                Some(Phase::Capturing(Owner::VoiceKeyboard) | Phase::Paused(Owner::VoiceKeyboard)),
-            ) => {
-                self.pending_stop = self.client.send(Intent::Stop(Owner::VoiceKeyboard)).is_ok();
-            }
-            (dictation_panel::Action::Stop, Some(Phase::Idle)) if self.pending_start => {
-                self.stop_after_start = true;
-            }
-            (dictation_panel::Action::Stop, Some(Phase::Idle)) => {
+            Some(Phase::Idle) if self.pending_start => self.stop_after_start = true,
+            Some(Phase::Idle) => {
                 self.voice_palette = false;
                 self.clear_editor();
-                self.hotkey_error = None;
             }
             _ => {}
+        }
+    }
+
+    fn request_voice_pause(&mut self) {
+        if self.pending_stop || self.pause_pending {
+            return;
+        }
+        if self
+            .client
+            .snapshot()
+            .is_some_and(|s| s.phase == Phase::Capturing(Owner::VoiceKeyboard))
+        {
+            self.capture = None;
+            self.monitor.clear_levels();
+            self.pause_pending = self
+                .client
+                .send(Intent::Pause(Owner::VoiceKeyboard))
+                .is_ok();
+        }
+    }
+
+    fn request_voice_resume(&mut self) {
+        if self.pending_stop || self.pause_pending || self.language_editor_open {
+            return;
+        }
+        if self
+            .client
+            .snapshot()
+            .is_some_and(|s| s.phase == Phase::Paused(Owner::VoiceKeyboard))
+        {
+            if self.needs_retarget {
+                self.retry_capture();
+            } else {
+                let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
+            }
         }
     }
 
@@ -374,21 +474,24 @@ impl DesktopApp {
         };
         self.generation
             .store(snapshot.transcript.generation(), Ordering::Release);
-        let active = matches!(
-            snapshot.phase,
-            Phase::Capturing(Owner::ActivityLive | Owner::VoiceKeyboard)
-        );
+        let active = !self.pending_stop
+            && !self.pause_pending
+            && !self.stop_after_start
+            && matches!(
+                snapshot.phase,
+                Phase::Capturing(Owner::ActivityLive | Owner::VoiceKeyboard)
+            );
         match (active, self.capture.is_some()) {
             (true, false) => self.start_capture(),
             (false, true) => {
                 self.capture = None;
-                self.microphone_level.store(0, Ordering::Release);
+                self.monitor.clear_levels();
             }
             _ => {}
         }
         while let Ok(error) = self.errors.try_recv() {
             self.capture = None;
-            self.microphone_level.store(0, Ordering::Release);
+            self.monitor.clear_levels();
             let _ = self.client.send(Intent::CaptureFailed(error));
         }
     }
@@ -405,8 +508,7 @@ impl DesktopApp {
             self.generation.clone(),
             self.errors_tx.clone(),
             wake,
-            self.microphone_level.clone(),
-            self.dropped_chunks.clone(),
+            self.monitor.clone(),
             selected.as_deref(),
         ) {
             Ok(mic) => self.capture = Some(mic),
@@ -417,32 +519,42 @@ impl DesktopApp {
     }
 
     fn poll_hotkey(&mut self) {
-        let events: Vec<_> = self
+        let events: Vec<HotkeyAction> = self
             .hotkey
             .as_ref()
             .map(|listener| listener.events.try_iter().collect())
             .unwrap_or_default();
-        for () in events {
-            if self.pending_start || self.pending_capture || self.pending_stop {
+        for action in events {
+            if self.pending_stop {
                 continue;
             }
             let Some(snapshot) = self.client.snapshot() else {
                 continue;
             };
-            match snapshot.phase {
-                Phase::Idle if snapshot.selected_model.is_some() => self.retry_capture(),
-                Phase::Capturing(Owner::VoiceKeyboard) => {
-                    let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
+            match (action, snapshot.phase) {
+                (HotkeyAction::ToggleRecording, _) if self.pending_start => {
+                    self.capture = None;
+                    self.monitor.clear_levels();
+                    self.stop_after_start = true;
                 }
-                Phase::Paused(Owner::VoiceKeyboard) => {
-                    if self.needs_retarget {
-                        self.retry_capture();
-                    } else {
-                        let _ = self.client.send(Intent::Resume(Owner::VoiceKeyboard));
-                    }
+                (HotkeyAction::ToggleRecording, _) if self.pending_capture => {
+                    self.request_voice_finish();
                 }
-                // Outside text fields and during unrelated recording there
-                // is no modal error or phantom voice OSD.
+                (HotkeyAction::ToggleRecording, Phase::Idle)
+                    if snapshot.selected_model.is_some() =>
+                {
+                    self.retry_capture()
+                }
+                (
+                    HotkeyAction::ToggleRecording,
+                    Phase::Capturing(Owner::VoiceKeyboard) | Phase::Paused(Owner::VoiceKeyboard),
+                ) => self.request_voice_finish(),
+                (HotkeyAction::PauseResume, Phase::Capturing(Owner::VoiceKeyboard)) => {
+                    self.request_voice_pause();
+                }
+                (HotkeyAction::PauseResume, Phase::Paused(Owner::VoiceKeyboard)) => {
+                    self.request_voice_resume();
+                }
                 _ => {}
             }
         }
@@ -510,7 +622,7 @@ impl DesktopApp {
             Ok(_) => {
                 if !resuming {
                     self.voice_metrics.begin(snapshot.transcript.committed());
-                    self.dropped_chunks.store(0, Ordering::Relaxed);
+                    self.monitor.reset();
                 }
                 self.input_ready = true;
                 self.needs_retarget = false;
@@ -554,6 +666,8 @@ impl DesktopApp {
     }
 
     fn clear_editor(&mut self) {
+        self.language_editor_open = false;
+        self.resume_after_language_edit = false;
         self.input_ready = false;
         self.pending_capture = false;
         self.needs_retarget = false;
@@ -566,6 +680,11 @@ impl DesktopApp {
 
     fn pause_for_editor_error(&mut self, problem: String) {
         self.hotkey_error = Some(problem);
+        if self.pending_stop {
+            self.input_ready = false;
+            self.input.release();
+            return;
+        }
         self.voice_metrics.warning();
         self.input_ready = false;
         self.needs_retarget = true;
@@ -609,7 +728,8 @@ impl eframe::App for DesktopApp {
             import_notice: &mut self.import_notice,
             microphones: &mut self.microphones,
             microphone_name: &self.microphone_name,
-            microphone_level: &self.microphone_level,
+            monitor: &self.monitor,
+            source: self.capture.as_ref().map(MicStream::source),
             capturing: self.capture.is_some(),
             updater: &mut self.updater,
         };
@@ -622,7 +742,7 @@ impl eframe::App for DesktopApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.capture = None;
-        self.microphone_level.store(0, Ordering::Release);
+        self.monitor.clear_levels();
         self.view.close();
     }
 }

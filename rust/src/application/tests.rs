@@ -22,6 +22,7 @@ struct Statistics {
 struct ModelFake {
     stats: Arc<Mutex<Statistics>>,
     active: bool,
+    final_on_finish: bool,
 }
 
 impl SpeechPort for ModelFake {
@@ -73,7 +74,11 @@ impl SpeechPort for ModelFake {
         if let Ok(mut stats) = self.stats.lock() {
             stats.finishes += 1;
         }
-        Ok(vec![])
+        if self.final_on_finish {
+            Ok(vec![SpeechEvent::Final("Готово".into())])
+        } else {
+            Ok(vec![])
+        }
     }
 
     fn clear_segment(&mut self) -> Result<(), PortError> {
@@ -106,11 +111,16 @@ impl SettingsPort for SettingsFake {
 
 type TestFixture = (SpeechApplication, Arc<Mutex<Statistics>>);
 fn fixture(fail_saves: bool) -> Result<TestFixture, String> {
+    fixture_with_final(fail_saves, false)
+}
+
+fn fixture_with_final(fail_saves: bool, final_on_finish: bool) -> Result<TestFixture, String> {
     let stats = Arc::new(Mutex::new(Statistics::default()));
     let application = SpeechApplication::new(
         Box::new(ModelFake {
             stats: stats.clone(),
             active: false,
+            final_on_finish,
         }),
         Box::new(SettingsFake {
             stats: stats.clone(),
@@ -119,6 +129,18 @@ fn fixture(fail_saves: bool) -> Result<TestFixture, String> {
     )
     .map_err(|error| error.detail)?;
     Ok((application, stats))
+}
+
+#[test]
+fn stop_finalizes_last_words_before_releasing_session() -> Result<(), String> {
+    let (mut app, _) = fixture_with_final(false, true)?;
+    app.dispatch(Intent::SelectModel("multilingual".into()));
+    app.dispatch(Intent::Start(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Stop(Owner::VoiceKeyboard));
+    let snapshot = app.snapshot();
+    assert_eq!(snapshot.phase, Phase::Idle);
+    assert_eq!(snapshot.transcript.committed(), "Готово");
+    Ok(())
 }
 
 #[test]
@@ -164,6 +186,24 @@ fn speaker_runs_and_transcript_clear_rejects_stale_pcm() -> Result<(), String> {
     assert_eq!(guard.clear_segments, 1);
     assert_eq!(guard.finishes, 1);
     drop(guard);
+    Ok(())
+}
+
+#[test]
+fn paused_voice_session_can_edit_model_languages_before_resume() -> Result<(), String> {
+    let (mut app, _) = fixture(false)?;
+    app.dispatch(Intent::SelectModel("multilingual".into()));
+    app.dispatch(Intent::Start(Owner::VoiceKeyboard));
+    app.dispatch(Intent::Pause(Owner::VoiceKeyboard));
+    let ru = LanguageTag::parse("ru").map_err(|error| format!("{error:?}"))?;
+    app.dispatch(Intent::SetLanguages(LanguageSelection::Manual(vec![
+        ru.clone(),
+    ])));
+    assert!(app.snapshot().last_error.is_none());
+    app.dispatch(Intent::Resume(Owner::VoiceKeyboard));
+    assert_eq!(app.snapshot().phase, Phase::Capturing(Owner::VoiceKeyboard));
+    assert_eq!(app.snapshot().settings.language_selection.selected(), &[ru]);
+    app.dispatch(Intent::Stop(Owner::VoiceKeyboard));
     Ok(())
 }
 

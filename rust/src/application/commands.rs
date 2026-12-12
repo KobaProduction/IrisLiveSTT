@@ -18,8 +18,14 @@ pub enum Intent {
     Pause(Owner),
     Resume(Owner),
     Stop(Owner),
+    /// Drain already accepted audio in order, then finalize the recognizer.
+    /// Windows voice OSD uses this instead of the emergency Stop path.
+    Finalize(Owner),
     Backgrounded(Owner),
-    Audio { generation: u64, pcm: Vec<f32> },
+    Audio {
+        generation: u64,
+        pcm: Vec<f32>,
+    },
     ClearTranscript,
     CaptureFailed(String),
     DismissError,

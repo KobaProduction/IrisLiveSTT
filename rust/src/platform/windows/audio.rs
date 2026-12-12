@@ -17,6 +17,36 @@ use std::{
 
 pub struct MicStream {
     _stream: Stream,
+    source: AudioSourceInfo,
+}
+
+pub struct AudioSourceInfo {
+    pub name: String,
+    pub rate: u32,
+    pub channels: u16,
+    pub format: String,
+}
+
+#[derive(Default)]
+pub struct CaptureMonitor {
+    pub peak: AtomicU32,
+    pub rms: AtomicU32,
+    pub clipped: AtomicU64,
+    pub dropped: AtomicU64,
+}
+
+impl CaptureMonitor {
+    pub fn reset(&self) {
+        self.peak.store(0, Ordering::Release);
+        self.rms.store(0, Ordering::Release);
+        self.clipped.store(0, Ordering::Release);
+        self.dropped.store(0, Ordering::Release);
+    }
+
+    pub fn clear_levels(&self) {
+        self.peak.store(0, Ordering::Release);
+        self.rms.store(0, Ordering::Release);
+    }
 }
 
 struct CallbackContext {
@@ -24,8 +54,7 @@ struct CallbackContext {
     generation: Arc<AtomicU64>,
     errors: Sender<String>,
     wake: Arc<dyn Fn() + Send + Sync>,
-    level: Arc<AtomicU32>,
-    dropped_chunks: Arc<AtomicU64>,
+    monitor: Arc<CaptureMonitor>,
 }
 
 impl MicStream {
@@ -52,8 +81,7 @@ impl MicStream {
         generation: Arc<AtomicU64>,
         errors: Sender<String>,
         wake: Arc<dyn Fn() + Send + Sync>,
-        level: Arc<AtomicU32>,
-        dropped_chunks: Arc<AtomicU64>,
+        monitor: Arc<CaptureMonitor>,
         preferred_device: Option<&str>,
     ) -> Result<Self, String> {
         let device = select_input_device(preferred_device)?;
@@ -62,6 +90,12 @@ impl MicStream {
             .map_err(|error| error.to_string())?;
         let rate = format.sample_rate().0;
         let channels = format.channels();
+        let source = AudioSourceInfo {
+            name: device.name().unwrap_or_else(|_| "Microphone".into()),
+            rate,
+            channels,
+            format: format!("{:?}", format.sample_format()),
+        };
         let config: StreamConfig = format.config();
         let resampler = PcmResampler::new(rate, channels)
             .map_err(|error| format!("Unsupported capture format: {error:?}"))?;
@@ -70,8 +104,7 @@ impl MicStream {
             generation,
             errors,
             wake,
-            level,
-            dropped_chunks,
+            monitor,
         };
         let stream = match format.sample_format() {
             SampleFormat::F32 => build(&device, &config, resampler, callback, |value| value)?,
@@ -84,7 +117,14 @@ impl MicStream {
             other => return Err(format!("Unsupported microphone sample format: {other:?}")),
         };
         stream.play().map_err(|error| error.to_string())?;
-        Ok(Self { _stream: stream })
+        Ok(Self {
+            _stream: stream,
+            source,
+        })
+    }
+
+    pub fn source(&self) -> &AudioSourceInfo {
+        &self.source
     }
 }
 
@@ -116,8 +156,7 @@ where
         generation,
         errors,
         wake,
-        level,
-        dropped_chunks,
+        monitor,
     } = callback;
     let error_wake = Arc::clone(&wake);
     let mut last_wake = std::time::Instant::now();
@@ -125,16 +164,17 @@ where
         .build_input_stream(
             config,
             move |data: &[T], _| {
-                let mono: Vec<f32> = data.iter().copied().map(normalize).collect();
-                let peak = mono
-                    .iter()
-                    .fold(0.0_f32, |acc, sample| acc.max(sample.abs()));
-                level.store(peak.clamp(0.0, 1.0).to_bits(), Ordering::Release);
+                let (packets, levels) = converter.feed_normalized(data, normalize);
+                monitor.peak.store(levels.peak.to_bits(), Ordering::Release);
+                monitor.rms.store(levels.rms.to_bits(), Ordering::Release);
+                monitor
+                    .clipped
+                    .fetch_add(u64::from(levels.clipped), Ordering::Relaxed);
                 if last_wake.elapsed() >= std::time::Duration::from_millis(40) {
                     last_wake = std::time::Instant::now();
                     wake();
                 }
-                for chunk in converter.feed(&mono) {
+                for chunk in packets {
                     let command = Intent::Audio {
                         generation: generation.load(Ordering::Acquire),
                         pcm: chunk,
@@ -142,7 +182,7 @@ where
                     if client.send(command).is_err() {
                         // Never block a WASAPI callback; count dropped PCM for
                         // local diagnostics instead of losing the evidence.
-                        dropped_chunks.fetch_add(1, Ordering::Relaxed);
+                        monitor.dropped.fetch_add(1, Ordering::Relaxed);
                     }
                 }
             },

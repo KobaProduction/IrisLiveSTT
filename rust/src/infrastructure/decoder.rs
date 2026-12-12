@@ -5,13 +5,61 @@ use crate::model_directory::ModelDirectory;
 use iris_live_stt_application::{ModelDescriptor, PortError, SpeechEvent, SpeechPort};
 use iris_live_stt_domain::language::{LanguageSelection, LanguageTag};
 use std::{
-    sync::mpsc::{self, Receiver, Sender, SyncSender},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{self, Receiver, Sender, SyncSender},
+    },
     thread::{self, JoinHandle},
+    time::Instant,
 };
 use tinyasr::{Event, Files, Models, Options, Session, Word};
 
 type EventsResult = Result<Vec<SpeechEvent>, PortError>;
 type LanguagesResult = Result<Vec<LanguageTag>, PortError>;
+
+/// Opt-in local decoder metrics used by the desktop composition root.
+/// No audio or recognized text is stored in this structure.
+#[derive(Default)]
+pub struct DecoderActivity {
+    busy: AtomicBool,
+    last_ms: AtomicU64,
+}
+
+impl DecoderActivity {
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.busy.load(Ordering::Acquire)
+    }
+
+    #[must_use]
+    pub fn last_ms(&self) -> u64 {
+        self.last_ms.load(Ordering::Acquire)
+    }
+
+    fn begin(&self) -> ActiveDecode<'_> {
+        self.busy.store(true, Ordering::Release);
+        ActiveDecode {
+            activity: self,
+            started: Instant::now(),
+        }
+    }
+}
+
+struct ActiveDecode<'a> {
+    activity: &'a DecoderActivity,
+    started: Instant,
+}
+
+impl Drop for ActiveDecode<'_> {
+    fn drop(&mut self) {
+        let millis = u64::try_from(self.started.elapsed().as_millis())
+            .unwrap_or(u64::MAX)
+            .max(1);
+        self.activity.last_ms.store(millis, Ordering::Release);
+        self.activity.busy.store(false, Ordering::Release);
+    }
+}
 
 enum Request {
     Languages(String, Sender<LanguagesResult>),
@@ -39,11 +87,33 @@ impl NativeRecognizer {
     /// # Errors
     /// Returns an error when the decoder thread cannot be spawned.
     pub fn new(directory: ModelDirectory) -> Result<Self, PortError> {
+        Self::with_parallelism(directory, Arc::default(), 1)
+    }
+
+    /// Windows composition uses bounded multi-core decoding while keeping
+    /// one serialized model/session owner. Parallel results are bit-identical
+    /// in tinyasr; Android retains its separate default ownership policy.
+    ///
+    /// # Errors
+    /// Returns an error if the serialized model thread cannot be started.
+    pub fn monitored(
+        directory: ModelDirectory,
+        activity: Arc<DecoderActivity>,
+    ) -> Result<Self, PortError> {
+        let threads = thread::available_parallelism().map_or(1, |count| count.get().min(4));
+        Self::with_parallelism(directory, activity, threads)
+    }
+
+    fn with_parallelism(
+        directory: ModelDirectory,
+        activity: Arc<DecoderActivity>,
+        threads: usize,
+    ) -> Result<Self, PortError> {
         let (sender, receiver) = mpsc::sync_channel(8);
         let root = directory.clone();
         let worker = thread::Builder::new()
             .name("iris-live-stt-asr".into())
-            .spawn(move || worker_loop(&root, &receiver))
+            .spawn(move || worker_loop(&root, &receiver, &activity, threads))
             .map_err(|error| PortError::new(error.to_string()))?;
         Ok(Self {
             directory,
@@ -108,22 +178,32 @@ impl Drop for NativeRecognizer {
     }
 }
 
-fn worker_loop(directory: &ModelDirectory, receiver: &Receiver<Request>) {
+fn worker_loop(
+    directory: &ModelDirectory,
+    receiver: &Receiver<Request>,
+    activity: &DecoderActivity,
+    threads: usize,
+) {
     let mut loaded: Option<Loaded> = None;
     while let Ok(request) = receiver.recv() {
         match request {
             Request::Languages(name, reply) => {
-                let result = ensure_model(&mut loaded, directory, &name).and_then(model_languages);
+                let _working = activity.begin();
+                let result =
+                    ensure_model(&mut loaded, directory, &name, threads).and_then(model_languages);
                 let _ = reply.send(result);
             }
             Request::Start(name, policy, reply) => {
-                let result = ensure_model(&mut loaded, directory, &name)
-                    .and_then(|model| selected_languages(model, &policy));
+                let result = {
+                    let _working = activity.begin();
+                    ensure_model(&mut loaded, directory, &name, threads)
+                        .and_then(|model| selected_languages(model, &policy))
+                };
                 match result {
                     Ok(languages) => {
                         let _ = reply.send(Ok(()));
                         if let Some(model) = loaded.as_ref()
-                            && !session_loop(receiver, &model.models, &languages)
+                            && !session_loop(receiver, &model.models, &languages, activity)
                         {
                             break;
                         }
@@ -151,14 +231,16 @@ fn ensure_model<'a>(
     cache: &'a mut Option<Loaded>,
     root: &ModelDirectory,
     name: &str,
+    threads: usize,
 ) -> Result<&'a Models, PortError> {
     if cache.as_ref().is_none_or(|loaded| loaded.name != name) {
         let (asr, vad) = root.read(name)?;
-        let models = Models::load(Files {
+        let mut models = Models::load(Files {
             asr: &asr,
             vad: &vad,
         })
         .map_err(PortError::new)?;
+        models.set_threads(threads);
         *cache = Some(Loaded {
             name: name.to_owned(),
             models,
@@ -200,17 +282,29 @@ fn selected_languages(
         .collect())
 }
 
-fn session_loop(receiver: &Receiver<Request>, models: &Models, language_codes: &[String]) -> bool {
+fn session_loop(
+    receiver: &Receiver<Request>,
+    models: &Models,
+    language_codes: &[String],
+    activity: &DecoderActivity,
+) -> bool {
     let names: Vec<&str> = language_codes.iter().map(String::as_str).collect();
     let mut session = Session::new(models, &names, Options::default());
     while let Ok(request) = receiver.recv() {
         match request {
             Request::Push(samples, reply) => {
-                let events = session.push(&samples);
+                let events = {
+                    let _working = activity.begin();
+                    session.push(&samples)
+                };
                 let _ = reply.send(convert(events));
             }
             Request::Finish(reply) => {
-                let _ = reply.send(convert(session.finish()));
+                let events = {
+                    let _working = activity.begin();
+                    session.finish()
+                };
+                let _ = reply.send(convert(events));
                 return true;
             }
             Request::Clear(reply) => {
@@ -270,7 +364,19 @@ fn append_words(result: &mut String, words: &[Word]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{NativeRecognizer, convert};
+    use super::{DecoderActivity, NativeRecognizer, convert};
+
+    #[test]
+    fn decode_activity_is_true_only_during_model_work() {
+        let activity = DecoderActivity::default();
+        assert!(!activity.busy());
+        {
+            let _guard = activity.begin();
+            assert!(activity.busy());
+        }
+        assert!(!activity.busy());
+        assert!(activity.last_ms() >= 1);
+    }
     use crate::ModelDirectory;
     use iris_live_stt_application::{SpeechEvent, SpeechPort};
     use tinyasr::{Event, Word};

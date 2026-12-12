@@ -1,16 +1,17 @@
 //! Platform-specific controls rendered in shared egui page slots.
 //! Audio, model paths and update transport remain owned by Windows adapters.
-use crate::{audio::MicStream, model_dialog, updates::WindowsUpdater};
+use crate::{
+    audio::{AudioSourceInfo, CaptureMonitor, MicStream},
+    model_dialog,
+    updates::WindowsUpdater,
+};
 use eframe::egui;
 use iris_live_stt_application::Intent;
 use iris_live_stt_client_core::ClientHandle;
 use iris_live_stt_client_ui::PlatformSlot;
 use iris_live_stt_domain::{Phase, settings::Locale};
 use iris_live_stt_infrastructure::ModelDirectory;
-use std::sync::{
-    Arc,
-    atomic::{AtomicU32, Ordering},
-};
+use std::sync::{Arc, atomic::Ordering};
 
 pub struct DesktopChrome<'a> {
     pub client: &'a ClientHandle,
@@ -18,7 +19,8 @@ pub struct DesktopChrome<'a> {
     pub import_notice: &'a mut Option<String>,
     pub microphones: &'a mut Vec<String>,
     pub microphone_name: &'a str,
-    pub microphone_level: &'a Arc<AtomicU32>,
+    pub monitor: &'a Arc<CaptureMonitor>,
+    pub source: Option<&'a AudioSourceInfo>,
     pub capturing: bool,
     pub updater: &'a mut WindowsUpdater,
 }
@@ -106,15 +108,39 @@ impl DesktopChrome<'_> {
                 *self.microphones = MicStream::device_names().unwrap_or_default();
             }
         });
+        if let Some(source) = self.source {
+            ui.label(format!(
+                "{} · {} Hz · {} ch · {}",
+                source.name, source.rate, source.channels, source.format
+            ));
+            let clipped = self.monitor.clipped.load(Ordering::Relaxed);
+            let dropped = self.monitor.dropped.load(Ordering::Relaxed);
+            if clipped > 0 || dropped > 0 {
+                ui.colored_label(
+                    egui::Color32::from_rgb(240, 170, 95),
+                    format!("Clipped samples: {clipped} · Dropped PCM packets: {dropped}"),
+                );
+            }
+        } else {
+            ui.weak(chosen.unwrap_or(self.microphone_name));
+        }
         if snapshot.settings.microphone_meter {
-            let device = chosen.unwrap_or(self.microphone_name);
-            ui.add(egui::Label::new(egui::RichText::new(device).weak()).truncate());
             let level = if self.capturing {
-                f32::from_bits(self.microphone_level.load(Ordering::Acquire))
+                f32::from_bits(self.monitor.peak.load(Ordering::Acquire))
             } else {
                 0.0
             };
-            ui.add(egui::ProgressBar::new(level.clamp(0.0, 1.0)).desired_width(160.0));
+            let rms = if self.capturing {
+                f32::from_bits(self.monitor.rms.load(Ordering::Acquire))
+            } else {
+                0.0
+            };
+            ui.horizontal(|row| {
+                row.label("Peak");
+                row.add(egui::ProgressBar::new(level.clamp(0.0, 1.0)).desired_width(150.0));
+                row.label("RMS");
+                row.add(egui::ProgressBar::new(rms.clamp(0.0, 1.0)).desired_width(125.0));
+            });
         }
         ui.separator();
     }
