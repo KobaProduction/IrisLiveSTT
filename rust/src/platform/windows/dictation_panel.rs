@@ -449,7 +449,7 @@ fn draw_language_editor(ui: &mut egui::Ui, state: &PanelState, sender: &Sender<A
     }
 }
 
-fn language_editor_hint(state: &PanelState) -> Option<&'static str> {
+const fn language_editor_hint(state: &PanelState) -> Option<&'static str> {
     if state.model.finishing {
         Some(if state.russian {
             "Распознавание завершается; изменение языков недоступно."
@@ -467,7 +467,7 @@ fn language_editor_hint(state: &PanelState) -> Option<&'static str> {
     }
 }
 
-fn language_editor_max_height(state: &PanelState) -> f32 {
+const fn language_editor_max_height(state: &PanelState) -> f32 {
     match (state.languages.len() > 5, state.paused) {
         (true, true) => 110.0,
         (true, false) => 90.0,
@@ -646,7 +646,6 @@ mod tests {
     fn osd_surface_fills_native_viewport_in_both_states() -> Result<(), String> {
         use super::{Action, ModelStatus, PanelState, panel};
         use crate::voice_metrics::VoiceSample;
-        use iris_live_stt_domain::language::LanguageSelection;
         use std::sync::mpsc;
         for (width, height, editing, paused) in [
             (340.0, 76.0, false, false),
@@ -658,32 +657,7 @@ mod tests {
             (460.0, 240.0, true, true),
             (460.0, 240.0, true, false),
         ] {
-            let languages = if height > 200.0 {
-                [
-                    "ar",
-                    "ar-EG",
-                    "ar-Levantine",
-                    "ar-Gulf",
-                    "ar-IQ",
-                    "ar-MA",
-                    "ar-DZ",
-                    "ar-TN",
-                    "ar-LY",
-                    "ar-SD",
-                    "ar-YE",
-                    "ar-MR",
-                ]
-                .into_iter()
-                .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
-                .collect::<Result<Vec<_>, _>>()?
-            } else if editing {
-                ["ru", "en", "uk", "ar", "de"]
-                    .into_iter()
-                    .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
-                    .collect::<Result<Vec<_>, _>>()?
-            } else {
-                Vec::new()
-            };
+            let languages = language_fixture(height, editing)?;
             let state = PanelState {
                 active: !paused,
                 paused,
@@ -728,6 +702,34 @@ mod tests {
             assert!(background, "OSD did not fill {width} x {height} points");
         }
         Ok(())
+    }
+
+    fn language_fixture(height: f32, editing: bool) -> Result<Vec<LanguageTag>, String> {
+        let codes: &[&str] = if height > 200.0 {
+            &[
+                "ar",
+                "ar-EG",
+                "ar-Levantine",
+                "ar-Gulf",
+                "ar-IQ",
+                "ar-MA",
+                "ar-DZ",
+                "ar-TN",
+                "ar-LY",
+                "ar-SD",
+                "ar-YE",
+                "ar-MR",
+            ]
+        } else if editing {
+            &["ru", "en", "uk", "ar", "de"]
+        } else {
+            return Ok(Vec::new());
+        };
+        codes
+            .iter()
+            .copied()
+            .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
+            .collect()
     }
 
     #[test]
