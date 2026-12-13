@@ -90,9 +90,9 @@ impl NativeRecognizer {
         Self::with_parallelism(directory, Arc::default(), 1)
     }
 
-    /// Windows composition uses bounded multi-core decoding while keeping
+    /// Desktop compositions use bounded multi-core decoding while keeping
     /// one serialized model/session owner. Parallel results are bit-identical
-    /// in tinyasr; Android retains its separate default ownership policy.
+    /// in tinyasr; mobile compositions may retain the single-thread default.
     ///
     /// # Errors
     /// Returns an error if the serialized model thread cannot be started.

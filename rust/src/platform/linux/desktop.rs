@@ -5,7 +5,9 @@ use iris_live_stt_application::{Intent, SpeechApplication};
 use iris_live_stt_client_core::ClientHandle;
 use iris_live_stt_client_ui::{PlatformSlot, SpeechView};
 use iris_live_stt_domain::{Owner, Phase, settings::Locale};
-use iris_live_stt_infrastructure::{ModelDirectory, NativeRecognizer, RedbSettingsStore};
+use iris_live_stt_infrastructure::{
+    DecoderActivity, ModelDirectory, NativeRecognizer, RedbSettingsStore,
+};
 use iris_live_stt_presentation::{Controller, Screen};
 use std::{
     env, fs,
@@ -33,7 +35,9 @@ pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&root)?;
     let models = env::var_os("IRIS_MODEL_DIR").map_or_else(|| root.join("models"), PathBuf::from);
     let model_dir = ModelDirectory::new(models);
-    let engine = NativeRecognizer::new(model_dir.clone()).map_err(|error| error.detail)?;
+    let engine =
+        NativeRecognizer::monitored(model_dir.clone(), Arc::new(DecoderActivity::default()))
+            .map_err(|error| error.detail)?;
     let settings =
         RedbSettingsStore::open(&root.join("settings.redb")).map_err(|error| error.detail)?;
     let application = SpeechApplication::new(Box::new(engine), Box::new(settings))

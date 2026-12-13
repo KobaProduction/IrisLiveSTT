@@ -54,7 +54,10 @@ The script does not read or modify a Windows/Android installation.
 
 ## Audio and ASR probes
 
-The Linux UI includes a source selector between the system PulseAudio/PipeWire
+The Linux UI and headless ASR probe use the same serialized model worker
+as Windows, with decoder parallelism capped at four threads (or the available
+CPU parallelism when lower). Android retains the single-thread default. The
+Linux UI includes a source selector between the system PulseAudio/PipeWire
 input and a deterministic 1 kHz half-scale test tone. In **Settings → Audio
 input**, the separate **Preview input levels** button starts meter-only capture
 without requiring a selected ASR model or starting dictation; click again to

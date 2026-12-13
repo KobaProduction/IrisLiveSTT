@@ -4,13 +4,14 @@ use crate::input::{InputSource, ToneSource};
 use iris_live_stt_application::{Intent, SpeechApplication};
 use iris_live_stt_domain::Owner;
 use iris_live_stt_infrastructure::{
-    ModelDirectory, NativeRecognizer, PcmResampler, RedbSettingsStore,
+    DecoderActivity, ModelDirectory, NativeRecognizer, PcmResampler, RedbSettingsStore,
 };
 use std::{
     fs::{self, File},
     io::{Read, Write},
     path::PathBuf,
     process::{Command, Stdio},
+    sync::Arc,
 };
 
 pub fn run(source: &InputSource, transcribe: bool) -> Result<(), Box<dyn std::error::Error>> {
@@ -63,8 +64,11 @@ fn create_application() -> Result<SpeechApplication, Box<dyn std::error::Error>>
     fs::create_dir_all(&home)?;
     let models =
         std::env::var_os("IRIS_MODEL_DIR").map_or_else(|| home.join("models"), PathBuf::from);
-    let engine =
-        NativeRecognizer::new(ModelDirectory::new(models)).map_err(|error| error.detail)?;
+    let engine = NativeRecognizer::monitored(
+        ModelDirectory::new(models),
+        Arc::new(DecoderActivity::default()),
+    )
+    .map_err(|error| error.detail)?;
     let settings =
         RedbSettingsStore::open(&home.join("settings.redb")).map_err(|error| error.detail)?;
     SpeechApplication::new(Box::new(engine), Box::new(settings))
