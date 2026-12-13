@@ -145,8 +145,10 @@ pauses/resumes recording. There is also a compact,
 **responsive OSD** centered near the lower edge of the current monitor. It
 shows waveform, active elapsed time (excluding explicit pauses), finalized
 word count, configured recognition languages, editor-delivery latency and
-Pause/Resume/Stop controls. It does **not** display recognition hypotheses
-or `REC`. Metrics stay in memory and never include audio/text uploads.
+Pause/Resume/Stop controls. When **Show Peak/RMS diagnostics** is enabled, a
+compact numeric Peak/RMS readout appears above the waveform. It does **not**
+display recognition hypotheses or `REC`. Metrics stay in memory and never
+include audio/text uploads.
 The keyboard shortcut outside an eligible text field is a normal no-op, not an error dialog. A dedicated
 `iris-editor-input` thread captures the currently focused Windows UI Automation
 editor before starting `VoiceKeyboard`, so the egui thread never waits for a
@@ -194,8 +196,10 @@ The callback passes 80 ms packets, rather than holding them for a whole
 The decoder can use up to four CPU cores for its expensive native steps,
 while still owning exactly one model/session thread. The desktop Settings
 screen shows active microphone name, native sample rate/channels/format,
-Peak and RMS plus clipping and drop counters (no stored microphone audio).
-The `SpeechApplication`/`client-core` sends new GUI snapshots only when text,
+Peak and RMS plus clipping and drop counters; Home/Dictation shows the live
+levels and counters during active capture when diagnostics are enabled (no
+stored microphone audio). The `SpeechApplication`/`client-core` sends new GUI
+snapshots only when text,
 phase or error changes, avoiding allocations and repaints on identical/silent
 WASAPI packets. The UIA worker measures delivery latency; the WASAPI adapter
 counts dropped audio chunks and exposes the figure in OSD diagnostics. These

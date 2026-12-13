@@ -58,13 +58,16 @@ The Linux UI and headless ASR probe use the same serialized model worker
 as Windows, with decoder parallelism capped at four threads (or the available
 CPU parallelism when lower). Android retains the single-thread default. The
 Linux UI includes a source selector between the system PulseAudio/PipeWire
-input and a deterministic 1 kHz half-scale test tone. In **Settings → Audio
-input**, the separate **Preview input levels** button starts meter-only capture
-without requiring a selected ASR model or starting dictation; click again to
-release the source. When Live recognition starts, the preview is closed and
-PCM reaches the existing serialized application. Peak/RMS are sampled from the
-production `PcmResampler`, not hard-coded GUI values. The test-tone is strictly
-local and is not microphone hardware acceptance.
+input and a deterministic 1 kHz half-scale test tone. During active ASR,
+Home/Dictation shows Peak/RMS and clipped-sample/dropped-PCM counters when the
+passive diagnostics preference is enabled. In **Settings → Audio input**, the
+separate **Preview input levels** button starts meter-only capture without
+requiring a selected ASR model or starting dictation; click again to release
+the source. Preview remains available when passive diagnostics are disabled.
+When Live recognition starts, the preview is closed and PCM reaches the
+existing serialized application. Peak/RMS are sampled from the production
+`PcmResampler`, not hard-coded GUI values. The test-tone is strictly local and
+is not microphone hardware acceptance.
 
 A raw PCM16LE file is also supported through `--pcm16 FILE` for native GUI
 playback. All input samples must be 16 kHz, mono, signed little-endian 16-bit;

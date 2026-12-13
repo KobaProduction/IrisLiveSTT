@@ -90,8 +90,8 @@ queue: urgent emergency Stop discards queued PCM; the new ordered Finalize
 accepts no further audio, drains already accepted packets, then invokes
 native `finish`. The OSD waits for final editor delivery before disappearing.
 Infrastructure owns native PCM normalization, anti-alias filtering, small
-packet buffering and decoder activity telemetry; the Windows platform only
-adapts WASAPI/device selection and displays diagnostics. Platform code never
+packet buffering and decoder activity telemetry; Windows and Linux platform
+adapters own native capture/device selection and display diagnostics. Platform code never
 owns the ASR model handle. Optional upstream model downloads are performed by
 the infrastructure catalog/transport from an exact pinned tinyasr Git commit,
 with streaming gzip decoding and SHA-256/size/container validation before

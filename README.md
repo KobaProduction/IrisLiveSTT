@@ -74,9 +74,11 @@ The local Rust Linux adapter now compiles to a native **egui/eframe + OpenGL**
 application and reuses the Windows/Android domain, model engine and responsive
 screens. It supports PulseAudio/PipeWire input, a deterministic test tone,
 16 kHz PCM16 file injection, and a microphone-level preview **directly in
-Settings**, without navigating to Dictation. An offline command-line probe
-calculates Peak/RMS from the production normalization path, and a headless
-software renderer exports actual egui draw meshes to PNG even without X11.
+Settings**, without navigating to Dictation. When passive diagnostics are
+enabled, Home/Dictation shows live Peak/RMS and clipping/dropped-PCM counters
+during capture. An offline command-line probe calculates Peak/RMS from the
+production normalization path, and a headless software renderer exports actual
+egui draw meshes to PNG even without X11.
 This is a **developer/test target**, not a published Linux installer or
 replacement for Windows global hotkeys/tray/OSD.
 
@@ -109,9 +111,11 @@ words before closing the overlay. **Ctrl+Alt+P** pauses/resumes independently.
 It includes a compact OSD with microphone activity and Pause/Resume/Stop controls, and an
 on-demand updater in About. Models supports both local TZF/VAD import and
 explicit SHA-256-verified downloads of additional pinned upstream tinyasr
-models; microphone sources and optional Peak/RMS capture diagnostics are
-managed in Settings. Preliminary words are rendered immediately in the
-selected external editor when that editor supports safe caret/selection
+models; microphone sources and the Peak/RMS diagnostics preference are
+managed in Settings. When enabled, Home/Dictation shows live values during
+capture and the Windows voice OSD adds a compact Peak/RMS readout above its
+waveform. Preliminary words are rendered immediately in the selected external
+editor when that editor supports safe caret/selection
 verification, then corrected in place; otherwise only finalized text is
 inserted. The bottom-anchored responsive OSD shows audio level, elapsed
 time, recognized word count, language selection and input-delivery timing,

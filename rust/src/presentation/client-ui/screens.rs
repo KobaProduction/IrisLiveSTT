@@ -13,6 +13,7 @@ use iris_live_stt_presentation::{Key, Screen, primary_action, text};
 pub enum PlatformSlot {
     ModelImport,
     Microphone,
+    AudioMeter,
     Updates,
 }
 
@@ -22,6 +23,8 @@ pub fn home(
     show_transcript: bool,
     screen: &mut Screen,
     submit: &mut dyn FnMut(Intent),
+    show_audio_meter: bool,
+    platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
 ) {
     let locale = snapshot.settings.locale;
     widgets::section(ui, text(locale, Key::Live), |ui| {
@@ -64,6 +67,14 @@ pub fn home(
             });
         }
     });
+    if show_audio_meter
+        && snapshot.settings.microphone_meter
+        && matches!(snapshot.phase, Phase::Capturing(_))
+    {
+        widgets::section(ui, text(locale, Key::AudioInput), |ui| {
+            platform(PlatformSlot::AudioMeter, ui);
+        });
+    }
     if !show_transcript {
         ui.weak(if locale == Locale::Russian {
             "Внешняя диктовка: текст направляется прямо в выбранное поле."
@@ -251,9 +262,9 @@ pub fn settings(
                 },
             )
             .on_hover_text(if locale == Locale::Russian {
-                "Peak — максимальная амплитуда, RMS — среднеквадратичный уровень. Для проверки без диктовки используйте кнопку «Проверить уровни микрофона» выше."
+                "Peak — максимальная амплитуда, RMS — среднеквадратичный уровень. В настольных версиях значения отображаются на экране «Диктовка» во время записи; Windows также показывает их в панели голосового ввода. Для проверки без диктовки используйте предпросмотр микрофона в настройках настольной версии."
             } else {
-                "Peak is the maximum amplitude; RMS is the root-mean-square level. Use Preview input levels above to test without dictation."
+                "Peak is the maximum amplitude; RMS is the root-mean-square level. Desktop builds show live values on Dictation during recording; Windows also shows them in the voice panel. Use the desktop microphone preview in Settings to test without dictation."
             })
             .changed()
         {

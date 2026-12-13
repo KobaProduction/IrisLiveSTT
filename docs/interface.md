@@ -37,6 +37,15 @@ in `KobaProduction/koba-pc-manager`:
 - The empty transcript state stays compact and does not show an inactive Clear
   action; Clear appears only when transcript text exists.
 
+## Audio diagnostics
+
+When Peak/RMS diagnostics are enabled, live levels appear on the Home/Dictation
+screen during active capture and in the voice OSD during VoiceKeyboard capture.
+Home/Dictation and the voice OSD read the existing active capture monitor and
+never open a second microphone. Settings Preview remains a separate meter-only
+capture with ASR submission disabled; it stops on navigation or when
+recognition starts.
+
 ## Windows native window chrome
 
 `rust/src/platform/windows/window_chrome.rs` owns only native caption
@@ -56,7 +65,8 @@ check resize cursors, Win+Arrow/Snap, drag-to-maximize, 100/125/150% DPI, and
 work-area bounds; passing Rust UI tests is not proof of those OS behaviors.
 
 The voice OSD is a separate undecorated, always-on-top child viewport. It
-does not contain recognized text. The audio waveform is on the left; elapsed
+does not contain recognized text. When Peak/RMS diagnostics are enabled, a
+compact numeric readout appears above the audio waveform on the left; elapsed
 time and committed word count sit beside the model activity/language control,
 with Pause and Finish at the right edge. The compact language summary orders the
 active interface language first and separates selected codes with ` + `. A
@@ -77,22 +87,24 @@ light/dark neutral design system, without changing dictation semantics.
 The About page owns the on-demand program updater. The Models page owns both
 local file import and user-requested verified downloads of additional models
 from the pinned upstream tinyasr revision. Settings owns audio selection and
-Peak/RMS diagnostics. Peak is the instantaneous maximum amplitude; RMS is the
-root-mean-square signal level. The existing **Show Peak/RMS diagnostics**
-preference controls the passive meter during ASR capture. A separate **Preview
-input levels** button starts a meter-only WASAPI stream without starting ASR or
-touching the transcript; it shows numeric Peak/RMS values and bars, and stops
-when toggled off, when Dictation starts, or when the user leaves Settings. It
-remains available even when passive meter display is disabled. A closed
-microphone never shows stale live levels.
+the Peak/RMS diagnostics preference. Peak is the instantaneous maximum
+amplitude; RMS is the root-mean-square signal level. During active ASR capture,
+the preference controls live numeric values on Home/Dictation and in the voice
+OSD. A separate **Preview input levels** button starts a meter-only WASAPI
+stream without starting ASR or touching the transcript; it shows numeric
+Peak/RMS values and bars, and stops when toggled off, when Dictation starts,
+or when the user leaves Settings. Preview remains available even when passive
+meter display is disabled. A closed microphone never shows stale live levels.
 
 ## Linux developer preview and screenshot ownership
 
 The Linux adapter renders the **same** `SpeechView` and neutral Koba Production
 palette. Its native eframe window uses conventional Linux decorations while
-Windows retains the custom titlebar and OSD. Linux Settings provides a separate
-**Preview input levels** action (real input or deterministic tone), so Peak/RMS
-can be inspected without starting or interrupting recognition. Headless PNG
+Windows retains the custom titlebar and OSD. During active capture, Home/Dictation
+and Settings show live Peak/RMS and any clipping or dropped-PCM counters when
+diagnostics are enabled. Linux Settings also provides a separate **Preview
+input levels** action (real input or deterministic tone), so Peak/RMS can be
+inspected without starting or interrupting recognition. Headless PNG
 artifacts use actual egui meshes but software compositing; they are visual
 regression aids, **not** evidence of native X11/Wayland, GPU or microphone
 behavior. See [Linux development](linux-development.md).

@@ -35,6 +35,7 @@ impl DesktopChrome<'_> {
         match slot {
             PlatformSlot::ModelImport => self.model_import(ui),
             PlatformSlot::Microphone => self.microphone(ui),
+            PlatformSlot::AudioMeter => self.audio_meter(ui),
             PlatformSlot::Updates => self.updater.show(ui),
         }
     }
@@ -153,6 +154,16 @@ impl DesktopChrome<'_> {
                 self.monitor.clear_levels();
             }
         }
+    }
+
+    fn audio_meter(&self, ui: &mut egui::Ui) {
+        if !self.capturing {
+            return;
+        }
+        let peak = f32::from_bits(self.monitor.peak.load(Ordering::Acquire));
+        let rms = f32::from_bits(self.monitor.rms.load(Ordering::Acquire));
+        Self::render_levels(ui, peak, rms);
+        self.capture_warnings(ui);
     }
 
     fn microphone_details(

@@ -44,6 +44,7 @@ pub struct Meter {
     peak: AtomicU32,
     rms: AtomicU32,
     clipped: AtomicU64,
+    dropped: AtomicU64,
     active: AtomicBool,
 }
 
@@ -59,6 +60,21 @@ impl Meter {
         self.peak.store(0, Ordering::Release);
         self.rms.store(0, Ordering::Release);
         self.clipped.store(0, Ordering::Release);
+        self.dropped.store(0, Ordering::Release);
+    }
+
+    pub fn record_drop(&self) {
+        self.dropped.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn clipped(&self) -> u64 {
+        self.clipped.load(Ordering::Acquire)
+    }
+
+    #[must_use]
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Acquire)
     }
 
     #[must_use]
@@ -232,10 +248,16 @@ fn process_audio(raw: &[u8], resampler: &mut PcmResampler, request: &CaptureRequ
     request.meter.update(levels);
     if request.feed_asr {
         for pcm in packets {
-            let _ = request.client.send(Intent::Audio {
-                generation: request.generation,
-                pcm,
-            });
+            if request
+                .client
+                .send(Intent::Audio {
+                    generation: request.generation,
+                    pcm,
+                })
+                .is_err()
+            {
+                request.meter.record_drop();
+            }
         }
     }
     request.repaint.request_repaint();
@@ -301,6 +323,40 @@ mod tests {
         assert!((peak - 0.5).abs() < 0.02);
         assert!((rms - 0.3535).abs() < 0.03);
         assert!(peak > rms && rms > 0.3);
+        Ok(())
+    }
+
+    #[test]
+    fn rejected_pcm_packets_are_counted_and_reset() -> Result<(), String> {
+        let mut tone = ToneSource::default();
+        let mut data = [0_u8; SAMPLES * 2];
+        tone.read_exact(&mut data)
+            .map_err(|error| error.to_string())?;
+        let mut resampler = PcmResampler::new(16_000, 1).map_err(|error| format!("{error:?}"))?;
+        let meter = Arc::new(Meter::default());
+        let (sender, _receiver) = std::sync::mpsc::channel();
+        let client = iris_live_stt_client_core::ClientHandle::spawn(
+            iris_live_stt_application::SpeechApplication::new(
+                Box::new(FakeSpeech),
+                Box::new(FakeSettings),
+            )
+            .map_err(|error| error.detail)?,
+        )
+        .map_err(|error| error.to_string())?;
+        client.shutdown();
+        let request = super::CaptureRequest {
+            source: super::InputSource::Tone,
+            client,
+            generation: 0,
+            feed_asr: true,
+            meter: Arc::clone(&meter),
+            repaint: eframe::egui::Context::default(),
+            errors: sender,
+        };
+        process_audio(&data, &mut resampler, &request);
+        assert_eq!(meter.dropped(), 1);
+        meter.reset();
+        assert_eq!(meter.dropped(), 0);
         Ok(())
     }
 

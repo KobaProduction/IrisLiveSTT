@@ -331,8 +331,11 @@ impl DesktopApp {
                 snapshot.transcript.committed(),
                 self.monitor.dropped.load(Ordering::Relaxed),
             );
-            let display = dictation_panel::OverlayInfo {
+            let mut display = dictation_panel::OverlayInfo {
                 metrics,
+                show_meter: false,
+                peak: 0.0,
+                rms: 0.0,
                 warning: self.hotkey_error.as_deref(),
                 model: dictation_panel::ModelStatus {
                     busy: self.model_activity.busy(),
@@ -342,6 +345,10 @@ impl DesktopApp {
                     editing: self.languages.language_editor_open,
                 },
             };
+            display.show_meter = snapshot.settings.microphone_meter
+                && snapshot.phase == Phase::Capturing(Owner::VoiceKeyboard);
+            display.peak = f32::from_bits(self.monitor.peak.load(Ordering::Acquire));
+            display.rms = f32::from_bits(self.monitor.rms.load(Ordering::Acquire));
             dictation_panel::show(
                 ctx,
                 &snapshot,

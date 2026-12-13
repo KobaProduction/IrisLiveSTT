@@ -265,28 +265,68 @@ impl LinuxChrome<'_> {
         }
     }
 
+    fn audio_meter(&self, ui: &mut egui::Ui) {
+        let russian = self
+            .client
+            .snapshot()
+            .is_some_and(|snapshot| snapshot.settings.locale == Locale::Russian);
+        self.meter_view(ui, russian, true);
+    }
+
     fn meter_view(&self, ui: &mut egui::Ui, russian: bool, show_meter: bool) {
-        let (peak, rms) = self.meter.levels();
+        let previewing = *self.preview;
         let file_finished =
-            *self.preview && !self.meter.active() && matches!(self.source, InputSource::Pcm(_));
-        if self.meter.active() || file_finished {
-            if file_finished {
-                ui.weak(if russian {
-                    "PCM-файл завершён. Показаны последние уровни."
-                } else {
-                    "PCM file finished. Showing last measured levels."
-                });
-            }
-            ui.label(format!("Peak {peak:.3} · RMS {rms:.3}"));
-            ui.add(egui::ProgressBar::new(peak).desired_width(ui.available_width().min(330.0)));
-            ui.add(egui::ProgressBar::new(rms).desired_width(ui.available_width().min(330.0)));
+            previewing && !self.meter.active() && matches!(self.source, InputSource::Pcm(_));
+        let show_levels = (previewing || show_meter) && self.meter.active() || file_finished;
+        if show_levels {
+            self.render_meter_values(ui, russian, file_finished);
         } else if show_meter {
-            ui.weak(if russian {
-                "Нажмите «Проверить уровень микрофона» — без начала диктовки."
-            } else {
-                "Use Preview input levels without starting dictation."
-            });
+            Self::render_preview_hint(ui, russian);
         }
+        self.render_message(ui);
+    }
+
+    fn render_meter_values(&self, ui: &mut egui::Ui, russian: bool, file_finished: bool) {
+        if file_finished {
+            Self::render_file_finished_hint(ui, russian);
+        }
+        let (peak, rms) = self.meter.levels();
+        ui.label(format!("Peak {peak:.3} · RMS {rms:.3}"));
+        ui.add(egui::ProgressBar::new(peak).desired_width(ui.available_width().min(330.0)));
+        ui.add(egui::ProgressBar::new(rms).desired_width(ui.available_width().min(330.0)));
+        self.render_capture_warnings(ui, russian);
+    }
+
+    fn render_capture_warnings(&self, ui: &mut egui::Ui, russian: bool) {
+        let clipped = self.meter.clipped();
+        let dropped = self.meter.dropped();
+        if clipped > 0 || dropped > 0 {
+            let warning = if russian {
+                format!("Обрезанные сэмплы: {clipped} · Потерянные PCM-пакеты: {dropped}")
+            } else {
+                format!("Clipped samples: {clipped} · Dropped PCM packets: {dropped}")
+            };
+            ui.colored_label(egui::Color32::from_rgb(240, 170, 95), warning);
+        }
+    }
+
+    fn render_file_finished_hint(ui: &mut egui::Ui, russian: bool) {
+        ui.weak(if russian {
+            "PCM-файл завершён. Показаны последние уровни."
+        } else {
+            "PCM file finished. Showing last measured levels."
+        });
+    }
+
+    fn render_preview_hint(ui: &mut egui::Ui, russian: bool) {
+        ui.weak(if russian {
+            "Нажмите «Проверить уровень микрофона» — без начала диктовки."
+        } else {
+            "Use Preview input levels without starting dictation."
+        });
+    }
+
+    fn render_message(&self, ui: &mut egui::Ui) {
         if let Some(problem) = &self.message {
             ui.colored_label(egui::Color32::from_rgb(225, 105, 107), problem);
         }
@@ -324,6 +364,7 @@ impl LinuxChrome<'_> {
         match slot {
             PlatformSlot::ModelImport => self.model_import(ui),
             PlatformSlot::Microphone => self.microphone(ui),
+            PlatformSlot::AudioMeter => self.audio_meter(ui),
             PlatformSlot::Updates => {
                 ui.weak("Linux developer build: no Linux update feed or installer.");
             }

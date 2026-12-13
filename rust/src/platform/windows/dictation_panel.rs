@@ -36,6 +36,9 @@ pub struct ModelStatus {
 #[derive(Clone, Copy)]
 pub struct OverlayInfo<'a> {
     pub metrics: VoiceSample,
+    pub show_meter: bool,
+    pub peak: f32,
+    pub rms: f32,
     pub warning: Option<&'a str>,
     pub model: ModelStatus,
 }
@@ -48,6 +51,9 @@ struct PanelState {
     languages: Vec<LanguageTag>,
     selection: LanguageSelection,
     metrics: VoiceSample,
+    show_meter: bool,
+    peak: f32,
+    rms: f32,
     warning: Option<String>,
     model: ModelStatus,
 }
@@ -95,6 +101,9 @@ pub fn show(
         languages,
         selection: snapshot.settings.language_selection.clone(),
         metrics: info.metrics,
+        show_meter: info.show_meter,
+        peak: info.peak,
+        rms: info.rms,
         warning: info.warning.map(str::to_owned),
         model: info.model,
     };
@@ -189,7 +198,15 @@ fn draw_control_row(
     draw_controls(ui, state, sender, pause_rect, finish_rect);
     draw_model(ui, state, sender, model_rect);
     draw_counters(ui, state, counter_rect);
-    draw_levels(ui, levels, state.active, wave_rect);
+    draw_levels(
+        ui,
+        levels,
+        state.active,
+        state.show_meter,
+        state.peak,
+        state.rms,
+        wave_rect,
+    );
 }
 
 fn draw_controls(
@@ -602,9 +619,40 @@ fn send_action(ctx: &egui::Context, sender: &Sender<Action>, action: Action) {
     }
 }
 
-fn draw_levels(ui: &egui::Ui, values: &[f32], active: bool, rect: egui::Rect) {
+fn meter_label(show_meter: bool, peak: f32, rms: f32) -> Option<String> {
+    show_meter.then(|| format!("P:{peak:.2} R:{rms:.2}"))
+}
+
+fn draw_levels(
+    ui: &egui::Ui,
+    values: &[f32],
+    active: bool,
+    show_meter: bool,
+    peak: f32,
+    rms: f32,
+    rect: egui::Rect,
+) {
     if rect.width() < 12.0 {
         return;
+    }
+    if let Some(label) = meter_label(show_meter, peak, rms) {
+        ui.painter().text(
+            egui::pos2(rect.left(), rect.top() - 8.0),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::monospace(8.0),
+            ui.visuals().weak_text_color(),
+        );
+        let tooltip = egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.top() - 14.0),
+            egui::vec2(rect.width(), 12.0),
+        );
+        ui.interact(
+            tooltip,
+            ui.scope_id().with("iris-voice-peak-rms"),
+            egui::Sense::hover(),
+        )
+        .on_hover_text(format!("Peak: {peak:.2} · RMS: {rms:.2}"));
     }
     let color = if active {
         egui::Color32::from_rgb(39, 203, 157)
@@ -638,7 +686,7 @@ fn draw_levels(ui: &egui::Ui, values: &[f32], active: bool, rect: egui::Rect) {
 
 #[cfg(test)]
 mod tests {
-    use super::{language_label, position_for_monitor, toggled_language};
+    use super::{language_label, meter_label, position_for_monitor, toggled_language};
     use eframe::egui;
     use iris_live_stt_domain::language::{LanguageSelection, LanguageTag};
 
@@ -666,6 +714,9 @@ mod tests {
                 languages,
                 selection: LanguageSelection::Automatic,
                 metrics: VoiceSample::default(),
+                show_meter: !paused,
+                peak: 0.5,
+                rms: 0.35,
                 warning: None,
                 model: ModelStatus {
                     editing,
@@ -730,6 +781,15 @@ mod tests {
             .copied()
             .map(|code| LanguageTag::parse(code).map_err(|error| format!("{error:?}")))
             .collect()
+    }
+
+    #[test]
+    fn peak_rms_readout_is_visible_only_when_enabled() {
+        assert_eq!(meter_label(false, 0.5, 0.35), None);
+        assert_eq!(
+            meter_label(true, 0.5, 0.35).as_deref(),
+            Some("P:0.50 R:0.35")
+        );
     }
 
     #[test]

@@ -32,15 +32,22 @@ impl SpeechView {
     }
 
     pub fn ui(&mut self, ui: &mut Ui) {
-        self.ui_with(ui, &mut |slot, ui| {
-            if slot == PlatformSlot::Updates {
-                ui.weak("Обновление доступно через установленное приложение Windows или Android.");
-            }
-        });
+        self.ui_with_mode(
+            ui,
+            &mut |slot, content| {
+                if slot == PlatformSlot::Updates {
+                    content.weak(
+                        "Обновление доступно через установленное приложение Windows или Android.",
+                    );
+                }
+            },
+            false,
+            false,
+        );
     }
 
     pub fn ui_with(&mut self, ui: &mut Ui, platform: &mut dyn FnMut(PlatformSlot, &mut Ui)) {
-        self.ui_with_mode(ui, platform, false);
+        self.ui_with_mode(ui, platform, false, true);
     }
 
     /// The Windows titlebar already owns the compact navigation control.
@@ -49,7 +56,7 @@ impl SpeechView {
         ui: &mut Ui,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
     ) {
-        self.ui_with_mode(ui, platform, true);
+        self.ui_with_mode(ui, platform, true, true);
     }
 
     fn ui_with_mode(
@@ -57,6 +64,7 @@ impl SpeechView {
         ui: &mut Ui,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
         has_caption_navigation: bool,
+        show_audio_meter: bool,
     ) {
         self.controller.refresh();
         let snapshot = self.controller.snapshot().clone();
@@ -73,9 +81,15 @@ impl SpeechView {
         }
         self.viewport = Viewport::from_width(ui.available_width());
         if ui.available_width() < 650.0 {
-            self.mobile(ui, &snapshot, platform, has_caption_navigation);
+            self.mobile(
+                ui,
+                &snapshot,
+                platform,
+                has_caption_navigation,
+                show_audio_meter,
+            );
         } else {
-            self.wide(ui, &snapshot, platform);
+            self.wide(ui, &snapshot, platform, show_audio_meter);
         }
     }
 
@@ -85,6 +99,7 @@ impl SpeechView {
         snapshot: &Snapshot,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
         has_caption_navigation: bool,
+        show_audio_meter: bool,
     ) {
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(16, 11))
@@ -96,7 +111,7 @@ impl SpeechView {
                 }
                 self.viewport
                     .vertical_scroll(ui, "iris-mobile-scroll", |content| {
-                        self.content(content, snapshot, platform);
+                        self.content(content, snapshot, platform, show_audio_meter);
                     });
             });
     }
@@ -106,6 +121,7 @@ impl SpeechView {
         ui: &mut Ui,
         snapshot: &Snapshot,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+        show_audio_meter: bool,
     ) {
         egui::Panel::left("iris-navigation")
             .exact_size(166.0)
@@ -125,7 +141,7 @@ impl SpeechView {
                 Self::title(page, snapshot, self.screen);
                 self.viewport
                     .vertical_scroll(page, "iris-main-scroll", |content| {
-                        self.content(content, snapshot, platform);
+                        self.content(content, snapshot, platform, show_audio_meter);
                     });
             });
     }
@@ -199,6 +215,7 @@ impl SpeechView {
         ui: &mut Ui,
         snapshot: &Snapshot,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+        show_audio_meter: bool,
     ) {
         let show_transcript = !self.external_dictation;
         let screen = &mut self.screen;
@@ -208,7 +225,15 @@ impl SpeechView {
         };
         match *screen {
             Screen::Home => {
-                screens::home(ui, snapshot, show_transcript, screen, &mut submit);
+                screens::home(
+                    ui,
+                    snapshot,
+                    show_transcript,
+                    screen,
+                    &mut submit,
+                    show_audio_meter,
+                    platform,
+                );
             }
             Screen::Models => screens::models(ui, snapshot, &mut submit, platform),
             Screen::Settings => screens::settings(ui, snapshot, &mut submit, platform),
@@ -391,6 +416,55 @@ mod tests {
             });
             assert_eq!(observed, [expected]);
             output.textures_delta.clear();
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn live_audio_meter_is_requested_only_when_enabled_during_capture() -> Result<(), SubmitError> {
+        use crate::screens::PlatformSlot;
+        use iris_live_stt_domain::Owner;
+        for (phase, enabled, desktop_supported, expected) in [
+            (Phase::Capturing(Owner::ActivityLive), true, true, true),
+            (Phase::Capturing(Owner::ActivityLive), false, true, false),
+            (Phase::Paused(Owner::ActivityLive), true, true, false),
+            (Phase::Idle, true, true, false),
+            (Phase::Capturing(Owner::ActivityLive), true, false, false),
+        ] {
+            let mut snapshot = Snapshot {
+                revision: 1,
+                phase,
+                selected_model: None,
+                models: Vec::new(),
+                transcript: Transcript::default(),
+                settings: Settings::default(),
+                last_error: None,
+            };
+            snapshot.settings.microphone_meter = enabled;
+            for width in [440.0, 850.0] {
+                let context = Context::default();
+                let controller =
+                    Controller::new(Box::new(SnapshotOnly(snapshot.clone())), Arc::new(|| {}))?;
+                let mut view = SpeechView::new(&context, controller);
+                let mut observed = Vec::new();
+                let input = RawInput {
+                    screen_rect: Some(Rect::from_min_size(
+                        pos2(0.0, 0.0),
+                        egui::vec2(width, 670.0),
+                    )),
+                    ..RawInput::default()
+                };
+                let mut output = context.run_ui(input, |ui| {
+                    view.ui_with_mode(
+                        ui,
+                        &mut |slot, _| observed.push(slot),
+                        false,
+                        desktop_supported,
+                    );
+                });
+                assert_eq!(observed.contains(&PlatformSlot::AudioMeter), expected);
+                output.textures_delta.clear();
+            }
         }
         Ok(())
     }
