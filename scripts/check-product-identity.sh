@@ -35,8 +35,14 @@ grep -Fq "github.repository == 'KobaProduction/IrisLiveSTT'" .github/workflows/r
 grep -Fq 'https://api.github.com/repos/KobaProduction/IrisLiveSTT/releases/' app/src/main/java/dev/tinyasr/app/ReleaseUpdater.java
 # Only the neutral signing secret is consumed; the historical name is not required.
 grep -Fq 'secrets.ANDROID_RELEASE_SIGNING_BUNDLE' .github/workflows/releases.yml
-if rg -n 'Koba Speech|KobaSpeech' app/src/main/res rust/src/presentation; then
+if grep -R -n -E 'Koba Speech|KobaSpeech' app/src/main/res rust/src/presentation; then
   echo 'Legacy product name is still visible to Iris Live users' >&2
   exit 1
+else
+  status=$?
+  if [[ $status -ne 1 ]]; then
+    echo 'Could not verify legacy product names' >&2
+    exit "$status"
+  fi
 fi
 echo 'Iris Live display names, fresh Windows identity and Android signer: source checks passed'
