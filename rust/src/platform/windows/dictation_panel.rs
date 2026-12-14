@@ -33,12 +33,27 @@ pub struct ModelStatus {
     pub editing: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AudioMeter {
+    pub peak: f32,
+    pub rms: f32,
+}
+
+impl AudioMeter {
+    #[must_use]
+    pub const fn for_capture(enabled: bool, capturing: bool, peak: f32, rms: f32) -> Option<Self> {
+        if enabled && capturing {
+            Some(Self { peak, rms })
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct OverlayInfo<'a> {
     pub metrics: VoiceSample,
-    pub show_meter: bool,
-    pub peak: f32,
-    pub rms: f32,
+    pub meter: Option<AudioMeter>,
     pub warning: Option<&'a str>,
     pub model: ModelStatus,
 }
@@ -51,9 +66,7 @@ struct PanelState {
     languages: Vec<LanguageTag>,
     selection: LanguageSelection,
     metrics: VoiceSample,
-    show_meter: bool,
-    peak: f32,
-    rms: f32,
+    meter: Option<AudioMeter>,
     warning: Option<String>,
     model: ModelStatus,
 }
@@ -101,9 +114,7 @@ pub fn show(
         languages,
         selection: snapshot.settings.language_selection.clone(),
         metrics: info.metrics,
-        show_meter: info.show_meter,
-        peak: info.peak,
-        rms: info.rms,
+        meter: info.meter,
         warning: info.warning.map(str::to_owned),
         model: info.model,
     };
@@ -198,15 +209,7 @@ fn draw_control_row(
     draw_controls(ui, state, sender, pause_rect, finish_rect);
     draw_model(ui, state, sender, model_rect);
     draw_counters(ui, state, counter_rect);
-    draw_levels(
-        ui,
-        levels,
-        state.active,
-        state.show_meter,
-        state.peak,
-        state.rms,
-        wave_rect,
-    );
+    draw_levels(ui, levels, state.active, state.meter, wave_rect);
 }
 
 fn draw_controls(
@@ -619,27 +622,25 @@ fn send_action(ctx: &egui::Context, sender: &Sender<Action>, action: Action) {
     }
 }
 
-fn meter_label(show_meter: bool, peak: f32, rms: f32) -> Option<String> {
-    show_meter.then(|| format!("P:{peak:.2} R:{rms:.2}"))
+fn meter_label(meter: AudioMeter) -> String {
+    format!("P:{:.2} R:{:.2}", meter.peak, meter.rms)
 }
 
 fn draw_levels(
     ui: &egui::Ui,
     values: &[f32],
     active: bool,
-    show_meter: bool,
-    peak: f32,
-    rms: f32,
+    meter: Option<AudioMeter>,
     rect: egui::Rect,
 ) {
     if rect.width() < 12.0 {
         return;
     }
-    if let Some(label) = meter_label(show_meter, peak, rms) {
+    if let Some(meter) = meter {
         ui.painter().text(
             egui::pos2(rect.left(), rect.top() - 8.0),
             egui::Align2::LEFT_CENTER,
-            label,
+            meter_label(meter),
             egui::FontId::monospace(8.0),
             ui.visuals().weak_text_color(),
         );
@@ -652,7 +653,7 @@ fn draw_levels(
             ui.scope_id().with("iris-voice-peak-rms"),
             egui::Sense::hover(),
         )
-        .on_hover_text(format!("Peak: {peak:.2} · RMS: {rms:.2}"));
+        .on_hover_text(format!("Peak: {:.2} · RMS: {:.2}", meter.peak, meter.rms));
     }
     let color = if active {
         egui::Color32::from_rgb(39, 203, 157)
@@ -686,7 +687,7 @@ fn draw_levels(
 
 #[cfg(test)]
 mod tests {
-    use super::{language_label, meter_label, position_for_monitor, toggled_language};
+    use super::{AudioMeter, language_label, meter_label, position_for_monitor, toggled_language};
     use eframe::egui;
     use iris_live_stt_domain::language::{LanguageSelection, LanguageTag};
 
@@ -714,9 +715,10 @@ mod tests {
                 languages,
                 selection: LanguageSelection::Automatic,
                 metrics: VoiceSample::default(),
-                show_meter: !paused,
-                peak: 0.5,
-                rms: 0.35,
+                meter: (!paused).then_some(AudioMeter {
+                    peak: 0.5,
+                    rms: 0.35,
+                }),
                 warning: None,
                 model: ModelStatus {
                     editing,
@@ -785,10 +787,25 @@ mod tests {
 
     #[test]
     fn peak_rms_readout_is_visible_only_when_enabled() {
-        assert_eq!(meter_label(false, 0.5, 0.35), None);
         assert_eq!(
-            meter_label(true, 0.5, 0.35).as_deref(),
-            Some("P:0.50 R:0.35")
+            meter_label(AudioMeter {
+                peak: 0.5,
+                rms: 0.35,
+            }),
+            "P:0.50 R:0.35"
+        );
+    }
+
+    #[test]
+    fn peak_rms_capture_requires_enabled_diagnostics_and_active_capture() {
+        assert_eq!(AudioMeter::for_capture(false, true, 0.5, 0.35), None);
+        assert_eq!(AudioMeter::for_capture(true, false, 0.5, 0.35), None);
+        assert_eq!(
+            AudioMeter::for_capture(true, true, 0.5, 0.35),
+            Some(AudioMeter {
+                peak: 0.5,
+                rms: 0.35,
+            })
         );
     }
 
