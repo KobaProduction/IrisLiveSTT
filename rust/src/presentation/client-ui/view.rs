@@ -43,11 +43,12 @@ impl SpeechView {
             },
             false,
             false,
+            None,
         );
     }
 
     pub fn ui_with(&mut self, ui: &mut Ui, platform: &mut dyn FnMut(PlatformSlot, &mut Ui)) {
-        self.ui_with_mode(ui, platform, false, true);
+        self.ui_with_mode(ui, platform, false, true, None);
     }
 
     /// The Windows titlebar already owns the compact navigation control.
@@ -56,7 +57,57 @@ impl SpeechView {
         ui: &mut Ui,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
     ) {
-        self.ui_with_mode(ui, platform, true, true);
+        self.ui_with_mode(ui, platform, true, true, None);
+    }
+
+    /// Defer Pause/Finalize until the platform has stopped capture and drained ingress.
+    pub fn ui_with_audio_boundary(
+        &mut self,
+        ui: &mut Ui,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+        on_boundary: &mut dyn FnMut(Intent),
+    ) {
+        self.ui_with_mode(ui, platform, false, true, Some(on_boundary));
+    }
+
+    /// Windows titlebar variant of `ui_with_audio_boundary`.
+    pub fn ui_with_caption_audio_boundary(
+        &mut self,
+        ui: &mut Ui,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+        on_boundary: &mut dyn FnMut(Intent),
+    ) {
+        self.ui_with_mode(ui, platform, true, true, Some(on_boundary));
+    }
+
+    /// Compatibility helper for callers that only defer Finalize.
+    pub fn ui_with_finalize(
+        &mut self,
+        ui: &mut Ui,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+        on_finalize: &mut dyn FnMut(Owner),
+    ) {
+        let mut boundary = |intent| {
+            if let Intent::Finalize(owner) = intent {
+                on_finalize(owner);
+            }
+        };
+        self.ui_with_mode(ui, platform, false, true, Some(&mut boundary));
+    }
+
+    /// Windows titlebar variant of `ui_with_finalize`.
+    pub fn ui_with_caption_finalize(
+        &mut self,
+        ui: &mut Ui,
+        platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
+        on_finalize: &mut dyn FnMut(Owner),
+    ) {
+        let mut boundary = |intent| {
+            if let Intent::Finalize(owner) = intent {
+                on_finalize(owner);
+            }
+        };
+        self.ui_with_mode(ui, platform, true, true, Some(&mut boundary));
     }
 
     fn ui_with_mode(
@@ -65,6 +116,7 @@ impl SpeechView {
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
         has_caption_navigation: bool,
         show_audio_meter: bool,
+        on_boundary: Option<&mut dyn FnMut(Intent)>,
     ) {
         self.controller.refresh();
         let snapshot = self.controller.snapshot().clone();
@@ -87,9 +139,10 @@ impl SpeechView {
                 platform,
                 has_caption_navigation,
                 show_audio_meter,
+                on_boundary,
             );
         } else {
-            self.wide(ui, &snapshot, platform, show_audio_meter);
+            self.wide(ui, &snapshot, platform, show_audio_meter, on_boundary);
         }
     }
 
@@ -100,6 +153,7 @@ impl SpeechView {
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
         has_caption_navigation: bool,
         show_audio_meter: bool,
+        on_boundary: Option<&mut dyn FnMut(Intent)>,
     ) {
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(16, 11))
@@ -111,7 +165,7 @@ impl SpeechView {
                 }
                 self.viewport
                     .vertical_scroll(ui, "iris-mobile-scroll", |content| {
-                        self.content(content, snapshot, platform, show_audio_meter);
+                        self.content(content, snapshot, platform, show_audio_meter, on_boundary);
                     });
             });
     }
@@ -122,6 +176,7 @@ impl SpeechView {
         snapshot: &Snapshot,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
         show_audio_meter: bool,
+        on_boundary: Option<&mut dyn FnMut(Intent)>,
     ) {
         egui::Panel::left("iris-navigation")
             .exact_size(166.0)
@@ -141,7 +196,7 @@ impl SpeechView {
                 Self::title(page, snapshot, self.screen);
                 self.viewport
                     .vertical_scroll(page, "iris-main-scroll", |content| {
-                        self.content(content, snapshot, platform, show_audio_meter);
+                        self.content(content, snapshot, platform, show_audio_meter, on_boundary);
                     });
             });
     }
@@ -216,12 +271,22 @@ impl SpeechView {
         snapshot: &Snapshot,
         platform: &mut dyn FnMut(PlatformSlot, &mut Ui),
         show_audio_meter: bool,
+        mut on_boundary: Option<&mut dyn FnMut(Intent)>,
     ) {
         let show_transcript = !self.external_dictation;
         let screen = &mut self.screen;
         let controller = &mut self.controller;
-        let mut submit = |intent: Intent| {
-            controller.submit(intent);
+        let mut submit = |intent: Intent| match intent {
+            boundary @ (Intent::Finalize(_) | Intent::Pause(_)) => {
+                if let Some(callback) = on_boundary.as_deref_mut() {
+                    callback(boundary);
+                } else {
+                    controller.submit(boundary);
+                }
+            }
+            other => {
+                controller.submit(other);
+            }
         };
         match *screen {
             Screen::Home => {
@@ -460,6 +525,7 @@ mod tests {
                         &mut |slot, _| observed.push(slot),
                         false,
                         desktop_supported,
+                        None,
                     );
                 });
                 assert_eq!(observed.contains(&PlatformSlot::AudioMeter), expected);

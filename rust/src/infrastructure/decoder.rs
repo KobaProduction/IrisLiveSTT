@@ -87,7 +87,7 @@ impl NativeRecognizer {
     /// # Errors
     /// Returns an error when the decoder thread cannot be spawned.
     pub fn new(directory: ModelDirectory) -> Result<Self, PortError> {
-        Self::with_parallelism(directory, Arc::default(), 1)
+        Self::with_parallelism(directory, Arc::default(), 1, 4)
     }
 
     /// Desktop compositions use bounded multi-core decoding while keeping
@@ -101,19 +101,20 @@ impl NativeRecognizer {
         activity: Arc<DecoderActivity>,
     ) -> Result<Self, PortError> {
         let threads = thread::available_parallelism().map_or(1, |count| count.get().min(4));
-        Self::with_parallelism(directory, activity, threads)
+        Self::with_parallelism(directory, activity, threads, 1)
     }
 
     fn with_parallelism(
         directory: ModelDirectory,
         activity: Arc<DecoderActivity>,
         threads: usize,
+        beam: usize,
     ) -> Result<Self, PortError> {
         let (sender, receiver) = mpsc::sync_channel(8);
         let root = directory.clone();
         let worker = thread::Builder::new()
             .name("iris-live-stt-asr".into())
-            .spawn(move || worker_loop(&root, &receiver, &activity, threads))
+            .spawn(move || worker_loop(&root, &receiver, &activity, threads, beam))
             .map_err(|error| PortError::new(error.to_string()))?;
         Ok(Self {
             directory,
@@ -183,6 +184,7 @@ fn worker_loop(
     receiver: &Receiver<Request>,
     activity: &DecoderActivity,
     threads: usize,
+    beam: usize,
 ) {
     let mut loaded: Option<Loaded> = None;
     while let Ok(request) = receiver.recv() {
@@ -203,7 +205,7 @@ fn worker_loop(
                     Ok(languages) => {
                         let _ = reply.send(Ok(()));
                         if let Some(model) = loaded.as_ref()
-                            && !session_loop(receiver, &model.models, &languages, activity)
+                            && !session_loop(receiver, &model.models, &languages, activity, beam)
                         {
                             break;
                         }
@@ -282,14 +284,22 @@ fn selected_languages(
         .collect())
 }
 
+fn session_options(beam: usize) -> Options {
+    Options {
+        beam,
+        ..Options::default()
+    }
+}
+
 fn session_loop(
     receiver: &Receiver<Request>,
     models: &Models,
     language_codes: &[String],
     activity: &DecoderActivity,
+    beam: usize,
 ) -> bool {
     let names: Vec<&str> = language_codes.iter().map(String::as_str).collect();
-    let mut session = Session::new(models, &names, Options::default());
+    let mut session = Session::new(models, &names, session_options(beam));
     while let Ok(request) = receiver.recv() {
         match request {
             Request::Push(samples, reply) => {
@@ -310,7 +320,7 @@ fn session_loop(
             Request::Clear(reply) => {
                 // The old recognizer instance may hold an uncommitted tail.
                 // Replace it without outputting that obsolete transcript.
-                session = Session::new(models, &names, Options::default());
+                session = Session::new(models, &names, session_options(beam));
                 let _ = reply.send(Ok(()));
             }
             Request::Languages(_, reply) => {

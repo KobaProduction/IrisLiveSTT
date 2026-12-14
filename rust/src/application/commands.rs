@@ -18,8 +18,8 @@ pub enum Intent {
     Pause(Owner),
     Resume(Owner),
     Stop(Owner),
-    /// Drain already accepted audio in order, then finalize the recognizer.
-    /// Windows voice OSD uses this instead of the emergency Stop path.
+    /// Normal finalization barrier: drain accepted audio in order, then finish the recognizer.
+    /// Emergency `Stop` remains reserved for explicit preemption.
     Finalize(Owner),
     Backgrounded(Owner),
     Audio {

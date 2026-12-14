@@ -2,14 +2,18 @@
 //! permissions, `AudioRecord`, IME `InputConnection` and `PackageInstaller`.
 use iris_live_stt_application::SpeechApplication;
 use iris_live_stt_application::{Intent, Snapshot};
-use iris_live_stt_client_core::ClientHandle;
+use iris_live_stt_client_core::{AudioIngress, AudioIngressSender, ClientHandle};
 use iris_live_stt_domain::{Phase, settings::Appearance};
 use iris_live_stt_infrastructure::{ModelDirectory, NativeRecognizer, RedbSettingsStore};
 use serde_json::{Value, json};
-use std::{path::Path, sync::Arc};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 pub struct AndroidCore {
     handle: Arc<ClientHandle>,
+    audio_ingress: Mutex<Option<AudioIngress>>,
 }
 
 impl AndroidCore {
@@ -28,9 +32,12 @@ impl AndroidCore {
             .map_err(|error| error.detail)?;
         let app = SpeechApplication::new(Box::new(decoder), Box::new(settings))
             .map_err(|error| error.detail)?;
-        let handle = ClientHandle::spawn(app).map_err(|error| error.to_string())?;
+        let handle = Arc::new(ClientHandle::spawn(app).map_err(|error| error.to_string())?);
+        let audio_ingress =
+            AudioIngress::spawn(handle.as_ref().clone()).map_err(|error| error.to_string())?;
         Ok(Self {
-            handle: Arc::new(handle),
+            handle,
+            audio_ingress: Mutex::new(Some(audio_ingress)),
         })
     }
 
@@ -40,11 +47,21 @@ impl AndroidCore {
     }
 
     #[must_use]
+    pub fn audio_sender(&self) -> Option<AudioIngressSender> {
+        self.audio_ingress.lock().ok()?.as_ref()?.sender()
+    }
+
+    #[must_use]
     pub fn snapshot(&self) -> Option<AndroidSnapshot> {
         self.handle.snapshot().map(AndroidSnapshot::from)
     }
 
     pub fn shutdown(&self) {
+        if let Ok(mut ingress) = self.audio_ingress.lock()
+            && let Some(mut ingress) = ingress.take()
+        {
+            let _ = ingress.finish();
+        }
         self.handle.shutdown();
     }
 }

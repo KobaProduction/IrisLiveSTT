@@ -60,7 +60,7 @@ final class IncrementalDictation {
         return committed;
     }
 
-    /** At a native session rollover, finalize only the current tail. */
+    /** At an explicit Pause/Stop boundary, finalize only the current tail. */
     boolean segmentEnded() {
         if (invalid) return false;
         if (!provisional.isEmpty() && !finish()) return false;

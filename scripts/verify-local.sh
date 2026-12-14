@@ -16,6 +16,7 @@ scripts/check-language-policy.sh
 scripts/check-dictation-draft.sh
 scripts/check-incremental-dictation.sh
 scripts/check-live-timing.sh
+scripts/check-live-queue.sh
 scripts/check-update-rules.sh
 scripts/check-layout.sh
 scripts/check-voice-panel-ui.sh

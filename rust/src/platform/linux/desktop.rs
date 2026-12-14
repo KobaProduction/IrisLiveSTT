@@ -85,6 +85,15 @@ fn linux_data_dir() -> Result<PathBuf, Box<dyn std::error::Error>> {
     Ok(PathBuf::from(home).join(".local/share/iris-live"))
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum CaptureState {
+    #[default]
+    Inactive,
+    Preview,
+    Recording,
+    Finalizing,
+}
+
 struct LinuxApp {
     view: SpeechView,
     client: ClientHandle,
@@ -92,7 +101,7 @@ struct LinuxApp {
     source: InputSource,
     meter: Arc<Meter>,
     capture: Option<Capture>,
-    capture_asr: bool,
+    capture_state: CaptureState,
     preview: bool,
     errors_tx: Sender<String>,
     errors_rx: Receiver<String>,
@@ -122,7 +131,7 @@ impl LinuxApp {
             source: options.source,
             meter: Arc::new(Meter::default()),
             capture: None,
-            capture_asr: false,
+            capture_state: CaptureState::Inactive,
             preview: options.preview,
             errors_tx,
             errors_rx,
@@ -139,15 +148,24 @@ impl LinuxApp {
         let Some(snapshot) = self.client.snapshot() else {
             return;
         };
-        let recording = matches!(snapshot.phase, Phase::Capturing(Owner::ActivityLive));
+        if self.capture_state == CaptureState::Finalizing
+            && !matches!(snapshot.phase, Phase::Capturing(_))
+        {
+            self.capture_state = CaptureState::Inactive;
+        }
+        let recording = self.capture_state != CaptureState::Finalizing
+            && matches!(snapshot.phase, Phase::Capturing(Owner::ActivityLive));
         let settings_visible = self.view.screen() == Screen::Settings;
         if snapshot.phase != Phase::Idle || !settings_visible {
             self.preview = false;
         }
         let active =
             recording || (self.preview && settings_visible && snapshot.phase == Phase::Idle);
-        if self.capture.is_some() && (!active || self.capture_asr != recording) {
+        if self.capture.is_some()
+            && (!active || (self.capture_state == CaptureState::Recording) != recording)
+        {
             self.capture = None;
+            self.capture_state = CaptureState::Inactive;
         }
         if active && self.capture.is_none() {
             let request = CaptureRequest {
@@ -161,7 +179,11 @@ impl LinuxApp {
             };
             match Capture::start(request) {
                 Ok(capture) => {
-                    self.capture_asr = recording;
+                    self.capture_state = if recording {
+                        CaptureState::Recording
+                    } else {
+                        CaptureState::Preview
+                    };
                     self.capture = Some(capture);
                 }
                 Err(error) => self.fail_audio(error, recording),
@@ -174,6 +196,7 @@ impl LinuxApp {
 
     fn fail_audio(&mut self, error: String, recording: bool) {
         self.capture = None;
+        self.capture_state = CaptureState::Inactive;
         self.preview = false;
         self.message = Some(error.clone());
         if recording {
@@ -308,6 +331,24 @@ impl LinuxChrome<'_> {
             };
             ui.colored_label(egui::Color32::from_rgb(240, 170, 95), warning);
         }
+        let (queued, queue_peak) = self.meter.queue_state();
+        if queue_peak > 0 {
+            let status = if russian {
+                format!("Входная очередь PCM: {queued} · максимум {queue_peak} пакетов")
+            } else {
+                format!("PCM ingress: {queued} pending · peak {queue_peak} packets")
+            };
+            ui.weak(status);
+        }
+        let (queued, queue_peak) = self.meter.queue_state();
+        if queue_peak > 0 {
+            let status = if russian {
+                format!("Очередь PCM: {queued} · максимум {queue_peak} пакетов")
+            } else {
+                format!("PCM queue: {queued} pending · peak {queue_peak} packets")
+            };
+            ui.weak(status);
+        }
     }
 
     fn render_file_finished_hint(ui: &mut egui::Ui, russian: bool) {
@@ -375,18 +416,46 @@ impl LinuxChrome<'_> {
 impl eframe::App for LinuxApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.reconcile_audio();
-        let mut chrome = LinuxChrome {
-            client: &self.client,
-            models: &self.models,
-            source: &mut self.source,
-            meter: &self.meter,
-            capture: &mut self.capture,
-            preview: &mut self.preview,
-            message: &mut self.message,
-            model_path: &mut self.model_path,
-        };
-        self.view
-            .ui_with(ui, &mut |slot, content| chrome.slot(slot, content));
+        let mut audio_boundary = None;
+        {
+            let mut chrome = LinuxChrome {
+                client: &self.client,
+                models: &self.models,
+                source: &mut self.source,
+                meter: &self.meter,
+                capture: &mut self.capture,
+                preview: &mut self.preview,
+                message: &mut self.message,
+                model_path: &mut self.model_path,
+            };
+            self.view.ui_with_audio_boundary(
+                ui,
+                &mut |slot, content| chrome.slot(slot, content),
+                &mut |boundary| audio_boundary = Some(boundary),
+            );
+        }
+        if let Some(boundary @ (Intent::Finalize(_) | Intent::Pause(_))) = audio_boundary {
+            self.capture_state = CaptureState::Finalizing;
+            let (owner, pause) = match boundary {
+                Intent::Pause(owner) => (owner, true),
+                Intent::Finalize(owner) => (owner, false),
+                _ => unreachable!("audio boundary only accepts Pause/Finalize"),
+            };
+            let result = if let Some(capture) = self.capture.take() {
+                capture.finish_background(owner, pause)
+            } else {
+                self.client
+                    .send(boundary)
+                    .map(|_| ())
+                    .map_err(|error| format!("{error:?}"))
+            };
+            if let Err(error) = result {
+                self.capture_state = CaptureState::Inactive;
+                self.message = Some(format!(
+                    "Could not finish the audio queue boundary: {error}"
+                ));
+            }
+        }
         self.frame_index = self.frame_index.saturating_add(1);
         self.request_capture(ui.ctx());
         ui.ctx()

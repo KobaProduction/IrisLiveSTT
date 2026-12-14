@@ -135,3 +135,17 @@ without triggering GitHub or publishing releases.
 
 Task-specific phases: [Rust migration](RUST_MIGRATION.md),
 [releases](releases.md), [local development](development.md).
+
+## Long-running live capture
+
+The live TinyASR session is stream-first and does not re-encode the complete
+recording at each pause or at Stop. EOU is evaluated from the stream's rolling
+encoder tail and current decoder state. Multilingual identification uses a
+short bounded probe; later language rescans happen after a longer pause or a bounded periodic probe during uninterrupted speech. A
+bounded correction window and periodic stream-word commits trim old PCM and
+tokens while preserving the full committed transcript. Decoder context and
+encoder-tail caches are bounded. Capture uses an ordered FIFO; one dispatcher
+coalesces reads into 320 ms model windows and applies backpressure to the
+bounded core command queue. Normal Pause/Finalize follow every accepted PCM
+batch; emergency Stop remains the explicit preemptive path. Offline file
+transcription remains a separate full-context path.

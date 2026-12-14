@@ -55,6 +55,16 @@ impl ClientHandle {
         })
     }
 
+    /// Queue a PCM packet with backpressure. Use from a dispatcher thread, never a
+    /// real-time device callback; queue saturation waits for the core worker instead
+    /// of turning an ordinary decoder delay into a hole in the recording.
+    ///
+    /// # Errors
+    /// The core is stopping, finalization has already been queued, or its queue lock is poisoned.
+    pub fn send_audio(&self, generation: u64, pcm: Vec<f32>) -> Result<RequestId, SubmitError> {
+        self.runtime.queue.send_audio(generation, pcm)
+    }
+
     /// An urgent Stop has a dedicated slot, even if PCM requests filled the queue.
     ///
     /// # Errors

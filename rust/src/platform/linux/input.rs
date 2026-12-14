@@ -1,8 +1,7 @@
 //! Linux PulseAudio/PipeWire (parec) and deterministic PCM fixture adapters.
 //! No process-global microphone or ASR objects; the typed client-core owns ASR.
 use eframe::egui;
-use iris_live_stt_application::Intent;
-use iris_live_stt_client_core::ClientHandle;
+use iris_live_stt_client_core::{AudioIngress, AudioIngressSender, ClientHandle};
 use iris_live_stt_infrastructure::{AudioLevels, PcmResampler};
 use std::{
     fs::File,
@@ -45,6 +44,8 @@ pub struct Meter {
     rms: AtomicU32,
     clipped: AtomicU64,
     dropped: AtomicU64,
+    queued: AtomicU64,
+    queue_peak: AtomicU64,
     active: AtomicBool,
 }
 
@@ -61,10 +62,33 @@ impl Meter {
         self.rms.store(0, Ordering::Release);
         self.clipped.store(0, Ordering::Release);
         self.dropped.store(0, Ordering::Release);
+        self.queued.store(0, Ordering::Release);
+        self.queue_peak.store(0, Ordering::Release);
+    }
+
+    pub fn update_queue(&self, pending: u64, high_water: u64) {
+        self.queued.store(pending, Ordering::Release);
+        self.queue_peak.fetch_max(high_water, Ordering::Relaxed);
+    }
+
+    pub fn queue_state(&self) -> (u64, u64) {
+        (
+            self.queued.load(Ordering::Acquire),
+            self.queue_peak.load(Ordering::Acquire),
+        )
+    }
+
+    pub fn clear_levels(&self) {
+        self.peak.store(0, Ordering::Release);
+        self.rms.store(0, Ordering::Release);
     }
 
     pub fn record_drop(&self) {
-        self.dropped.fetch_add(1, Ordering::Relaxed);
+        self.record_drops(1);
+    }
+
+    pub fn record_drops(&self, count: u64) {
+        self.dropped.fetch_add(count, Ordering::Relaxed);
     }
 
     #[must_use]
@@ -95,6 +119,7 @@ pub struct Capture {
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
     child: Option<Child>,
+    ingress: Option<AudioIngress>,
     meter: Arc<Meter>,
 }
 
@@ -113,6 +138,12 @@ impl Capture {
     /// # Errors
     /// Process spawn, input file or worker thread failed.
     pub fn start(request: CaptureRequest) -> Result<Self, String> {
+        let ingress = if request.feed_asr {
+            Some(AudioIngress::spawn(request.client.clone()).map_err(|error| error.to_string())?)
+        } else {
+            None
+        };
+        let audio = ingress.as_ref().and_then(AudioIngress::sender);
         let stop = Arc::new(AtomicBool::new(false));
         let mut child = None;
         let reader: Box<dyn Read + Send> = match &request.source {
@@ -142,13 +173,14 @@ impl Capture {
         let meter = Arc::clone(&request.meter);
         let worker = thread::Builder::new()
             .name("iris-linux-audio".into())
-            .spawn(move || capture_loop(reader, &active, &request))
+            .spawn(move || capture_loop(reader, &active, &request, audio.as_ref()))
             .map_err(|error| error.to_string());
         match worker {
             Ok(worker) => Ok(Self {
                 stop,
                 worker: Some(worker),
                 child,
+                ingress,
                 meter,
             }),
             Err(error) => {
@@ -163,10 +195,10 @@ impl Capture {
     }
 }
 
-impl Drop for Capture {
-    fn drop(&mut self) {
+impl Capture {
+    fn stop_reader(&mut self) {
         self.stop.store(true, Ordering::Release);
-        if let Some(child) = &mut self.child {
+        if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -174,7 +206,34 @@ impl Drop for Capture {
             let _ = worker.join();
         }
         self.meter.active.store(false, Ordering::Release);
-        self.meter.reset();
+        self.meter.clear_levels();
+    }
+
+    /// Stop the capture reader, then queue a Pause/Finalize barrier without
+    /// waiting for the decoder backlog on the GUI thread.
+    pub fn finish_background(
+        mut self,
+        owner: iris_live_stt_domain::Owner,
+        pause: bool,
+    ) -> Result<(), String> {
+        self.stop_reader();
+        let mut ingress = self.ingress.take().ok_or("capture has no ASR ingress")?;
+        let peak = ingress.high_water_packets();
+        let result = ingress.detach_after(owner, pause);
+        self.meter.update_queue(ingress.pending_packets(), peak);
+        result.map_err(|error| format!("Audio finalization unavailable: {error:?}"))
+    }
+}
+
+impl Drop for Capture {
+    fn drop(&mut self) {
+        self.stop_reader();
+        if let Some(mut ingress) = self.ingress.take() {
+            let queue_peak = ingress.high_water_packets();
+            ingress.detach_cancel();
+            self.meter
+                .update_queue(ingress.pending_packets(), queue_peak);
+        }
     }
 }
 
@@ -182,6 +241,7 @@ fn capture_loop(
     mut reader: Box<dyn Read + Send>,
     stop: &Arc<AtomicBool>,
     request: &CaptureRequest,
+    audio: Option<&AudioIngressSender>,
 ) {
     let Ok(mut resampler) = PcmResampler::new(RATE, 1) else {
         return;
@@ -192,18 +252,18 @@ fn capture_loop(
         match reader.read(&mut raw[buffered..]) {
             Ok(0) => {
                 if buffered > 0 && buffered % 2 == 0 {
-                    process_audio(&raw[..buffered], &mut resampler, request);
+                    process_audio(&raw[..buffered], &mut resampler, request, audio);
                 } else if buffered > 0 {
                     report_error(request, "Incomplete PCM16 audio sample");
                     break;
                 }
-                finish_source(request);
+                finish_source(request, audio);
                 break;
             }
             Ok(read) => {
                 buffered += read;
                 if buffered == raw.len() {
-                    process_audio(&raw, &mut resampler, request);
+                    process_audio(&raw, &mut resampler, request, audio);
                     buffered = 0;
                 }
             }
@@ -224,12 +284,16 @@ fn report_error(request: &CaptureRequest, description: &str) {
     request.repaint.request_repaint();
 }
 
-fn finish_source(request: &CaptureRequest) {
+fn finish_source(request: &CaptureRequest, audio: Option<&AudioIngressSender>) {
     match &request.source {
         InputSource::Pcm(_) if request.feed_asr => {
-            let _ = request
-                .client
-                .send(Intent::Finalize(iris_live_stt_domain::Owner::ActivityLive));
+            if audio.is_none_or(|sender| {
+                sender
+                    .finalize(iris_live_stt_domain::Owner::ActivityLive)
+                    .is_err()
+            }) {
+                request.meter.record_drop();
+            }
         }
         InputSource::Pcm(_) => {}
         InputSource::Pulse | InputSource::Tone => {
@@ -238,7 +302,12 @@ fn finish_source(request: &CaptureRequest) {
     }
 }
 
-fn process_audio(raw: &[u8], resampler: &mut PcmResampler, request: &CaptureRequest) {
+fn process_audio(
+    raw: &[u8],
+    resampler: &mut PcmResampler,
+    request: &CaptureRequest,
+    audio: Option<&AudioIngressSender>,
+) {
     let samples = raw
         .chunks_exact(2)
         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
@@ -248,15 +317,11 @@ fn process_audio(raw: &[u8], resampler: &mut PcmResampler, request: &CaptureRequ
     request.meter.update(levels);
     if request.feed_asr {
         for pcm in packets {
-            if request
-                .client
-                .send(Intent::Audio {
-                    generation: request.generation,
-                    pcm,
-                })
-                .is_err()
-            {
-                request.meter.record_drop();
+            match audio {
+                Some(sender) if sender.send(request.generation, pcm).is_ok() => request
+                    .meter
+                    .update_queue(sender.pending_packets(), sender.high_water_packets()),
+                _ => request.meter.record_drop(),
             }
         }
     }
@@ -318,7 +383,7 @@ mod tests {
             repaint: eframe::egui::Context::default(),
             errors: sender,
         };
-        process_audio(&data, &mut resampler, &request);
+        process_audio(&data, &mut resampler, &request, None);
         let (peak, rms) = meter.levels();
         assert!((peak - 0.5).abs() < 0.02);
         assert!((rms - 0.3535).abs() < 0.03);
@@ -353,7 +418,7 @@ mod tests {
             repaint: eframe::egui::Context::default(),
             errors: sender,
         };
-        process_audio(&data, &mut resampler, &request);
+        process_audio(&data, &mut resampler, &request, None);
         assert_eq!(meter.dropped(), 1);
         meter.reset();
         assert_eq!(meter.dropped(), 0);
@@ -397,6 +462,7 @@ mod tests {
             Box::new(Cursor::new(bytes)),
             &Arc::new(AtomicBool::new(false)),
             &request,
+            None,
         );
         assert!(!meter.active());
         assert!(errors.try_recv().is_err());

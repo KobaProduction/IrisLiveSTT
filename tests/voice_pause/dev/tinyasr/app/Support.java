@@ -53,7 +53,11 @@ final class Engine {
             callback.done(error);
         });
     }
-    static float[] pcm16ToFloat(byte[] pcm16, int length) { return new float[]{0.1f}; }
+    static float[] pcm16ToFloat(byte[] pcm16, int length) {
+        float[] samples = new float[length / 2];
+        java.util.Arrays.fill(samples, 0.1f);
+        return samples;
+    }
 }
 
 final class MicCapture {
@@ -118,7 +122,9 @@ final class TinyAsr {
     }
     static String nativeSessionPush(long session, float[] samples, int length) {
         if (session == 0) throw new IllegalStateException("push to closed session");
-        if (length == 6400) return "[]"; // trailing silence at Stop
+        boolean silence = length > 0;
+        for (float sample : samples) silence &= sample == 0.0f;
+        if (silence) return "[]"; // trailing silence at Stop
         return "commit:word" + pushes.incrementAndGet();
     }
     static String nativeSessionFinish(long session) {

@@ -4,8 +4,8 @@ use cpal::{
     SampleFormat, Stream, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use iris_live_stt_application::Intent;
-use iris_live_stt_client_core::ClientHandle;
+use iris_live_stt_client_core::{AudioIngress, AudioIngressSender, ClientHandle};
+use iris_live_stt_domain::Owner;
 use iris_live_stt_infrastructure::{AudioLevels, PcmResampler};
 use std::{
     sync::mpsc::Sender,
@@ -16,7 +16,9 @@ use std::{
 };
 
 pub struct MicStream {
-    _stream: Stream,
+    stream: Option<Stream>,
+    ingress: Option<AudioIngress>,
+    monitor: Arc<CaptureMonitor>,
     source: AudioSourceInfo,
 }
 
@@ -33,6 +35,8 @@ pub struct CaptureMonitor {
     pub rms: AtomicU32,
     pub clipped: AtomicU64,
     pub dropped: AtomicU64,
+    pub queued: AtomicU64,
+    pub queue_peak: AtomicU64,
 }
 
 impl CaptureMonitor {
@@ -41,6 +45,8 @@ impl CaptureMonitor {
         self.rms.store(0, Ordering::Release);
         self.clipped.store(0, Ordering::Release);
         self.dropped.store(0, Ordering::Release);
+        self.queued.store(0, Ordering::Release);
+        self.queue_peak.store(0, Ordering::Release);
     }
 
     pub fn clear_levels(&self) {
@@ -50,12 +56,11 @@ impl CaptureMonitor {
 }
 
 struct CallbackContext {
-    client: ClientHandle,
+    audio: Option<AudioIngressSender>,
     generation: Arc<AtomicU64>,
     errors: Sender<String>,
     wake: Arc<dyn Fn() + Send + Sync>,
     monitor: Arc<CaptureMonitor>,
-    feed_asr: bool,
 }
 
 impl MicStream {
@@ -101,13 +106,17 @@ impl MicStream {
         let config: StreamConfig = format.config();
         let resampler = PcmResampler::new(rate, channels)
             .map_err(|error| format!("Unsupported capture format: {error:?}"))?;
+        let ingress = if feed_asr {
+            Some(AudioIngress::spawn(client).map_err(|error| error.to_string())?)
+        } else {
+            None
+        };
         let callback = CallbackContext {
-            client,
+            audio: ingress.as_ref().and_then(AudioIngress::sender),
             generation,
             errors,
             wake,
-            monitor,
-            feed_asr,
+            monitor: Arc::clone(&monitor),
         };
         let stream = match format.sample_format() {
             SampleFormat::F32 => build(&device, &config, resampler, callback, |value| value)?,
@@ -121,13 +130,38 @@ impl MicStream {
         };
         stream.play().map_err(|error| error.to_string())?;
         Ok(Self {
-            _stream: stream,
+            stream: Some(stream),
+            ingress,
+            monitor,
             source,
         })
     }
 
     pub const fn source(&self) -> &AudioSourceInfo {
         &self.source
+    }
+
+    /// Stop WASAPI first, then enqueue Pause/Finalize after the captured PCM.
+    /// Never wait for TinyASR on the UI thread; the dispatcher owns the drain.
+    pub fn finish_background(mut self, owner: Owner, pause: bool) -> Result<(), String> {
+        self.stream.take();
+        let mut ingress = self.ingress.take().ok_or("capture has no ASR ingress")?;
+        ingress
+            .detach_after(owner, pause)
+            .map_err(|error| format!("Audio finalization unavailable: {error:?}"))
+    }
+}
+
+impl Drop for MicStream {
+    fn drop(&mut self) {
+        // Stop the real-time callback first so its last packet is already in ingress.
+        self.stream.take();
+        if let Some(mut ingress) = self.ingress.take() {
+            // Cancellation may discard future transcription, but UI teardown
+            // must never join a potentially slow decoder thread.
+            ingress.detach_cancel();
+            self.monitor.queued.store(0, Ordering::Release);
+        }
     }
 }
 
@@ -155,12 +189,11 @@ where
     T: cpal::SizedSample + Copy + Send + 'static,
 {
     let CallbackContext {
-        client,
+        audio,
         generation,
         errors,
         wake,
         monitor,
-        feed_asr,
     } = callback;
     let error_wake = Arc::clone(&wake);
     let mut last_wake = std::time::Instant::now();
@@ -169,7 +202,7 @@ where
             config,
             move |data: &[T], _| {
                 let (packets, levels) = converter.feed_normalized(data, normalize);
-                publish_audio(&client, &generation, &monitor, feed_asr, packets, levels);
+                publish_audio(audio.as_ref(), &generation, &monitor, packets, levels);
                 if last_wake.elapsed() >= std::time::Duration::from_millis(40) {
                     last_wake = std::time::Instant::now();
                     wake();
@@ -185,10 +218,9 @@ where
 }
 
 fn publish_audio(
-    client: &ClientHandle,
+    audio: Option<&AudioIngressSender>,
     generation: &AtomicU64,
     monitor: &CaptureMonitor,
-    feed_asr: bool,
     packets: Vec<Vec<f32>>,
     levels: AudioLevels,
 ) -> usize {
@@ -198,17 +230,22 @@ fn publish_audio(
         .clipped
         .fetch_add(u64::from(levels.clipped), Ordering::Relaxed);
     let mut accepted = 0;
-    if feed_asr {
+    if let Some(audio) = audio {
         for chunk in packets {
-            let command = Intent::Audio {
-                generation: generation.load(Ordering::Acquire),
-                pcm: chunk,
-            };
-            if client.send(command).is_err() {
-                // Never block a WASAPI callback; count dropped PCM for local diagnostics.
+            if audio
+                .send(generation.load(Ordering::Acquire), chunk)
+                .is_err()
+            {
+                // The unbounded ingress channel should only close after capture stops.
                 monitor.dropped.fetch_add(1, Ordering::Relaxed);
             } else {
                 accepted += 1;
+                monitor
+                    .queued
+                    .store(audio.pending_packets(), Ordering::Release);
+                monitor
+                    .queue_peak
+                    .fetch_max(audio.high_water_packets(), Ordering::Relaxed);
             }
         }
     }
@@ -311,10 +348,9 @@ mod tests {
         let client = test_client(pushes.clone())?;
         let monitor = CaptureMonitor::default();
         let dispatched = publish_audio(
-            &client,
+            None,
             &AtomicU64::new(0),
             &monitor,
-            false,
             vec![vec![0.25; 1_280]],
             AudioLevels {
                 peak: 0.5,
@@ -330,6 +366,7 @@ mod tests {
         assert!((f32::from_bits(monitor.rms.load(Ordering::Acquire)) - 0.3535).abs() < 0.001);
         assert_eq!(monitor.clipped.load(Ordering::Relaxed), 2);
         assert_eq!(monitor.dropped.load(Ordering::Relaxed), 0);
+        assert_eq!(monitor.queued.load(Ordering::Relaxed), 0);
         assert_eq!(pushes.load(Ordering::Acquire), 0);
         client.shutdown();
         Ok(())
@@ -337,7 +374,7 @@ mod tests {
 
     #[test]
     fn recognition_capture_dispatches_pcm_to_the_asr_worker() -> Result<(), String> {
-        use super::{CaptureMonitor, publish_audio};
+        use super::{AudioIngress, CaptureMonitor, publish_audio};
         use iris_live_stt_application::Intent;
         use iris_live_stt_domain::{Owner, Phase};
         use iris_live_stt_infrastructure::AudioLevels;
@@ -363,11 +400,12 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         let monitor = CaptureMonitor::default();
+        let mut ingress = AudioIngress::spawn(client.clone()).map_err(|error| error.to_string())?;
+        let sender = ingress.sender().ok_or("audio ingress already closed")?;
         let dispatched = publish_audio(
-            &client,
+            Some(&sender),
             &AtomicU64::new(0),
             &monitor,
-            true,
             vec![vec![0.25; 1_280]],
             AudioLevels {
                 peak: 0.25,
@@ -385,6 +423,8 @@ mod tests {
             1,
             "ASR worker did not consume the PCM packet"
         );
+        drop(sender);
+        assert_eq!(ingress.finish(), 0, "audio ingress rejected a packet");
         client.shutdown();
         Ok(())
     }

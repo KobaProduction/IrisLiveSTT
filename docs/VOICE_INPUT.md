@@ -10,10 +10,12 @@
   called native push directly on the microphone thread. It also chose the
   alphabetically first pack regardless of the activity selection.
 - The replacement `LiveRecognition` holds the entire session on the
-  shared engine thread. PCM is copied into a bounded queue, Stop drains queued
-  chunks, pushes 400 ms of silence, finishes and frees the session. A second
-  live client is rejected while another is active. Capture failures and queue
-  overflow are logged.
+  shared engine thread. PCM is copied into an ordered FIFO and coalesced into
+  400 ms TinyASR pushes (four 100 ms microphone reads). The microphone remains active while the engine
+  drains backlog. Pause/Stop drain the FIFO before finishing the current
+  session; Stop then pushes 400 ms of silence and frees the session. A second
+  live client is rejected while another is active. Queue high-water marks and
+  actual ingress failures are logged.
 - A single per-model recognition selection is based on actual native metadata:
   Auto uses all languages; an explicit set uses only those languages. One
   language pins recognition and multiple languages permit detection within
@@ -83,13 +85,16 @@
   override system audio ownership. For screencasts, turn off **microphone**
   capture in the screen recorder (choose internal/system audio if needed).
   On older Android versions, concurrent capture may not be possible at all.
-- The voice IME has no fixed duration or silence timeout. Long dictation
-  periodically rolls over its native session (after 45 s at a brief pause,
-  or by 75 s at the latest) without re-opening the mic;
-  the next recognition segment resumes into the same active editor. The queue
-  is bounded and logs drops if a slow device cannot keep up. Android lifecycle
-  and hardware resource limits still apply. The generic RecognitionService
-  retains its existing 60 s / 4 s stop policy for external clients.
+- The voice IME has no fixed duration or silence timeout. One native session
+  remains active throughout each uninterrupted recording run; only an explicit
+  Pause/Resume resets it. There is no timed 45/75-second rollover and no
+  microphone restart at sentence boundaries. The capture FIFO preserves every
+  accepted chunk in order. At a confirmed sentence-ending pause, TinyASR performs
+  one bounded active-language re-decode, commits that sentence, and continues
+  with the same stream session. Pause/Stop drain queued PCM before finalization.
+  Android lifecycle and hardware resource limits still apply. The generic
+  RecognitionService retains its existing 60 s / 4 s stop policy for external
+  clients.
 - Close (×) cancels the recording and discards only an uncommitted composing
   hypothesis; already finalized words remain in the editor. The default voice
   keyboard hides its IME, and the auxiliary input returns to the previous IME.
@@ -224,8 +229,9 @@ must report its cause rather than silently pretending to capture.
 
 Run `scripts/check-language-policy.sh` (30 checks),
 `scripts/check-dictation-draft.sh` (11 draft scenarios and 7 clear/selection checks),
-`scripts/check-incremental-dictation.sh` (long-text, pause/resume and rollover scenarios),
-`scripts/check-live-timing.sh` (duration and session rollover boundaries),
+`scripts/check-incremental-dictation.sh` (long-text, pause/resume and segment-finalization scenarios),
+`scripts/check-live-timing.sh` (duration policy and no timed session rollover),
+`scripts/check-live-queue.sh` (200,000 FIFO-order checks and PCM batch boundaries),
 `scripts/check-update-rules.sh` (GitHub release metadata policy),
 `scripts/check-voice-panel-ui.sh` (control order, focus dismissal, stable meter and selection deletion),
 `scripts/check-main-ui.sh` (two-column main actions and safe transcript clear),
@@ -289,11 +295,34 @@ pinned TZF3 model is preferable for testing automatic bilingual dictation.
 - Enable the non-auxiliary voice-only IME as the default input method. Verify
   no letter keys are shown, dictation starts when focused, Stop finalizes
   without leaving the IME, and Cancel switches to the previous IME.
-- Record continuously for longer than 60 seconds and across at least two
-  45-second native rollovers. Verify no forced stop, no duplicated text,
-  continued capture after clearing, and stable memory/queue diagnostics.
+- Record continuously for longer than 60 seconds, crossing the former
+  45-second boundary. Verify there is no timed native-session restart, no
+  duplicated text, continued capture after Clear, and stable queue diagnostics.
+  Stop while speech is still arriving and verify the last partial sentence is
+  drained and committed exactly once.
   Repeat in Russian and English and while switching target applications.
 - Check protected/password fields do not activate microphone dictation and
   that unsupported editor actions do not delete arbitrary text.
 - On a custom ROM, confirm microphone source and chunk counters in Copy log;
   if it is still empty, collect the model, Android/ROM version and log.
+
+## Long-running live capture
+
+Live capture has no fixed recording-duration limit. The microphone continues to
+feed the incremental TinyASR stream while older recognized words are committed
+and old PCM is trimmed. The live full-context correction window is bounded to
+six seconds; a short multilingual probe is used for initial language selection
+and later language changes are reconsidered after a longer pause or a bounded periodic probe during uninterrupted speech. Sentence and
+Stop finalization use the stream's committed/partial words rather than
+re-encoding the entire recording.
+
+The end-of-turn head reads the rolling encoder tail and current decoder state;
+it does not run a second full encoder pass over the entire turn. The encoder
+and decoder caches are bounded. Rust capture uses an ordered FIFO; one dispatcher
+coalesces 80 ms reads into 320 ms model windows and applies backpressure to the
+bounded core queue (128 batches, about 40.96 seconds of core-queue backlog).
+The capture-ingress FIFO high-water mark is recorded. Normal Pause/Stop are barriers after
+all previously accepted PCM; emergency Stop is the only preemptive path.
+
+The offline file transcriber retains its separate full-context window and is
+not subject to the live-session window.

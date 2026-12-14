@@ -72,8 +72,10 @@ custom renderer is verified on physical phones.
   words locally. When leaving a WAV recording, close it and offer later
   transcription; never transcribe in the background without consent.
 - A paused IME does not hold a microphone; Resume starts the next segment in
-  the same editor. Stop/Close cancels pending requests and releases native
-  state. The settings/cursor callbacks are not Stop events.
+  the same editor. Normal Pause/Stop first stop the capture producer, drain the
+  ordered ingress FIFO, then enqueue a Pause/Finalize barrier. Emergency Stop
+  is the only preemptive path that may discard queued PCM. Settings/cursor
+  callbacks are not Stop events.
 - `ModelStore` may cache one model, but must never expose its native handle
   across concurrent threads. No parallel tinyasr sessions until the engine's
   ownership and throughput constraints are re-evaluated. Parallel *workers*
@@ -97,8 +99,11 @@ entrypoints under `rust/src/platform/{windows,android}`. The Rust tinyasr
 `Models` and `Session` objects are confined to one `NativeRecognizer` worker;
 Android/Windows consumers never receive a raw native model handle. Portable
 16kHz mono resampling and a transactional `redb` settings store have their
-own tests. The command queue is bounded with a reserved urgent stop slot;
-revisions and event notifications replace repeated UI polling.
+own tests. The core command queue is bounded with a reserved urgent emergency-stop
+slot. Platform capture adapters use an ordered FIFO and one dispatcher that
+coalesces reads into 320 ms model windows and applies backpressure to the core
+queue. Normal Pause/Finalize are ordered barriers after accepted PCM. Revisions
+and event notifications replace repeated UI polling.
 
 The Windows desktop is an `eframe::App` with a WASAPI/CPAL microphone and
 local settings/models. Settings now provides a meter-only microphone preview
@@ -209,3 +214,8 @@ and headless software screenshots. OS-specific text injection, tray, and OSD
 remain Windows-specific. The existing Windows/Android release manifest is
 unchanged. See [Linux development](linux-development.md) for precise tested
 and untested claims and commands.
+
+
+### Continuous audio and sentence commits
+
+A live dictation keeps one TinyASR `Session` throughout each uninterrupted capture run; there is no timed native-session rollover. An explicit Pause/Resume may start a fresh run. TinyASR emits sentence and rolling-word commits while preserving stream encoder/decoder state. A confirmed sentence-ending pause triggers one bounded active-language re-decode before the sentence is frozen; the rolling audio/context window is trimmed independently of microphone lifetime. Android's Java FIFO and Rust `AudioIngress` preserve packet order. Rust ingress batches 80 ms device packets into 320 ms model pushes; its dispatcher waits for core-queue capacity without blocking the real-time capture callback. Normal Pause/Stop closes the producer, drains ingress, then queues its barrier after the final PCM batch.

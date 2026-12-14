@@ -158,9 +158,11 @@ long dictation, silent update/UAC and cross-app text delivery. See [voice-input 
    a WAV note interrupted by this transition is offered for transcription on
    return. The active voice keyboard also requests the screen stay awake via
    its visible view, subject to the host app's and OEM's screen-off policy.
-6. The voice IME has **no fixed 60-second timeout**. Its native recognizer is
-   rotated periodically while recording continues, so long dictations are
-   written incrementally instead of repeatedly rewriting the whole transcript.
+6. The voice IME has **no fixed 60-second timeout**. One native streaming
+   session stays active throughout each uninterrupted recording run; only an
+   explicit Pause/Resume resets it. Sentence and rolling-word commits append
+   to the same transcript. Audio is queued in order, and Stop drains the final
+   PCM tail before finalizing the session.
    RecognitionService remains bounded for third-party Android API clients.
    Editor compatibility and sustained audio capture still require real-device
    testing. If Android gives microphone priority to a screen recorder, the
@@ -315,3 +317,5 @@ the native `tinyasr_load: <reason>` line — on the clipboard.
 Issues and PRs welcome — especially reports from real devices (model, Android
 version, and the `Copy log` output make a fix much faster). If you add a
 language pack or a UI language, mention it in the PR.
+
+Live dictation is stream-first and has no fixed recording-duration cap. It trims old audio and decoder context while preserving committed transcript text.

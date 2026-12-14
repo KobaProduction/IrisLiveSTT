@@ -2,7 +2,7 @@
 //! All recording/IME permissions and screen lifecycle remain with Android OS.
 use crate::core::{AndroidCore, android_intent};
 use iris_live_stt_application::{Intent, Notifier};
-use iris_live_stt_client_core::ClientHandle;
+use iris_live_stt_client_core::{AudioIngressSender, ClientHandle};
 use jni::objects::{Global, JByteArray, JClass, JFloatArray, JString};
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong};
 use jni::{Env, JavaVM, NativeMethod, jni_sig, jni_str, native_method};
@@ -102,6 +102,10 @@ fn current() -> Option<Arc<ClientHandle>> {
         .map(|session| session.core.client())
 }
 
+fn current_audio() -> Option<AudioIngressSender> {
+    SESSION.lock().ok()?.as_ref()?.core.audio_sender()
+}
+
 fn snapshot<'local>(
     env: &mut Env<'local>,
     _: JClass<'local>,
@@ -132,10 +136,25 @@ fn command(
     let Some(intent) = android_intent(code, &text) else {
         return Ok(0);
     };
-    Ok(current()
-        .and_then(|client| client.send(intent).ok())
-        .and_then(|request| jlong::try_from(request.0).ok())
-        .unwrap_or(0))
+    let result = match intent {
+        // Pause and normal Stop are ordered after all PCM already accepted by the
+        // JNI ingress. Stop is represented as Finalize, never the urgent preemptive Stop.
+        Intent::Pause(owner) => current_audio()
+            .filter(|audio| audio.pause(owner).is_ok())
+            .map(|_| 1),
+        Intent::Finalize(owner) | Intent::Stop(owner) | Intent::Backgrounded(owner) => {
+            current_audio()
+                .filter(|audio| audio.finalize(owner).is_ok())
+                .map(|_| 1)
+        }
+        other => current().and_then(|client| {
+            client
+                .send(other)
+                .ok()
+                .and_then(|request| jlong::try_from(request.0).ok())
+        }),
+    };
+    Ok(result.unwrap_or(0))
 }
 
 #[expect(
@@ -161,8 +180,7 @@ fn push_audio<'local>(
     }
     let mut pcm = vec![0.0; length];
     samples.get_region(env, 0, &mut pcm)?;
-    let accepted =
-        current().is_some_and(|client| client.send(Intent::Audio { generation, pcm }).is_ok());
+    let accepted = current_audio().is_some_and(|audio| audio.send(generation, pcm).is_ok());
     Ok(if accepted { JNI_TRUE } else { JNI_FALSE })
 }
 
@@ -192,8 +210,7 @@ fn push_audio16<'local>(
     let mut buffer = vec![0i8; length];
     samples.get_region(env, 0, &mut buffer)?;
     let pcm = pcm16_to_f32(&buffer);
-    let accepted =
-        current().is_some_and(|client| client.send(Intent::Audio { generation, pcm }).is_ok());
+    let accepted = current_audio().is_some_and(|audio| audio.send(generation, pcm).is_ok());
     Ok(if accepted { JNI_TRUE } else { JNI_FALSE })
 }
 

@@ -62,7 +62,7 @@ pub fn home(
                     .clicked()
                     && let Some(owner) = owner
                 {
-                    submit(Intent::Stop(owner));
+                    submit(Intent::Finalize(owner));
                 }
             });
         }

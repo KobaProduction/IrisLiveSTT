@@ -32,14 +32,14 @@ for pair in \
   'rust/src/platform/windows/input_writer.rs|fn coalesce(' \
   'rust/src/platform/windows/hotkey.rs|pub const TOGGLE_LABEL: &str = "Ctrl+Alt+Space";' \
   'rust/src/platform/windows/hotkey.rs|pub const PAUSE_LABEL: &str = "Ctrl+Alt+P";' \
-  'rust/src/platform/windows/desktop.rs|Intent::Finalize(Owner::VoiceKeyboard)' \
+  'rust/src/platform/windows/desktop.rs|finish_capture_boundary(Owner::VoiceKeyboard, false)' \
   'rust/src/platform/windows/desktop.rs|fn request_voice_finish(' \
   'rust/src/platform/windows/dictation_panel.rs|Action::SetLanguages(' \
   'rust/src/platform/windows/dictation_panel.rs|ModelStatus' \
   'rust/src/infrastructure/decoder.rs|pub struct DecoderActivity' \
   'rust/src/infrastructure/audio/lowpass.rs|pub(super) struct LowPass' \
   'rust/src/infrastructure/audio.rs|const OUTPUT_CHUNK: usize = 1_280' \
-  'rust/src/client-core/queue.rs|finalize_after_queue' \
+  'rust/src/client-core/queue.rs|barrier_after_queue' \
   'rust/src/platform/windows/voice_metrics.rs|pub struct VoiceTelemetry' \
   'rust/src/platform/windows/desktop.rs|self.voice_metrics.sample(' \
   'rust/src/platform/windows/dictation_panel.rs|position_for_monitor' \

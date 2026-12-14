@@ -8,5 +8,7 @@ javac --release 17 -d "$classes" \
     "$root"/tests/voice_pause/android/os/*.java \
     "$root"/tests/voice_pause/dev/tinyasr/app/*.java \
     "$root"/app/src/main/java/dev/tinyasr/app/LiveSessionTiming.java \
+    "$root"/app/src/main/java/dev/tinyasr/app/LiveAudioQueue.java \
+    "$root"/app/src/main/java/dev/tinyasr/app/LiveAudioBatch.java \
     "$root"/app/src/main/java/dev/tinyasr/app/LiveRecognition.java
 java -cp "$classes" dev.tinyasr.app.VoicePauseIntegrationTest

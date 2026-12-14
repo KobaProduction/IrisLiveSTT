@@ -164,6 +164,7 @@ struct DesktopApp {
     monitor: Arc<CaptureMonitor>,
     preview_input: bool,
     capture_feed_asr: bool,
+    capture_finalizing: bool,
     microphone_error: Option<String>,
     voice_metrics: VoiceTelemetry,
     model_activity: Arc<DecoderActivity>,
@@ -230,6 +231,7 @@ impl DesktopApp {
             monitor: Arc::new(CaptureMonitor::default()),
             preview_input: false,
             capture_feed_asr: false,
+            capture_finalizing: false,
             microphone_error: None,
             voice_metrics: VoiceTelemetry::default(),
             model_activity,
@@ -282,13 +284,27 @@ impl DesktopApp {
         }
     }
 
+    fn background_activity_capture(&mut self) {
+        if self.capture_feed_asr
+            && self
+                .client
+                .snapshot()
+                .is_some_and(|snapshot| snapshot.phase == Phase::Capturing(Owner::ActivityLive))
+        {
+            self.capture_finalizing = true;
+            let _ = self.finish_capture_boundary(Owner::ActivityLive, false);
+            self.capture_feed_asr = false;
+            self.monitor.clear_levels();
+        }
+    }
+
     fn keep_resident(&mut self, ctx: &egui::Context) {
         if ctx.input(|input| input.viewport().close_requested()) && !self.window.exit_requested {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             // Hiding the UI cannot leave an Activity-owned microphone running.
             self.preview_input = false;
-            let _ = self.client.send(Intent::Backgrounded(Owner::ActivityLive));
+            self.background_activity_capture();
         }
     }
 
@@ -397,7 +413,7 @@ impl DesktopApp {
                 self.starting.stop_after_start = false;
                 self.request_voice_finish();
             } else if self.editor.needs_retarget {
-                let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
+                self.request_voice_pause();
             }
         }
         if self.starting.pending_start
@@ -460,6 +476,52 @@ impl DesktopApp {
         }
     }
 
+    fn finish_capture_boundary(&mut self, owner: Owner, pause: bool) -> Result<(), String> {
+        if let Some(capture) = self.capture.take() {
+            capture.finish_background(owner, pause)
+        } else {
+            let intent = if pause {
+                Intent::Pause(owner)
+            } else {
+                Intent::Finalize(owner)
+            };
+            self.client
+                .send(intent)
+                .map(|_| ())
+                .map_err(|error| format!("Audio boundary rejected: {error:?}"))
+        }
+    }
+
+    fn request_pause(&mut self, owner: Owner) {
+        if owner == Owner::VoiceKeyboard {
+            self.request_voice_pause();
+            return;
+        }
+        self.capture_finalizing = true;
+        let result = self.finish_capture_boundary(owner, true);
+        self.capture_feed_asr = false;
+        self.monitor.clear_levels();
+        if let Err(error) = result {
+            self.capture_finalizing = false;
+            self.microphone_error = Some(format!("Could not pause the audio queue: {error:?}"));
+        }
+    }
+
+    fn request_finalize(&mut self, owner: Owner) {
+        if owner == Owner::VoiceKeyboard {
+            self.request_voice_finish();
+            return;
+        }
+        self.capture_finalizing = true;
+        let result = self.finish_capture_boundary(owner, false);
+        self.capture_feed_asr = false;
+        self.monitor.clear_levels();
+        if let Err(error) = result {
+            self.capture_finalizing = false;
+            self.microphone_error = Some(format!("Could not finalize audio: {error:?}"));
+        }
+    }
+
     /// The primary shortcut stops microphone delivery immediately, then lets
     /// the serialized ASR worker finalize and the editor apply the last words.
     /// The OSD must remain until both acknowledgements arrive.
@@ -478,13 +540,12 @@ impl DesktopApp {
         let phase = self.client.snapshot().map(|state| state.phase);
         match phase {
             Some(Phase::Capturing(Owner::VoiceKeyboard) | Phase::Paused(Owner::VoiceKeyboard)) => {
-                self.capture = None;
+                self.capture_finalizing = true;
+                self.session_transition.pending_stop = self
+                    .finish_capture_boundary(Owner::VoiceKeyboard, false)
+                    .is_ok();
                 self.monitor.clear_levels();
                 self.session_transition.pause_pending = false;
-                self.session_transition.pending_stop = self
-                    .client
-                    .send(Intent::Finalize(Owner::VoiceKeyboard))
-                    .is_ok();
             }
             Some(Phase::Idle) if self.starting.pending_start => {
                 self.starting.stop_after_start = true;
@@ -506,12 +567,11 @@ impl DesktopApp {
             .snapshot()
             .is_some_and(|s| s.phase == Phase::Capturing(Owner::VoiceKeyboard))
         {
-            self.capture = None;
-            self.monitor.clear_levels();
+            self.capture_finalizing = true;
             self.session_transition.pause_pending = self
-                .client
-                .send(Intent::Pause(Owner::VoiceKeyboard))
+                .finish_capture_boundary(Owner::VoiceKeyboard, true)
                 .is_ok();
+            self.monitor.clear_levels();
         }
     }
 
@@ -541,6 +601,9 @@ impl DesktopApp {
         };
         self.generation
             .store(snapshot.transcript.generation(), Ordering::Release);
+        if !matches!(snapshot.phase, Phase::Capturing(_)) {
+            self.capture_finalizing = false;
+        }
         let recognition = self.recognition_capture_active(snapshot.phase);
         let settings_visible = self.view.screen() == Screen::Settings;
         if snapshot.phase != Phase::Idle || !settings_visible {
@@ -560,7 +623,8 @@ impl DesktopApp {
     }
 
     const fn recognition_capture_active(&self, phase: Phase) -> bool {
-        !self.session_transition.pending_stop
+        !self.capture_finalizing
+            && !self.session_transition.pending_stop
             && !self.session_transition.pause_pending
             && !self.starting.stop_after_start
             && matches!(
@@ -800,7 +864,7 @@ impl DesktopApp {
         self.input.release();
         match self.client.snapshot().map(|state| state.phase) {
             Some(Phase::Capturing(Owner::VoiceKeyboard)) => {
-                let _ = self.client.send(Intent::Pause(Owner::VoiceKeyboard));
+                self.request_voice_pause();
             }
             Some(Phase::Paused(Owner::VoiceKeyboard)) => {}
             Some(Phase::Idle) if self.starting.pending_start => {}
@@ -835,7 +899,7 @@ impl eframe::App for DesktopApp {
                 .snapshot()
                 .is_some_and(|snapshot| snapshot.phase == Phase::Capturing(Owner::ActivityLive))
         {
-            let _ = self.client.send(Intent::Backgrounded(Owner::ActivityLive));
+            self.background_activity_capture();
         }
         self.window.had_focus = focused;
 
@@ -847,23 +911,34 @@ impl eframe::App for DesktopApp {
             }
         });
 
-        let mut chrome = DesktopChrome {
-            client: &self.client,
-            model_dir: &self.model_dir,
-            import_notice: &mut self.import_notice,
-            microphones: &mut self.microphones,
-            microphone_name: &self.microphone_name,
-            monitor: &self.monitor,
-            source: self.capture.as_ref().map(MicStream::source),
-            capturing: self.capture_feed_asr,
-            preview_input: &mut self.preview_input,
-            previewing: self.capture.is_some() && !self.capture_feed_asr,
-            microphone_error: &mut self.microphone_error,
-            updater: &mut self.updater,
-            downloads: &mut self.downloads,
-        };
-        self.view
-            .ui_with_caption(ui, &mut |slot, content| chrome.render(slot, content));
+        let mut audio_boundary = None;
+        {
+            let mut chrome = DesktopChrome {
+                client: &self.client,
+                model_dir: &self.model_dir,
+                import_notice: &mut self.import_notice,
+                microphones: &mut self.microphones,
+                microphone_name: &self.microphone_name,
+                monitor: &self.monitor,
+                source: self.capture.as_ref().map(MicStream::source),
+                capturing: self.capture_feed_asr,
+                preview_input: &mut self.preview_input,
+                previewing: self.capture.is_some() && !self.capture_feed_asr,
+                microphone_error: &mut self.microphone_error,
+                updater: &mut self.updater,
+                downloads: &mut self.downloads,
+            };
+            self.view.ui_with_caption_audio_boundary(
+                ui,
+                &mut |slot, content| chrome.render(slot, content),
+                &mut |boundary| audio_boundary = Some(boundary),
+            );
+        }
+        match audio_boundary {
+            Some(Intent::Pause(owner)) => self.request_pause(owner),
+            Some(Intent::Finalize(owner)) => self.request_finalize(owner),
+            _ => {}
+        }
         window_chrome::resize_edges(ui);
         // Render deferred OSD only in an egui UI pass. The hidden root is
         // explicitly painted while dictating, so the child viewport survives.

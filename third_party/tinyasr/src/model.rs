@@ -1710,7 +1710,7 @@ impl Model {
 
     /// Emit `id`: extend the history, advance the LSTM, recompute the decoder output.
     fn advance(&self, dec: &mut Decoding, id: u32) {
-        dec.ctx.push(id);
+        push_decoder_context(&mut dec.ctx, id, self.context);
         if let Some(l) = &self.lstm {
             l.step(&self.dec_emb.row(id), &mut dec.h, &mut dec.c);
         }
@@ -1769,7 +1769,9 @@ impl Model {
                 }
                 let lse = crate::kernels::log_sum_exp(&logit, m);
                 toks.push(Token { id, frame: frame0 + i as u32, logp: m - lse });
-                self.advance(dec, id);
+                if id != 12 {
+                    self.advance(dec, id);
+                }
             }
         }
         toks
@@ -2046,6 +2048,27 @@ impl Model {
         (toks, p)
     }
 
+    /// End-of-turn probability from the live stream's recent encoder frames and decoder state.
+    /// Unlike `full_head`, this does not re-encode the entire audio turn.
+    fn stream_head(&self, enc_tail: &[f32], te: usize, dec: &Decoding) -> Option<f32> {
+        if te == 0 {
+            return None;
+        }
+        let d = self.stacks.iter().map(|s| s.dim).max().unwrap_or(0);
+        let enc = &enc_tail[..te * d];
+        let n = te.min(HEAD_K);
+        let mut last = vec![0.0; HEAD_K * d];
+        last[(HEAD_K - n) * d..].copy_from_slice(&enc[(te - n) * d..te * d]);
+        let mut y = self.decoder_y(&dec.ctx);
+        if let Some(l) = &self.lstm {
+            let projected = l.proj.apply(&dec.h, 1);
+            y.iter_mut()
+                .zip(&projected)
+                .for_each(|(value, state)| *value += l.gate * state);
+        }
+        self.head.as_ref().map(|head| head.prob(&last, n, &y))
+    }
+
     pub fn has_head(&self) -> bool {
         self.head.is_some()
     }
@@ -2054,6 +2077,24 @@ impl Model {
         Stream::new(self, lang)
     }
 
+}
+
+fn push_decoder_context(ctx: &mut Vec<u32>, id: u32, context: usize) {
+    ctx.push(id);
+    if ctx.len() > context {
+        let discard = ctx.len() - context;
+        ctx.drain(..discard);
+    }
+}
+
+fn append_encoder_tail(tail: &mut Vec<f32>, enc: &[f32], frames: usize, dim: usize) {
+    let samples = frames * dim;
+    tail.extend_from_slice(&enc[..samples]);
+    let max_tail = HEAD_K * dim;
+    if tail.len() > max_tail {
+        let discard = tail.len() - max_tail;
+        tail.drain(..discard);
+    }
 }
 
 /// Decoder context (last `context` tokens) and its projected output.
@@ -2103,6 +2144,7 @@ pub struct Stream<'m> {
     /// Encoder output of every chunk so far (frames x 512), kept when `keep_enc` is set (tests).
     pub keep_enc: bool,
     pub enc: Vec<f32>,
+    enc_tail: Vec<f32>,
 }
 
 impl<'m> Stream<'m> {
@@ -2142,11 +2184,28 @@ impl<'m> Stream<'m> {
             finished: false,
             keep_enc: false,
             enc: Vec::new(),
+            enc_tail: Vec::new(),
         }
     }
 
     pub fn window(&self) -> usize {
         2 * self.m.chunk + 13
+    }
+
+    /// P(the speaker has finished) using only the bounded live encoder tail.
+    pub fn eou_probability(&self) -> Option<f32> {
+        let d = self
+            .m
+            .stacks
+            .iter()
+            .map(|stack| stack.dim)
+            .max()
+            .unwrap_or(0);
+        if d == 0 {
+            return None;
+        }
+        self.m
+            .stream_head(&self.enc_tail, self.enc_tail.len() / d, &self.dec)
     }
 
     /// Feed 16 kHz audio; returns the tokens decoded from the chunks it completed.
@@ -2211,7 +2270,38 @@ impl<'m> Stream<'m> {
         if self.keep_enc {
             self.enc.extend_from_slice(&enc);
         }
+        let d = m.stacks.iter().map(|stack| stack.dim).max().unwrap_or(0);
+        append_encoder_tail(&mut self.enc_tail, &enc, te, d);
         let frame0 = (self.chunks * t / 2) as u32;
         m.greedy(&enc, te, self.lang, &mut self.dec, frame0)
+    }
+}
+
+#[cfg(test)]
+mod live_context_tests {
+    use super::{HEAD_K, append_encoder_tail, push_decoder_context};
+
+    #[test]
+    fn decoder_context_is_bounded_to_model_context() {
+        let mut context = vec![0; 8];
+        for id in 1..=100_000 {
+            push_decoder_context(&mut context, id, 8);
+            assert_eq!(context.len(), 8);
+        }
+        assert_eq!(context, (99_993..=100_000).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn streaming_encoder_cache_keeps_only_recent_eou_frames() {
+        let dim = 4;
+        let frames = HEAD_K + 9;
+        let encoded = (0..frames * dim)
+            .map(|value| value as f32)
+            .collect::<Vec<_>>();
+        let mut tail = Vec::new();
+        append_encoder_tail(&mut tail, &encoded, frames, dim);
+        assert_eq!(tail.len(), HEAD_K * dim);
+        assert_eq!(tail[0], (9 * dim) as f32);
+        assert_eq!(tail[tail.len() - 1], (frames * dim - 1) as f32);
     }
 }

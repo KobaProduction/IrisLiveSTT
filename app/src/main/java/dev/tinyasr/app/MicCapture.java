@@ -14,8 +14,8 @@ import android.os.Process;
 /**
  * A live capture: the microphone is read on a plain thread and every 100 ms
  * chunk is handed to {@link Sink#onChunk} together with its level. The engine
- * call itself happens on the engine thread, so this class never blocks on it
- * for long: the sink may drop chunks if the recognizer falls behind.
+ * call itself happens on the engine thread; the sink must enqueue promptly and
+ * must not discard audio when a native decode takes longer than one read.
  */
 public final class MicCapture {
 
