@@ -71,7 +71,11 @@ remain unchanged until a separately validated Rust replacement exists.
 ## Current delivery policy — operator decision, 2026-12-11
 
 Develop directly on `main`. Promote a chosen tested commit to `stable`.
-No feature branches, approvals, or release publication switches are needed.
+Before either release branch is pushed, the exact commit must pass the shared
+Windows/Android candidate pipeline on the immutable `ci/main/<SHA>` or
+`ci/stable/<SHA>` validation ref. The pre-push hook checks GitHub's successful
+results for that SHA. These are testing refs, not feature branches; they never
+publish releases. No approvals or release publication switches are needed.
 
 Canonical Rust Cargo baseline is `0.1.0`: the first release build after
 introducing the baseline is `0.1.1`, then `0.1.2`, `0.1.3`, etc. The

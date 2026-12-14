@@ -2,7 +2,7 @@ name: Iris Live Nightly and Stable
 
 on:
   push:
-    branches: [main, stable]
+    branches: [main, stable, 'ci/**']
   workflow_dispatch:
 
 permissions:
@@ -11,7 +11,7 @@ permissions:
 # Keep one publisher per channel; a newer main commit supersedes an older
 # candidate at the preflight/publish checks rather than racing the manifest.
 concurrency:
-  group: iris-release-${{ github.ref == 'refs/heads/stable' && 'stable' || 'nightly' }}
+  group: iris-release-${{ startsWith(github.ref, 'refs/heads/ci/') && github.ref || (github.ref == 'refs/heads/stable' && 'stable' || 'nightly') }}
   # A newer queued main commit supersedes an obsolete candidate.
   cancel-in-progress: false
 
@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       channel: ${{ steps.identity.outputs.APP_RELEASE_CHANNEL }}
+      publish: ${{ steps.branch.outputs.publish }}
       version: ${{ steps.identity.outputs.APP_RELEASE_VERSION }}
       revision: ${{ steps.identity.outputs.APP_RELEASE_REVISION }}
       sequence: ${{ steps.identity.outputs.APP_RELEASE_SEQUENCE }}
@@ -41,17 +42,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$GITHUB_REF" in
-            refs/heads/main) channel=nightly; branch=main ;;
-            refs/heads/stable) channel=stable; branch=stable ;;
-            *) echo 'Only main and stable may produce release candidates' >&2; exit 1 ;;
-          esac
+          source scripts/release-ref.sh
+          resolve_release_ref "$GITHUB_REF" "$GITHUB_SHA"
           remote=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq '.object.sha')
           if [[ "$remote" != "$GITHUB_SHA" ]]; then
             echo "Superseded $branch commit; no release candidate will be built."
             exit 0
           fi
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - name: Install pinned Rust toolchain
         if: steps.branch.outputs.channel != ''
         run: |
@@ -263,12 +262,14 @@ jobs:
           release/prepare-candidate.sh "$CHANNEL" "$VERSION" "$SEQUENCE" "$REVISION" "$COMMIT" dist "${setups[0]}"
           (cd dist && sha256sum -c checksums.txt)
       - name: Publish only the validated channel and branch head
+        if: needs.preflight.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
         run: bash release/publish-github.sh "$RELEASE_CHANNEL" "$RELEASE_TAG" "$GITHUB_SHA" dist
       - name: Remove intermediate CI archives after successful release
+        if: needs.preflight.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           WINDOWS_ARTIFACT_ID: ${{ needs.windows.outputs.artifact_id }}

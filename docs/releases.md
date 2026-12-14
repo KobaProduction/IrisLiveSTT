@@ -37,6 +37,22 @@ and separate update feeds.
   its own binaries and is never overwritten. The most recent Stable is
   GitHub `latest`.
 
+Before updating `main` or `stable`, push the **same local HEAD** to
+`refs/heads/ci/main/<full-40-character-SHA>` or
+`refs/heads/ci/stable/<full-40-character-SHA>` respectively. These validation
+refs are not development branches: code still changes directly on `main`.
+The ordinary release workflow runs its full Linux preflight, Windows MSVC
+build/tests/Clippy/NSIS installer acceptance, Android ARM64 build/Gradle/signing,
+and combined release-manifest/hash verification on the candidate. It skips
+publication and archive cleanup. The tracked `pre-push` refuses `main`/`stable`
+unless GitHub confirms that all four jobs finished successfully for the exact
+commit and that the publishing step was skipped. The candidate must be checked
+before the release push; CI on the release branch reruns those same gates.
+This prevents known failing candidates from entering the release branch under
+normal Git usage. It does not replace GitHub branch protections against
+administrative/API bypass, nor does it guarantee that external services or
+runner availability can never fail later.
+
 No feature-branch build is a public release. The debug workflow is
 manual-only. There is no `IRIS_RELEASES_ENABLED`, manual `publish`, or
 additional activation flag.

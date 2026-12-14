@@ -8,6 +8,7 @@ bash scripts/check-model-pin-contract.sh
 bash scripts/check-release-contract.sh
 bash scripts/check-release-git-identity.sh
 bash scripts/check-release-workflows.sh
+bash scripts/check-ci-candidate-contract.sh
 bash scripts/check-nightly-assets.sh
 bash scripts/check-product-identity.sh
 bash scripts/check-windows-installer-parity.sh

@@ -21,7 +21,25 @@ if grep -Eq '^  push:' "$build"; then
   exit 1
 fi
 
-for required in   '  push:' 'branches: [main, stable]' '  workflow_dispatch:'   'cancel-in-progress: false'   'name: Install pinned Rust/MSVC toolchain'   'name: Stage pinned offline speech models for Windows Setup' 'name: Build and verify Windows x64 setup'   'name: Sign with the original Android certificate'   'name: Verify signatures and package structure'   'name: Verify combined Windows and Android release bytes'   'artifact-ids:' 'needs: [preflight, windows, android]'   'secrets.ANDROID_RELEASE_SIGNING_BUNDLE'   'bash scripts/verify-local.sh'   'bash scripts/release-identity.sh'   'release/prepare-candidate.sh'   'release/publish-github.sh'     'group: iris-release-'; do
+for required in \
+  '  push:' \
+  "branches: [main, stable, 'ci/**']" \
+  '  workflow_dispatch:' \
+  'cancel-in-progress: false' \
+  'name: Install pinned Rust/MSVC toolchain' \
+  'name: Stage pinned offline speech models for Windows Setup' \
+  'name: Build and verify Windows x64 setup' \
+  'name: Sign with the original Android certificate' \
+  'name: Verify signatures and package structure' \
+  'name: Verify combined Windows and Android release bytes' \
+  'artifact-ids:' \
+  'needs: [preflight, windows, android]' \
+  'secrets.ANDROID_RELEASE_SIGNING_BUNDLE' \
+  'bash scripts/verify-local.sh' \
+  'bash scripts/release-identity.sh' \
+  'release/prepare-candidate.sh' \
+  'release/publish-github.sh' \
+  'group: iris-release-'; do
   grep -Fq -- "$required" "$workflow" || {
     echo "Missing release pipeline stage: $required" >&2; exit 1;
   }
@@ -29,9 +47,11 @@ done
 if grep -Fq 'KOBA_SPEECH_ANDROID_SIGNING_KEY' "$workflow"; then
   echo 'Obsolete signing secret has been reintroduced' >&2; exit 1
 fi
-# Neither preview refs nor arbitrary branches may publish.
-grep -Fq 'refs/heads/main)' "$workflow"
-grep -Fq 'refs/heads/stable)' "$workflow"
+# Only main/stable may publish. SHA-bound CI branches run the *same* jobs,
+# including signing and combined artifact validation, but never release upload.
+grep -Fq 'source scripts/release-ref.sh' "$workflow"
+grep -Fq 'refs/heads/main)' scripts/release-ref.sh
+grep -Fq 'refs/heads/stable)' scripts/release-ref.sh
 grep -Fq 'git/ref/heads/' "$workflow"
 for required in   'refs/heads/main'   'source "$(dirname "$0")/publish-stable.sh"'   'gh release create nightly' '--latest=false'   'windows-x86_64'   'release-manifest.json' 'gh api -X PATCH'; do
   grep -Fq -- "$required" "$publisher" || {

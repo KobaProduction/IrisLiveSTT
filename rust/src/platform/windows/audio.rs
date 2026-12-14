@@ -142,7 +142,7 @@ impl MicStream {
     }
 
     /// Stop WASAPI first, then enqueue Pause/Finalize after the captured PCM.
-    /// Never wait for TinyASR on the UI thread; the dispatcher owns the drain.
+    /// Never wait for `TinyASR` on the UI thread; the dispatcher owns the drain.
     pub fn finish_background(mut self, owner: Owner, pause: bool) -> Result<(), String> {
         self.stream.take();
         let mut ingress = self.ingress.take().ok_or("capture has no ASR ingress")?;

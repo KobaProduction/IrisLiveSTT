@@ -37,6 +37,16 @@ stable=$(bash scripts/release-identity.sh stable)
 grep -Fxq 'APP_RELEASE_TAG=v0.1.1' <<< "$stable"
 grep -Fxq 'APP_RELEASE_REVISION=0' <<< "$stable"
 grep -Fxq 'APP_ANDROID_VERSION_CODE=3' <<< "$stable"
+candidate_sha=$(git rev-parse HEAD)
+candidate=$(GITHUB_REF="refs/heads/ci/stable/$candidate_sha" GITHUB_SHA="$candidate_sha" \
+  bash scripts/release-identity.sh stable)
+grep -Fxq 'APP_RELEASE_TAG=v0.1.1' <<< "$candidate"
+if GITHUB_REF="refs/heads/ci/stable/$candidate_sha" \
+  GITHUB_SHA=ffffffffffffffffffffffffffffffffffffffff \
+  bash scripts/release-identity.sh stable >/dev/null 2>&1; then
+  echo 'Stable candidate accepted an unrelated GitHub source SHA' >&2
+  exit 1
+fi
 git switch --quiet main
 # A new main commit increments the third displayed number exactly once.
 printf '# next nightly commit\n' >> rust/Cargo.toml

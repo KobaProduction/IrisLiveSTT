@@ -192,7 +192,8 @@ code. The authoritative [agent entry map](AGENTS.md),
 [architecture](docs/architecture.md) and [local development/quality gates](docs/development.md)
 require inward dependencies and strict Clippy cognitive complexity ≤20,
 plus an additional Briareus-style structural function analysis.
-Validated changes pushed to `main` publish the single rolling Nightly automatically.
+After full Windows/Android candidate CI passes on `ci/main/<SHA>` for the exact commit,
+validated changes pushed to `main` publish the single rolling Nightly automatically.
 
 
 The next architecture is now being implemented locally and modeled on the separation used by

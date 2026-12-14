@@ -99,8 +99,9 @@ paginated Nightly asset cleanup (предшественник и часовой 
 ## Защита Git и публикации
 
 Отслеживаемый `.githooks/pre-commit` запускает offline Rust quality gate,
-а `.githooks/pre-push` — полный `scripts/verify-local.sh`. В каждом checkout
-нужно использовать `core.hooksPath=.githooks`, не обходить проверку.
+а `.githooks/pre-push` — `scripts/verify-local.sh` плюс обязательную
+проверку успешного GitHub CI для *точно того же SHA* перед push в `main`/`stable`.
+В каждом checkout нужно использовать `core.hooksPath=.githooks`, не обходить проверку.
 Текущая публикационная политика определяется `AGENTS.md` и `docs/releases.md`:
 push в `main` автоматически публикует rolling Nightly с Windows и Android;
 Linux developer binary и его software screenshots в release manifest не входят.

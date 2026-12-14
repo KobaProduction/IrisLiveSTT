@@ -29,7 +29,8 @@ sequence=$(( $(git rev-list --first-parent --count "$anchor..HEAD") + 1 ))
 }
 version="$base.$sequence"
 if [[ "$channel" == stable ]]; then
-  if [[ ${GITHUB_REF:-} == refs/heads/stable ]]; then
+  if [[ ${GITHUB_REF:-} == refs/heads/stable ||
+        ${GITHUB_REF:-} == "refs/heads/ci/stable/$commit" ]]; then
     [[ ${GITHUB_SHA:-} == "$commit" ]] || {
       echo 'Stable workflow SHA mismatch' >&2
       exit 1
