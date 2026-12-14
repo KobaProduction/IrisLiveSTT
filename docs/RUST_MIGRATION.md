@@ -219,3 +219,11 @@ and untested claims and commands.
 ### Continuous audio and sentence commits
 
 A live dictation keeps one TinyASR `Session` throughout each uninterrupted capture run; there is no timed native-session rollover. An explicit Pause/Resume may start a fresh run. TinyASR emits sentence and rolling-word commits while preserving stream encoder/decoder state. A confirmed sentence-ending pause triggers one bounded active-language re-decode before the sentence is frozen; the rolling audio/context window is trimmed independently of microphone lifetime. Android's Java FIFO and Rust `AudioIngress` preserve packet order. Rust ingress batches 80 ms device packets into 320 ms model pushes; its dispatcher waits for core-queue capacity without blocking the real-time capture callback. Normal Pause/Stop closes the producer, drains ingress, then queues its barrier after the final PCM batch.
+
+The Android engine build uses the same local streaming changes as the Rust desktop
+worker. `scripts/build-engine.sh` fetches the exact upstream TinyASR revision,
+applies the tracked `third_party/tinyasr/patches/0001-live-continuity.patch`,
+verifies byte-for-byte equality with the vendored engine sources, and compiles
+the patched tree for ARM64. The offline model-pin check reverses that patch and
+verifies the original upstream file digests. Never skip the source comparison
+or build Android from an unpatched upstream checkout.

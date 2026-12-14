@@ -28,4 +28,18 @@ for script in scripts/stage-android-models.ps1 scripts/install-windows-models.ps
     exit 1
   fi
 done
-echo 'Windows/Android pinned speech model catalogue: one source, names, SHA-256 and sizes checked'
+# The Android build applies this reviewed patch to the pinned upstream tree.
+# Locally verify that reversing the patch restores the exact original files;
+# otherwise a source edit could pass Rust tests but fail Android packaging.
+patch="$PWD/third_party/tinyasr/patches/0001-live-continuity.patch"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/src"
+cp third_party/tinyasr/src/model.rs third_party/tinyasr/src/session.rs "$work/src/"
+git -C "$work" apply --reverse --check "$patch"
+git -C "$work" apply --reverse "$patch"
+printf '%s  %s\n' \
+  dc4cd020deeb13f2d211ea006de2c9b6236107974354d7235de0abd7ee98112a "$work/src/model.rs" \
+  fcda8602c463477372338ef091656fa78c40e2cc328b3d3765d58616499857e3 "$work/src/session.rs" \
+  | sha256sum --status --check -
+echo 'Windows/Android pinned speech models and exact upstream+streaming patch verified'

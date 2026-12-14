@@ -24,8 +24,12 @@ git -C "$src" fetch -q --depth 1 origin "$REV"
 git -C "$src" checkout -q --detach FETCH_HEAD
 test "$(git -C "$src" rev-parse HEAD)" = "$REV"
 
-# The committed engine source must be the same source from which the
-# distributed static library is built.
+# Keep the upstream commit as the verified base, then apply the reviewable
+# Iris Live streaming fix before compiling Android's static library. The
+# installed vendor tree and actual build tree must remain byte-identical.
+patch="$vendor/patches/0001-live-continuity.patch"
+git -C "$src" apply --check "$patch"
+git -C "$src" apply "$patch"
 for part in Cargo.toml LICENSE include src; do
     diff -qr "$vendor/$part" "$src/$part"
 done

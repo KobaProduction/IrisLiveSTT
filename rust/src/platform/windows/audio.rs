@@ -414,6 +414,10 @@ mod tests {
             },
         );
         assert_eq!(dispatched, 1, "recognition capture must enqueue PCM");
+        // One 80 ms callback is smaller than the 320 ms model batch. The
+        // remaining PCM is dispatched when capture is closed, not immediately.
+        drop(sender);
+        assert_eq!(ingress.finish(), 0, "audio ingress rejected a packet");
         let deadline = Instant::now() + Duration::from_secs(2);
         while pushes.load(Ordering::Acquire) == 0 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
@@ -423,8 +427,6 @@ mod tests {
             1,
             "ASR worker did not consume the PCM packet"
         );
-        drop(sender);
-        assert_eq!(ingress.finish(), 0, "audio ingress rejected a packet");
         client.shutdown();
         Ok(())
     }
