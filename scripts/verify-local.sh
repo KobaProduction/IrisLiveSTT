@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bash scripts/verify-rust.sh
+bash scripts/check-hook-stages.sh
 bash scripts/check-model-pin-contract.sh
 bash scripts/check-release-contract.sh
 bash scripts/check-release-git-identity.sh

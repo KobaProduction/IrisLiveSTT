@@ -62,9 +62,11 @@ remain unchanged until a separately validated Rust replacement exists.
   branch/nesting score ≤20, body ≤80 lines, nesting ≤4, arguments ≤7;
   tests score ≤35, body ≤160 lines, nesting ≤5, arguments ≤7.
   This is *not* Clippy's cognitive metric; both gates must pass.
-- Rustfmt, Clippy, AST structure, architecture dependency checks and Rust unit
-  tests are mandatory before any committed migration step. Android UI/engine
-  tests are separate from physical-device acceptance.
+- Before commit, run fast first-party Rustfmt, strict Clippy and AST/architecture
+  lint plus staged Bash syntax checks. Before push, run the full Rust/JNI/Android
+  host-test and release-contract suite; native Windows and Android candidates
+  must also pass the existing SHA-bound CI gate before main/stable publication.
+  Android UI/engine tests are separate from physical-device acceptance.
 - No baseline exception list or weakened rules to make gates pass. Reduce
   complexity by extracting meaningful units with one owner each.
 

@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
-# Fast offline source checks, not a bypass for the full pre-push gate.
+# Fast lint/format and staged Bash syntax only; full tests run at push.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 git diff --cached --check
-bash scripts/verify-rust.sh
+bash scripts/verify-lint.sh
+
+# Validate the actual indexed Bash contents, not a possibly different
+# unstaged working-tree version. Filenames are NUL-delimited (spaces are safe).
+while IFS= read -r -d '' path; do
+  case "$path" in
+    *.sh | .githooks/*)
+      git show ":$path" | bash -n
+      ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)

@@ -64,13 +64,15 @@ permitted in Iris.
 Из корня репозитория, без публикации:
 
 ```sh
-bash scripts/verify-rust.sh
-bash scripts/verify-local.sh
+bash scripts/verify-lint.sh   # pre-commit: форматирование, Clippy, AST/architecture
+bash scripts/verify-rust.sh   # pre-push: lint + Rust unit tests + JNI smoke
+bash scripts/verify-local.sh  # pre-push: полный source/host/release gate
 ```
 
-Rust-gate запускает `cargo fmt` только для first-party crates, Clippy с порогом
-20, Rust unit-тесты, структурный анализ на `syn`, проверку Cargo-зависимостей
-и ABI-smoke для JNI-объявлений. Он не форматирует `third_party/tinyasr`.
+Lint-gate запускает `cargo fmt` только для first-party crates, строгий Clippy
+с порогом 20 и структурный/архитектурный анализ на `syn`. Он не запускает
+Rust unit-тесты или JNI smoke. Полный Rust-gate повторно использует **тот же**
+`verify-lint.sh`, затем запускает Rust unit-тесты и проверку Cargo/JNI ABI. Он не форматирует `third_party/tinyasr`.
 JNI-smoke компилирует host `.so` и сверяет 16 JNI-методов с Java-объявлениями;
 тестирует EGR2-пакеты, касания, восстановление атласа и PCM16-конвертер.
 Это не подменяет сборку `aarch64-linux-android`, компиляцию нового Java Activity
@@ -98,9 +100,14 @@ paginated Nightly asset cleanup (предшественник и часовой 
 
 ## Защита Git и публикации
 
-Отслеживаемый `.githooks/pre-commit` запускает offline Rust quality gate,
-а `.githooks/pre-push` — `scripts/verify-local.sh` плюс обязательную
-проверку успешного GitHub CI для *точно того же SHA* перед push в `main`/`stable`.
+Отслеживаемый `.githooks/pre-commit` запускает быстрый `verify-lint.sh`
+(Rustfmt, Clippy, AST/architecture) и проверку синтаксиса **staged** Bash
+скриптов; unit/integration-тесты на commit не запускаются.
+`.githooks/pre-push` запускает полный `scripts/verify-local.sh` (включая
+повторный единый lint и все host-тесты), а для `main`/`stable` дополнительно
+требует успешный GitHub Windows/Android CI для *точно того же SHA*.
+Server-side Branch Protection/Rulesets для обхода hook не вводятся по решению
+оператора; обязательность локального hook определяется конкретным checkout.
 В каждом checkout нужно использовать `core.hooksPath=.githooks`, не обходить проверку.
 Текущая публикационная политика определяется `AGENTS.md` и `docs/releases.md`:
 push в `main` автоматически публикует rolling Nightly с Windows и Android;
